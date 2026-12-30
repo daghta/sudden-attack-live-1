@@ -42,8 +42,7 @@ public class DbgWin
             int pid = Marshal.ReadInt32(view);
             IntPtr p = new IntPtr(view.ToInt64() + 4);
             string s = Marshal.PtrToStringAnsi(p);
-            if (s != null) log.Append(pid.ToString()).Append('\t').Append(s.Replace("\r", "\\r").Replace("\n", "\\n")).Append("\r\n");
-            if (log.Length > 16000) { File.AppendAllText(path, log.ToString()); log.Clear(); }
+            if (s != null) File.AppendAllText(path, pid.ToString() + "\t" + s.Replace("\r", "\\r").Replace("\n", "\\n") + "\r\n");
         }
         File.AppendAllText(path, log.ToString());
         File.AppendAllText(path, "[dbgwin] done\r\n");
