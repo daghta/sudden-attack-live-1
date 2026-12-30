@@ -17,6 +17,9 @@ on:
       - 'sql/**'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   run:
     name: Start GameServer against SQL Server
@@ -336,382 +339,406 @@ jobs:
 
             if ($elapsed -ge 25 -and -not $probedTcp) {
               $probedTcp = $true
-              $probe = "$run\tcp-probe.txt"
-              ("=== TCP probes to 127.0.0.1:" + $env:SERVER_PORT + " at " + $elapsed + "s ===") | Out-File -FilePath $probe -Encoding utf8
+              $probe = "$run\session-probe.txt"
+              $walk = "$run\protocol-walk.md"
+              Set-Content -Path $probe -Value ("=== protocol walk to 127.0.0.1:" + $env:SERVER_PORT + " at " + $elapsed + "s ===") -Encoding utf8
+              $script:offsets = @{}
+              $script:rows = New-Object System.Collections.Generic.List[string]
+              $script:stepNo = 0
+              $script:firstFail = ''
 
-              function HexOf([byte[]]$bytes) { ($bytes | ForEach-Object { $_.ToString('x2') }) -join ' ' }
+              function W([string]$s) { Write-Host $s; Add-Content -Path $probe -Value $s -Encoding utf8 }
+              function Hex([byte[]]$b) { if ($null -eq $b -or $b.Length -eq 0) { return '(none)' }; ($b | ForEach-Object { $_.ToString('x2') }) -join ' ' }
 
-              function Probe([string]$label, [byte[]]$payload) {
-                $lines = @()
-                $client = New-Object System.Net.Sockets.TcpClient
-                try {
-                  $iar = $client.BeginConnect('127.0.0.1', [int]$env:SERVER_PORT, $null, $null)
-                  if (-not $iar.AsyncWaitHandle.WaitOne(5000)) { throw 'connect timed out after 5s' }
-                  $client.EndConnect($iar)
-                  $lines += ('[' + $label + '] connect: accepted, client local port ' + $client.Client.LocalEndPoint.Port)
-                  $stream = $client.GetStream()
-                  $buf = New-Object byte[] 8192
-                  $stream.ReadTimeout = 2000
-                  try {
-                    $n = $stream.Read($buf, 0, $buf.Length)
-                    if ($n -gt 0) { $lines += ('[' + $label + '] server spoke first, ' + $n + ' bytes: ' + (HexOf $buf[0..($n-1)])) }
-                    else { $lines += ('[' + $label + '] server closed without sending anything') }
-                  } catch {
-                    $lines += ('[' + $label + '] server silent for 2s; it waits for the client to speak first')
+              # Every line the server wrote since the last call, for one file.
+              function NewLines([string]$label, [string]$name) {
+                  $path = Join-Path $run $name
+                  if (-not (Test-Path $path)) { W ("    " + $label + " | " + $name + " : (not created)"); return @() }
+                  if (-not $script:offsets.ContainsKey($path)) { $script:offsets[$path] = 0 }
+                  $bytes = [System.IO.File]::ReadAllBytes($path)
+                  $off = [int]$script:offsets[$path]
+                  if ($bytes.Length -le $off) { return @() }
+                  $text = [System.Text.Encoding]::Default.GetString($bytes, $off, $bytes.Length - $off)
+                  $script:offsets[$path] = $bytes.Length
+                  $out = @()
+                  foreach ($l in ($text -split "`r?`n")) {
+                      if ($l.Trim().Length -gt 0) { W ("    " + $label + " | " + $name + " : " + $l.TrimEnd()); $out += $l.TrimEnd() }
                   }
-                  $lines += ('[' + $label + '] sending ' + $payload.Length + ' bytes: ' + (HexOf $payload))
-                  $stream.Write($payload, 0, $payload.Length)
-                  $stream.Flush()
-                  # Read for three seconds so follow-on packets are captured too, then
-                  # split the stream into packets by the two-byte length field.
-                  $stream.ReadTimeout = 1000
+                  return ,$out
+              }
+
+              function Dump-Server([string]$label) {
+                  $lines = @()
+                  $lines += (NewLines $label 'Event.txt')
+                  $lines += (NewLines $label 'stdout.txt')
+                  $lines += (NewLines $label 'dbg.txt')
+                  return ,$lines
+              }
+
+              # CPacket on the wire: unsigned short length, unsigned short command,
+              # payload, then the 0x1010 checksum. The length field counts everything
+              # after itself, so the frame is length + 2 bytes long.
+              function Pkt([int]$cmd, [byte[]]$payload) {
+                  if ($null -eq $payload) { $payload = New-Object byte[] 0 }
+                  $len = 2 + $payload.Length + 2
+                  $b = New-Object byte[] ($len + 2)
+                  $b[0] = [byte]($len -band 0xff)
+                  $b[1] = [byte](($len -shr 8) -band 0xff)
+                  $b[2] = [byte]($cmd -band 0xff)
+                  $b[3] = [byte](($cmd -shr 8) -band 0xff)
+                  if ($payload.Length -gt 0) { [Array]::Copy($payload, 0, $b, 4, $payload.Length) }
+                  $b[$len] = 0x10
+                  $b[$len + 1] = 0x10
+                  return $b
+              }
+
+              # Packet::Login::CQ_Login - char m_strIP[17], char m_strUserNo[13],
+              # char m_strMemo[...]. Built as 17 + 13 + 1 = 31 bytes, which is the
+              # 35-byte frame the run that got login working sent.
+              function Payload-Login([string]$userNo) {
+                  $p = New-Object byte[] 31
+                  $ip = [System.Text.Encoding]::ASCII.GetBytes('127.0.0.1')
+                  [Array]::Copy($ip, 0, $p, 0, $ip.Length)
+                  $u = [System.Text.Encoding]::ASCII.GetBytes($userNo)
+                  [Array]::Copy($u, 0, $p, 17, $u.Length)
+                  $p[30] = 0
+                  return $p
+              }
+
+              # Packet::Service::Channel::CQ_Join - unsigned char m_byChannelIndex.
+              function Payload-ChannelJoin([byte]$index) {
+                  return [byte[]]@($index)
+              }
+
+              # Packet::Service::Room::CQ_Join - unsigned short m_nRoomIndex,
+              # char m_strPass[LogicObject/Room/Type.h s_nPass = 17].
+              function Payload-RoomJoin([int]$roomIndex, [string]$pass) {
+                  $p = New-Object byte[] 19
+                  $p[0] = [byte]($roomIndex -band 0xff)
+                  $p[1] = [byte](($roomIndex -shr 8) -band 0xff)
+                  if ($pass) {
+                      $b = [System.Text.Encoding]::ASCII.GetBytes($pass)
+                      [Array]::Copy($b, 0, $p, 2, [Math]::Min($b.Length, 16))
+                  }
+                  return $p
+              }
+
+              # Packet::Service::Room::CQ_Create - char m_strPass[17],
+              # char m_strName[37] (Type.h s_nName), then
+              # LogicObject::Room::Option (6 bytes: m_cOption, m_cModeTeam,
+              # m_cTimeKill, m_byRound, m_byMap, m_bFree). 17 + 37 + 6 = 60.
+              # Option.cpp packs mode in the low nibble of m_cModeTeam and team max
+              # in the high nibble; time low nibble of m_cTimeKill, kill limit high.
+              function Payload-RoomCreate([string]$name, [string]$pass) {
+                  $p = New-Object byte[] 60
+                  if ($pass) {
+                      $b = [System.Text.Encoding]::ASCII.GetBytes($pass)
+                      [Array]::Copy($b, 0, $p, 0, [Math]::Min($b.Length, 16))
+                  }
+                  if ($name) {
+                      $b = [System.Text.Encoding]::ASCII.GetBytes($name)
+                      [Array]::Copy($b, 0, $p, 17, [Math]::Min($b.Length, 36))
+                  }
+                  $p[54] = 0x00   # m_cOption: no team balance, no password, not playing
+                  $p[55] = 0x73   # m_cModeTeam: team max VS8_8 (7) << 4 | mode RESPAWN (3)
+                  $p[56] = 0x13   # m_cTimeKill: kill limit K40 (1) << 4 | time T20 (3)
+                  $p[57] = 15     # m_byRound
+                  $p[58] = 0      # m_byMap
+                  $p[59] = 0      # m_bFree
+                  return $p
+              }
+
+              # Packet::Service::Play::NN_Ready (400) and NN_Inventory (401):
+              # int m_nIndex, bool m_bReady / m_bInventory.
+              function Payload-IndexFlag([int]$index, [bool]$flag) {
+                  $p = New-Object byte[] 5
+                  $b = [BitConverter]::GetBytes([int]$index)
+                  [Array]::Copy($b, 0, $p, 0, 4)
+                  if ($flag) { $p[4] = 1 } else { $p[4] = 0 }
+                  return $p
+              }
+
+              function Connect-Session([string]$name) {
+                  $c = New-Object System.Net.Sockets.TcpClient
+                  $iar = $c.BeginConnect('127.0.0.1', $Port, $null, $null)
+                  if (-not $iar.AsyncWaitHandle.WaitOne(5000)) { throw ("[" + $name + "] connect timed out after 5s") }
+                  $c.EndConnect($iar)
+                  W ("[" + $name + "] connected, client local port " + $c.Client.LocalEndPoint.Port)
+                  return @{ Name = $name; Client = $c; Stream = $c.GetStream(); Buf = (New-Object byte[] 8192) }
+              }
+
+              # Poll the socket instead of using ReadTimeout: a timed-out Read throws,
+              # and PowerShell wraps that in a MethodInvocationException.
+              function Read-Reply($s, [int]$quietMs = 2500) {
                   $all = New-Object System.Collections.Generic.List[byte]
-                  $deadline = (Get-Date).AddSeconds(3)
+                  $deadline = (Get-Date).AddMilliseconds($quietMs)
                   while ((Get-Date) -lt $deadline) {
-                    try {
-                      $n2 = $stream.Read($buf, 0, $buf.Length)
-                      if ($n2 -le 0) { break }
-                      for ($i = 0; $i -lt $n2; $i++) { $all.Add($buf[$i]) }
-                      $deadline = (Get-Date).AddSeconds(1)
-                    } catch { break }
-                  }
-                  if ($all.Count -eq 0) {
-                    $lines += ('[' + $label + '] no reply within 3s')
-                  } else {
-                    $lines += ('[' + $label + '] reply ' + $all.Count + ' bytes in ' + 'packet(s)')
-                    $i = 0
-                    while ($i -lt $all.Count - 1) {
-                      $plen = [int]$all[$i] + ([int]$all[$i+1] -shl 8)
-                      $tot = $plen + 2
-                      if ($plen -le 0 -or ($i + $tot) -gt $all.Count) {
-                        $lines += ('  [packet] truncated at ' + $i + ': ' + (HexOf $all.GetRange($i, $all.Count - $i).ToArray()))
-                        break
+                      $avail = 0
+                      try { $avail = $s.Client.Available } catch { break }
+                      if ($avail -gt 0) {
+                          $n = 0
+                          try { $n = $s.Stream.Read($s.Buf, 0, $s.Buf.Length) } catch { break }
+                          if ($n -le 0) { break }
+                          for ($i = 0; $i -lt $n; $i++) { $all.Add($s.Buf[$i]) }
+                          $deadline = (Get-Date).AddMilliseconds($quietMs)
+                      } else {
+                          Start-Sleep -Milliseconds 50
                       }
-                      $pkt = $all.GetRange($i, $tot).ToArray()
-                      $cmd = [int]$pkt[2] + ([int]$pkt[3] -shl 8)
-                      $lines += ('  [packet] cmd ' + $cmd + ' len ' + $plen + ': ' + (HexOf $pkt))
+                  }
+                  return ,$all.ToArray()
+              }
+
+              # True when the peer closed: readable with nothing to read.
+              function Test-Dead($s) {
+                  try {
+                      if ($s.Client.Client.Poll(0, [System.Net.Sockets.SelectMode]::SelectRead)) {
+                          return ($s.Client.Available -eq 0)
+                      }
+                  } catch { return $true }
+                  return $false
+              }
+
+              function Show-Packets([string]$who, [byte[]]$all) {
+                  $parsed = @()
+                  $i = 0
+                  while ($i -lt $all.Length - 1) {
+                      $plen = [int]$all[$i] + ([int]$all[$i + 1] -shl 8)
+                      $tot = $plen + 2
+                      if ($plen -le 0 -or ($i + $tot) -gt $all.Length) {
+                          W ("      [packet] truncated at " + $i + " : " + (Hex ([byte[]]($all[$i..($all.Length - 1)]))))
+                          break
+                      }
+                      [byte[]]$one = $all[$i..($i + $tot - 1)]
+                      $cmd = [int]$one[2] + ([int]$one[3] -shl 8)
+                      W ("      [packet] cmd " + $cmd + " len " + $plen + " : " + (Hex $one))
+                      $parsed += [pscustomobject]@{ Cmd = $cmd; Len = $plen; Raw = $one }
                       $i += $tot
-                    }
                   }
-                  $client.Close()
-                } catch {
-                  $lines += ('[' + $label + '] failed: ' + $_.Exception.Message)
-                }
-                $lines | Out-File -FilePath $probe -Append -Encoding utf8
-                $lines | Write-Host
+                  return ,$parsed
               }
 
-              # 0. Connect and say nothing. If the game layer registers a client at
-              #    accept time it writes "State INIT" to Event.txt here, before any
-              #    packet exists, so this separates "accept never reaches the game
-              #    layer" from "the login packet was rejected".
-              $bare = New-Object System.Net.Sockets.TcpClient
-              try {
-                $iar = $bare.BeginConnect('127.0.0.1', [int]$env:SERVER_PORT, $null, $null)
-                if (-not $iar.AsyncWaitHandle.WaitOne(5000)) { throw 'connect timed out after 5s' }
-                $bare.EndConnect($iar)
-                ('[connect-only] connected from local port ' + $bare.Client.LocalEndPoint.Port + ', sending nothing, holding for 3s') | Out-File -FilePath $probe -Append -Encoding utf8
-                Start-Sleep -Seconds 3
-                $bare.Close()
-                '[connect-only] closed' | Out-File -FilePath $probe -Append -Encoding utf8
-              } catch {
-                ('[connect-only] failed: ' + $_.Exception.Message) | Out-File -FilePath $probe -Append -Encoding utf8
+              function Find-Cmd($packets, [int]$cmd) {
+                  foreach ($p in $packets) { if ($p.Cmd -eq $cmd) { return $p } }
+                  return $null
               }
 
-          # 1. The session probe: connections that stay open, walking the client's
-          #    own flow one packet at a time - login, channel, room, inventory,
-          #    ready, match start - recording the reply bytes and the server's own
-          #    Event.txt / stdout lines for every step. Each packet below names the
-          #    struct it is built from.
-          #    The single-packet probes that used to sit here (ping, login-35,
-          #    login-635, bogus command, wrong length, manager login) are gone: each
-          #    opened its own connection, so none could carry the player's state
-          #    forward, and the login-35 packet they proved is now step 1.
-          $RunDir = $run
-          $OutFile = $probe
-          $Port = [int]$env:SERVER_PORT
-          if (-not $OutFile) { $OutFile = Join-Path $RunDir 'session-probe.txt' }
-
-          $script:offsets = @{}
-
-          function W([string]$s) {
-              Write-Host $s
-              Add-Content -Path $OutFile -Value $s -Encoding utf8
-          }
-
-          function Hex([byte[]]$b) { ($b | ForEach-Object { $_.ToString('x2') }) -join ' ' }
-
-          function NewLines([string]$label, [string]$name) {
-              $path = Join-Path $RunDir $name
-              if (-not (Test-Path $path)) { W ("    " + $label + " | " + $name + " : (not created)"); return }
-              if (-not $script:offsets.ContainsKey($path)) { $script:offsets[$path] = 0 }
-              $bytes = [System.IO.File]::ReadAllBytes($path)
-              $off = [int]$script:offsets[$path]
-              if ($bytes.Length -le $off) { W ("    " + $label + " | " + $name + " : (no new lines)"); return }
-              $text = [System.Text.Encoding]::Default.GetString($bytes, $off, $bytes.Length - $off)
-              $script:offsets[$path] = $bytes.Length
-              foreach ($l in ($text -split "`r?`n")) {
-                  if ($l.Trim().Length -gt 0) { W ("    " + $label + " | " + $name + " : " + $l.TrimEnd()) }
+              function Cmds($packets) {
+                  if ($null -eq $packets -or $packets.Count -eq 0) { return 'nothing' }
+                  return (($packets | ForEach-Object { [string]$_.Cmd }) -join ' ')
               }
-          }
 
-          function Dump-Server([string]$label) {
-              NewLines $label 'Event.txt'
-              NewLines $label 'stdout.txt'
-              NewLines $label 'dbg.txt'
-          }
-
-          function Pkt([int]$cmd, [byte[]]$payload) {
-              if ($null -eq $payload) { $payload = New-Object byte[] 0 }
-              $len = 2 + $payload.Length + 2
-              $b = New-Object byte[] ($len + 2)
-              $b[0] = [byte]($len -band 0xff)
-              $b[1] = [byte](($len -shr 8) -band 0xff)
-              $b[2] = [byte]($cmd -band 0xff)
-              $b[3] = [byte](($cmd -shr 8) -band 0xff)
-              if ($payload.Length -gt 0) { [Array]::Copy($payload, 0, $b, 4, $payload.Length) }
-              $b[$len] = 0x10
-              $b[$len + 1] = 0x10
-              return $b
-          }
-
-          # CQ_Login payload trimmed the way CQ_Login::Set trims an empty memo:
-          # m_strIP[17] + m_strUserNo[13] + one NUL for m_strMemo = 31 bytes.
-          function Payload-Login([string]$userNo) {
-              $p = New-Object byte[] 31
-              $ip = [System.Text.Encoding]::ASCII.GetBytes('127.0.0.1')
-              [Array]::Copy($ip, 0, $p, 0, $ip.Length)
-              $u = [System.Text.Encoding]::ASCII.GetBytes($userNo)
-              [Array]::Copy($u, 0, $p, 17, $u.Length)
-              $p[30] = 0
-              return $p
-          }
-
-          # Channel::CQ_Join: unsigned char m_byChannelIndex, sizeof 6.
-          function Payload-ChannelJoin([byte]$index) {
-              return [byte[]]@($index, 0)
-          }
-
-          # Room::CQ_Join: unsigned short m_nRoomIndex + char m_strPass[17], sizeof 24.
-          function Payload-RoomJoin([int]$roomIndex, [string]$pass) {
-              $p = New-Object byte[] 20
-              $p[0] = [byte]($roomIndex -band 0xff)
-              $p[1] = [byte](($roomIndex -shr 8) -band 0xff)
-              if ($pass) {
-                  $b = [System.Text.Encoding]::ASCII.GetBytes($pass)
-                  [Array]::Copy($b, 0, $p, 2, [Math]::Min($b.Length, 16))
+              function Add-Row([string]$name, [byte[]]$sent, $reply, [string[]]$srvLines, [string]$verdict) {
+                  $script:stepNo++
+                  $replyText = 'nothing'
+                  if ($reply.Length -gt 0) { $replyText = (Hex $reply) }
+                  $stateLine = '(no server line)'
+                  if ($null -ne $srvLines -and $srvLines.Length -gt 0) {
+                      $pick = $srvLines | Where-Object { $_ -match 'State |OnPacket|WARNNING|OnReady|OnStart|Host\t|OnClose|Close' } | Select-Object -Last 1
+                      if (-not $pick) { $pick = $srvLines[-1] }
+                      $stateLine = ($pick -replace '\|', '/').Trim()
+                  }
+                  $row = '| ' + $script:stepNo + ' | ' + $name + ' | ' + (Hex $sent) + ' | ' + $replyText + ' | ' + $stateLine + ' | ' + $verdict + ' |'
+                  $script:rows.Add($row) | Out-Null
+                  if ($script:firstFail -eq '' -and $verdict -notlike 'WORKS*') { $script:firstFail = ('step ' + $script:stepNo + ' (' + $name + '): ' + $verdict) }
               }
-              return $p
-          }
 
-          # Room::CQ_Create: char m_strPass[17] + char m_strName[37] + Option (6), sizeof 64.
-          # Option bytes per LogicObject/Room/Option.cpp: m_cOption bits, then mode in the
-          # low nibble of m_cModeTeam with team max in the high nibble, then time in the low
-          # nibble of m_cTimeKill with kill limit in the high nibble, round, map, free.
-          function Payload-RoomCreate([string]$name, [string]$pass) {
-              $p = New-Object byte[] 60
-              if ($pass) {
-                  $b = [System.Text.Encoding]::ASCII.GetBytes($pass)
-                  [Array]::Copy($b, 0, $p, 0, [Math]::Min($b.Length, 16))
-              }
-              if ($name) {
-                  $b = [System.Text.Encoding]::ASCII.GetBytes($name)
-                  [Array]::Copy($b, 0, $p, 17, [Math]::Min($b.Length, 36))
-              }
-              $p[54] = 0x00   # m_cOption: no team balance, no password, not playing
-              $p[55] = 0x73   # m_cModeTeam: team max VS8_8 (7) << 4 | mode RESPAWN (3)
-              $p[56] = 0x13   # m_cTimeKill: kill limit K40 (1) << 4 | time T20 (3)
-              $p[57] = 15     # m_byRound
-              $p[58] = 0      # m_byMap
-              $p[59] = 0      # m_bFree
-              return $p
-          }
-
-          # Play::NN_Ready / NN_Inventory: int m_nIndex + bool, sizeof 12.
-          function Payload-IndexFlag([int]$index, [bool]$flag) {
-              $p = New-Object byte[] 8
-              $b = [BitConverter]::GetBytes([int]$index)
-              [Array]::Copy($b, 0, $p, 0, 4)
-              if ($flag) { $p[4] = 1 } else { $p[4] = 0 }
-              return $p
-          }
-
-          function Connect-Session([string]$name) {
-              $c = New-Object System.Net.Sockets.TcpClient
-              $iar = $c.BeginConnect('127.0.0.1', $Port, $null, $null)
-              if (-not $iar.AsyncWaitHandle.WaitOne(5000)) { throw ("[" + $name + "] connect timed out after 5s") }
-              $c.EndConnect($iar)
-              W ("[" + $name + "] connected, client local port " + $c.Client.LocalEndPoint.Port)
-              return @{ Name = $name; Client = $c; Stream = $c.GetStream(); Buf = (New-Object byte[] 8192) }
-          }
-
-          function Read-Reply($s, [int]$quietMs = 2000) {
-              # Poll the socket instead of using ReadTimeout: a timed-out Read throws, and
-              # PowerShell wraps that in a MethodInvocationException that a typed catch for
-              # IOException does not match, which would end the read early.
-              $all = New-Object System.Collections.Generic.List[byte]
-              $deadline = (Get-Date).AddMilliseconds($quietMs)
-              while ((Get-Date) -lt $deadline) {
-                  $avail = 0
-                  try { $avail = $s.Client.Available } catch { break }
-                  if ($avail -gt 0) {
-                      $n = 0
-                      try { $n = $s.Stream.Read($s.Buf, 0, $s.Buf.Length) } catch { break }
-                      if ($n -le 0) { break }
-                      for ($i = 0; $i -lt $n; $i++) { $all.Add($s.Buf[$i]) }
-                      $deadline = (Get-Date).AddMilliseconds($quietMs)
+              function Send-Step($s, [string]$name, [byte[]]$pkt) {
+                  W ("[" + $s.Name + "] >>> " + $name + " : " + $pkt.Length + " bytes : " + (Hex $pkt))
+                  $s.Stream.Write($pkt, 0, $pkt.Length)
+                  $s.Stream.Flush()
+                  $all = Read-Reply $s
+                  $parsed = @()
+                  if ($all.Length -eq 0) {
+                      if (Test-Dead $s) { W ("[" + $s.Name + "] <<< " + $name + " : NO REPLY and the server closed the connection") }
+                      else { W ("[" + $s.Name + "] <<< " + $name + " : NO REPLY within 2.5s (connection still open)") }
                   } else {
-                      Start-Sleep -Milliseconds 50
+                      W ("[" + $s.Name + "] <<< " + $name + " : " + $all.Length + " bytes")
+                      $parsed = Show-Packets $s.Name $all
+                  }
+                  $srv = Dump-Server ("[" + $s.Name + " " + $name + "]")
+                  return @{ Bytes = $all; Packets = $parsed; Server = $srv }
+              }
+
+              function Write-Walk {
+                  $md = New-Object System.Collections.Generic.List[string]
+                  $md.Add('# Protocol walk: login -> channel -> lobby -> room -> ready -> match')
+                  $md.Add('')
+                  $md.Add('One TCP connection to 127.0.0.1:' + $env:SERVER_PORT + ' held open across every step, one packet at a time.')
+                  $md.Add('Every packet is built from the struct named in its column; the reply column is the raw bytes the server sent.')
+                  $md.Add('')
+                  $md.Add('| # | packet sent (struct, file) | bytes sent | bytes received | server state line | result |')
+                  $md.Add('|---|---|---|---|---|---|')
+                  foreach ($row in $script:rows) { $md.Add($row) }
+                  $md.Add('')
+                  if ($script:firstFail -ne '') { $md.Add('**First step that does not work:** ' + $script:firstFail) }
+                  else { $md.Add('**Every step in this walk answered.**') }
+                  $md.Add('')
+                  $md.Add('Raw log with every Event.txt / stdout.txt / dbg.txt line next to its step: session-probe.txt (same artifact).')
+                  Set-Content -Path $walk -Value $md -Encoding utf8
+                  W ("walk written to " + $walk)
+                  Get-Content $walk | Write-Host
+              }
+
+              $RunDir = $run
+              $Port = [int]$env:SERVER_PORT
+              foreach ($f in 'Event.txt', 'stdout.txt', 'dbg.txt') {
+                  $p = Join-Path $RunDir $f
+                  if (Test-Path $p) { $script:offsets[$p] = (Get-Item $p).Length }
+              }
+
+              W ""
+              W "=== protocol walk: one connection, the client's own order, one packet at a time ==="
+              W ("    port " + $Port + ", server files under " + $RunDir)
+
+              $a = $null
+              try {
+                  $a = Connect-Session 'A'
+                  Start-Sleep -Milliseconds 500
+                  $srv = Dump-Server '[A connect only, nothing sent]'
+                  W ("[A] after connect, before any packet, the server had sent: nothing (it waits for the client)")
+
+                  # ---- step 1: login -------------------------------------------------
+                  $pkt = Pkt 100 (Payload-Login '1')
+                  $r = Send-Step $a '1. CQ_Login (100) Share/Packet/Login.h' $pkt
+                  $login = Find-Cmd $r.Packets 101
+                  $aIndex = 0
+                  if ($null -eq $login) {
+                      Add-Row '1. CQ_Login (100) Login.h' $pkt $r.Bytes $r.Server 'FAIL: no SA_Login (101) came back'
+                  } elseif ($login.Raw.Length -ge 12 -and $login.Raw[4] -eq 0) {
+                      $aIndex = [BitConverter]::ToInt32($login.Raw, 8)
+                      Add-Row '1. CQ_Login (100) Login.h' $pkt $r.Bytes $r.Server ('WORKS: 101 result 0, player index ' + $aIndex + '; also ' + (Cmds $r.Packets))
+                  } else {
+                      $res = if ($login.Raw.Length -ge 5) { $login.Raw[4] } else { -1 }
+                      Add-Row '1. CQ_Login (100) Login.h' $pkt $r.Bytes $r.Server ('FAIL: 101 result ' + $res)
+                  }
+                  # The state machine only accepts the channel join once the login
+                  # query response has moved the player out of LOGINING.
+                  Start-Sleep -Milliseconds 500
+                  $srv = Dump-Server '[A after login settled]'
+
+                  # ---- step 2: join channel 0 ---------------------------------------
+                  $pkt = Pkt 202 (Payload-ChannelJoin 0)
+                  $r = Send-Step $a '2. Channel::CQ_Join (202) Service/Channel.h' $pkt
+                  $ack = Find-Cmd $r.Packets 203
+                  if ($null -eq $ack) {
+                      Add-Row '2. Channel::CQ_Join (202) Channel.h, 1 byte channel index' $pkt $r.Bytes $r.Server 'FAIL: no SA_Join (203)'
+                  } elseif ($ack.Raw[4] -eq 0) {
+                      Add-Row '2. Channel::CQ_Join (202) Channel.h, 1 byte channel index' $pkt $r.Bytes $r.Server ('WORKS: 203 result 0 (SUCCESS)')
+                  } else {
+                      Add-Row '2. Channel::CQ_Join (202) Channel.h, 1 byte channel index' $pkt $r.Bytes $r.Server ('FAIL: 203 result ' + $ack.Raw[4])
+                  }
+
+                  # ---- step 3: join a room that does not exist ----------------------
+                  $pkt = Pkt 606 (Payload-RoomJoin 0 '')
+                  $r = Send-Step $a '3. Room::CQ_Join (606) Service/Room.h, room 0' $pkt
+                  $ack = Find-Cmd $r.Packets 607
+                  if ($null -eq $ack) {
+                      Add-Row '3. Room::CQ_Join (606) Room.h, room index 0 + pass[17]' $pkt $r.Bytes $r.Server 'FAIL: no SA_Join (607)'
+                  } else {
+                      $res = $ack.Raw[4]
+                      $label = switch ($res) { 0 { 'SUCCESS' } 1 { 'NOT_EXIST' } 2 { 'FULL' } 3 { 'WRONG_PASS' } 4 { 'PLAYING' } default { 'unknown' } }
+                      Add-Row '3. Room::CQ_Join (606) Room.h, room index 0 + pass[17]' $pkt $r.Bytes $r.Server ('WORKS: 607 result ' + $res + ' (' + $label + '), the handler answered')
+                  }
+
+                  # ---- step 4: quick join, no room exists yet ----------------------
+                  $pkt = Pkt 608 (New-Object byte[] 0)
+                  $r = Send-Step $a '4. Room::CQ_QuickJoin (608) Room.h' $pkt
+                  $ack = Find-Cmd $r.Packets 609
+                  if ($null -eq $ack) {
+                      Add-Row '4. Room::CQ_QuickJoin (608) Room.h, no payload' $pkt $r.Bytes $r.Server 'FAIL: no SA_QuickJoin (609)'
+                  } else {
+                      Add-Row '4. Room::CQ_QuickJoin (608) Room.h, no payload' $pkt $r.Bytes $r.Server ('WORKS: 609 result ' + $ack.Raw[4] + ' (no room exists yet, FULL is correct)')
+                  }
+
+                  # ---- step 5: create the room -------------------------------------
+                  $pkt = Pkt 610 (Payload-RoomCreate 'TestRoom' '')
+                  $r = Send-Step $a '5. Room::CQ_Create (610) Room.h, RESPAWN VS8_8' $pkt
+                  $ack = Find-Cmd $r.Packets 611
+                  $roomIndex = 0
+                  if ($null -eq $ack) {
+                      Add-Row '5. Room::CQ_Create (610) Room.h, pass[17]+name[37]+Option(6)' $pkt $r.Bytes $r.Server 'FAIL: no SA_Create (611)'
+                  } elseif ($ack.Raw[4] -ne 0) {
+                      Add-Row '5. Room::CQ_Create (610) Room.h, pass[17]+name[37]+Option(6)' $pkt $r.Bytes $r.Server ('FAIL: 611 result ' + $ack.Raw[4] + ' (FAIL), the server rejected the room option')
+                  } else {
+                      if ($ack.Raw.Length -ge 12) { $roomIndex = [BitConverter]::ToInt32($ack.Raw, 8) }
+                      Add-Row '5. Room::CQ_Create (610) Room.h, pass[17]+name[37]+Option(6)' $pkt $r.Bytes $r.Server ('WORKS: 611 result 0, room index ' + $roomIndex + '; also ' + (Cmds $r.Packets))
+                  }
+
+                  # ---- step 6: ready, sent by the room's own captain -----------------
+                  # OnReady::Execute returns before casting anything when the sender is
+                  # the captain, so silence here is the designed answer, not a failure.
+                  $pkt = Pkt 400 (Payload-IndexFlag $aIndex $true)
+                  $r = Send-Step $a '6. Play::NN_Ready (400) as captain' $pkt
+                  if ($r.Bytes.Length -eq 0) {
+                      Add-Row '6. Play::NN_Ready (400) Play.h, index + bool' $pkt $r.Bytes $r.Server 'NO REPLY: the captain may not ready himself (OnReady refuses the captain), by design'
+                  } else {
+                      Add-Row '6. Play::NN_Ready (400) Play.h, index + bool' $pkt $r.Bytes $r.Server ('answered: ' + (Cmds $r.Packets))
+                  }
+
+                  # ---- step 7: the captain starts the match --------------------------
+                  $pkt = Pkt 403 (New-Object byte[] 0)
+                  $r = Send-Step $a '7. Play::CN_Start (403)' $pkt
+                  $fail = Find-Cmd $r.Packets 404
+                  if ($null -ne $fail) {
+                      $res = $fail.Raw[4]
+                      $label = if ($res -eq 1) { 'ALONE (only one ready player)' } elseif ($res -eq 2) { 'NO_HOST' } else { 'unknown' }
+                      Add-Row '7. Play::CN_Start (403) Play.h, no payload' $pkt $r.Bytes $r.Server ('refused: 404 SN_StartFail result ' + $res + ' = ' + $label)
+                  } elseif ($null -eq (Find-Cmd $r.Packets 405) -and $null -eq (Find-Cmd $r.Packets 408)) {
+                      Add-Row '7. Play::CN_Start (403) Play.h, no payload' $pkt $r.Bytes $r.Server 'FAIL: no 404, no SS_Start (405), no SN_Host (408)'
+                  } else {
+                      Add-Row '7. Play::CN_Start (403) Play.h, no payload' $pkt $r.Bytes $r.Server ('WORKS: ' + (Cmds $r.Packets))
+                  }
+
+                  # ---- step 8: inventory open and close ------------------------------
+                  $pkt = Pkt 401 (Payload-IndexFlag $aIndex $true)
+                  $r = Send-Step $a '8. Play::NN_Inventory (401) open' $pkt
+                  if ($r.Bytes.Length -eq 0) {
+                      Add-Row '8. Play::NN_Inventory (401) Play.h, index + bool true' $pkt $r.Bytes $r.Server 'NO REPLY'
+                  } else {
+                      Add-Row '8. Play::NN_Inventory (401) Play.h, index + bool true' $pkt $r.Bytes $r.Server ('answered: ' + (Cmds $r.Packets))
+                  }
+                  $pkt = Pkt 401 (Payload-IndexFlag $aIndex $false)
+                  $r = Send-Step $a '9. Play::NN_Inventory (401) close' $pkt
+                  if ($r.Bytes.Length -eq 0) {
+                      Add-Row '9. Play::NN_Inventory (401) Play.h, index + bool false' $pkt $r.Bytes $r.Server 'NO REPLY'
+                  } else {
+                      Add-Row '9. Play::NN_Inventory (401) Play.h, index + bool false' $pkt $r.Bytes $r.Server ('answered: ' + (Cmds $r.Packets))
+                  }
+
+                  # ---- step 10: leave the room --------------------------------------
+                  $pkt = Pkt 612 (New-Object byte[] 0)
+                  $r = Send-Step $a '10. Room::CQ_Away (612)' $pkt
+                  $ack = Find-Cmd $r.Packets 613
+                  if ($null -eq $ack) {
+                      Add-Row '10. Room::CQ_Away (612) Room.h, no payload' $pkt $r.Bytes $r.Server 'NO REPLY: no SA_Away (613)'
+                  } else {
+                      Add-Row '10. Room::CQ_Away (612) Room.h, no payload' $pkt $r.Bytes $r.Server ('WORKS: 613 SA_Away came back')
                   }
               }
-              return ,$all.ToArray()
-          }
-
-          function Show-Packets([string]$who, [byte[]]$all) {
-              $i = 0
-              while ($i -lt $all.Length - 1) {
-                  $plen = [int]$all[$i] + ([int]$all[$i + 1] -shl 8)
-                  $tot = $plen + 2
-                  if ($plen -le 0 -or ($i + $tot) -gt $all.Length) {
-                      W ("      [packet] truncated at " + $i + " : " + (Hex ([byte[]]($all[$i..($all.Length - 1)]))))
-                      break
+              catch {
+                  W ("!! the walk stopped on an error: " + $_.Exception.Message)
+                  Add-Row ('error: ' + $_.Exception.Message) (New-Object byte[] 0) (New-Object byte[] 0) @() ('ERROR: ' + $_.Exception.Message)
+              }
+              finally {
+                  if ($null -ne $a) {
+                      try { $a.Client.Close() } catch { }
+                      W "[A] closed"
                   }
-                  [byte[]]$one = $all[$i..($i + $tot - 1)]
-                  $cmd = [int]$one[2] + ([int]$one[3] -shl 8)
-                  W ("      [packet] cmd " + $cmd + " len " + $plen + " : " + (Hex $one))
-                  $i += $tot
+                  Start-Sleep -Seconds 2
+                  Dump-Server '[after close]' | Out-Null
+                  W "=== protocol walk done ==="
+                  try { Write-Walk } catch { W ("!! could not write the walk file: " + $_.Exception.Message) }
               }
-          }
-
-          function Send-Step($s, [string]$label, [byte[]]$pkt) {
-              W ("[" + $s.Name + "] >>> " + $label + " : " + $pkt.Length + " bytes : " + (Hex $pkt))
-              $s.Stream.Write($pkt, 0, $pkt.Length)
-              $s.Stream.Flush()
-              $all = Read-Reply $s
-              if ($all.Length -eq 0) {
-                  W ("[" + $s.Name + "] <<< " + $label + " : NO REPLY within 2s")
-              } else {
-                  W ("[" + $s.Name + "] <<< " + $label + " : " + $all.Length + " bytes")
-                  Show-Packets $s.Name $all
-              }
-              Dump-Server ("[" + $s.Name + " " + $label + "]")
-              return ,$all
-          }
-
-          function Drain($s, [string]$label, [int]$quietMs = 2000) {
-              $all = Read-Reply $s $quietMs
-              if ($all.Length -eq 0) {
-                  W ("[" + $s.Name + "] ... " + $label + " : nothing more arrived")
-              } else {
-                  W ("[" + $s.Name + "] ... " + $label + " : " + $all.Length + " bytes")
-                  Show-Packets $s.Name $all
-              }
-              Dump-Server ("[" + $s.Name + " " + $label + "]")
-              return ,$all
-          }
-
-          # The int m_nIndex inside the reply packet with the given command, at the given
-          # byte offset in that packet (0 = the length field).
-          function Field-Int32([byte[]]$all, [int]$cmdWanted, [int]$offset) {
-              $i = 0
-              while ($i -lt $all.Length - 1) {
-                  $plen = [int]$all[$i] + ([int]$all[$i + 1] -shl 8)
-                  $tot = $plen + 2
-                  if ($plen -le 0 -or ($i + $tot) -gt $all.Length) { return $null }
-                  $cmd = [int]$all[$i + 2] + ([int]$all[$i + 3] -shl 8)
-                  if ($cmd -eq $cmdWanted -and ($i + $offset + 4) -le $all.Length) {
-                      return [BitConverter]::ToInt32($all, $i + $offset)
-                  }
-                  $i += $tot
-              }
-              return $null
-          }
-
-          W ""
-          W "=== session probe: one connection kept open, the client's own flow, one packet at a time ==="
-          W ("    port " + $Port + ", server files under " + $RunDir)
-
-          # Start every cursor at the current end of each file, so each step shows only what
-          # the server wrote while that step was happening.
-          foreach ($f in 'Event.txt', 'stdout.txt', 'dbg.txt') {
-              $p = Join-Path $RunDir $f
-              if (Test-Path $p) { $script:offsets[$p] = (Get-Item $p).Length }
-          }
-
-          $a = $null
-          $b = $null
-          $roomIndex = 0
-          try {
-              # ---- connection A: the player who will host the room -------------------
-              $a = Connect-Session 'A'
-              $r = Send-Step $a 'login user 1 (CQ_Login 100)' (Pkt 100 (Payload-Login '1'))
-              $aIndex = Field-Int32 $r 101 8
-              if ($null -eq $aIndex) { $aIndex = 0 }
-              W ("    A player index from SA_Login (101) : " + $aIndex)
-
-              $r = Send-Step $a 'join channel 0 (Channel::CQ_Join 202)' (Pkt 202 (Payload-ChannelJoin 0))
-              $r = Send-Step $a 'join room 0 (Room::CQ_Join 606)' (Pkt 606 (Payload-RoomJoin 0 ''))
-              $r = Send-Step $a 'quick join room (Room::CQ_QuickJoin 608)' (Pkt 608 (New-Object byte[] 0))
-              $r = Send-Step $a 'create room TestRoom (Room::CQ_Create 610)' (Pkt 610 (Payload-RoomCreate 'TestRoom' ''))
-              $idx = Field-Int32 $r 611 8
-              if ($null -ne $idx) {
-                  $roomIndex = $idx
-                  W ("    SA_Create (611) says room index " + $roomIndex)
-              } else {
-                  W "    SA_Create (611) carried no room index; the create step did not succeed"
-              }
-
-              $r = Send-Step $a 'inventory open (Play::NN_Inventory 401, true)' (Pkt 401 (Payload-IndexFlag $aIndex $true))
-              $r = Send-Step $a 'inventory close (Play::NN_Inventory 401, false)' (Pkt 401 (Payload-IndexFlag $aIndex $false))
-              $r = Send-Step $a 'ready (Play::NN_Ready 400, true)' (Pkt 400 (Payload-IndexFlag $aIndex $true))
-
-              # ---- connection B: a second player joins that room ---------------------
-              $b = Connect-Session 'B'
-              $r = Send-Step $b 'login user 2 (CQ_Login 100)' (Pkt 100 (Payload-Login '2'))
-              $bIndex = Field-Int32 $r 101 8
-              if ($null -eq $bIndex) { $bIndex = 0 }
-              W ("    B player index from SA_Login (101) : " + $bIndex)
-
-              $r = Send-Step $b 'join channel 0 (202)' (Pkt 202 (Payload-ChannelJoin 0))
-              $r = Send-Step $b ('join room ' + $roomIndex + ' (606)') (Pkt 606 (Payload-RoomJoin $roomIndex ''))
-              $r = Send-Step $b 'ready (400, true)' (Pkt 400 (Payload-IndexFlag $bIndex $true))
-
-              # ---- back to A: the host starts the match ------------------------------
-              $r = Send-Step $a 'start match (Play::CN_Start 403)' (Pkt 403 (New-Object byte[] 0))
-              Drain $a 'after start'
-              Drain $b 'after start'
-          }
-          catch {
-              W ("!! session probe stopped on an error: " + $_.Exception.Message)
-          }
-          finally {
-              foreach ($s in @($a, $b)) {
-                  if ($s -ne $null) {
-                      try { $s.Client.Close() } catch { }
-                      W ("[" + $s.Name + "] closed")
-                  }
-              }
-              Start-Sleep -Seconds 2
-              Dump-Server '[after close]'
-              W "=== session probe done ==="
-          }
-
-
-              Get-Content $probe | Write-Host
 
               # What the server wrote for itself while those packets arrived.
               $evPath = "$run\Event.txt"
               if (Test-Path $evPath) {
                 $evAll = Get-Content $evPath
-                $evAll | Where-Object { $_ -match 'Wrong Packet|OnLevel|Login in|State |OnPacket' } |
+                $evAll | Where-Object { $_ -match 'Wrong Packet|OnLevel|Login in|State |OnPacket|WARNNING' } |
                   Out-File -FilePath "$run\event-probe-lines.txt" -Encoding utf8
-                $lvl = $evAll | Where-Object { $_ -match 'SP_GS_GM_LEVEL_R' } | Select-Object -First 1
-                if ($lvl) {
-                  ('LEVEL_R log line characters: ' + $lvl.Length) | Out-File -FilePath "$run\event-probe-lines.txt" -Append -Encoding utf8
-                  ('LEVEL_R log line tail: ' + $lvl.Substring([Math]::Max(0, $lvl.Length - 60))) | Out-File -FilePath "$run\event-probe-lines.txt" -Append -Encoding utf8
-                }
                 Get-Content "$run\event-probe-lines.txt" | Write-Host
               }
+              Get-Content $probe | Write-Host
             }
           }
 
@@ -833,7 +860,8 @@ jobs:
           Add-FileToSummary 'listeners.txt' "$run\listeners.txt" 0
           Add-FileToSummary 'listeners-by-pid.txt' "$run\listeners-by-pid.txt" 0
           Add-FileToSummary 'db-after.txt' "$run\db-after.txt" 0
-          Add-FileToSummary 'tcp-probe.txt' "$run\tcp-probe.txt" 0
+          Add-FileToSummary 'protocol-walk.md' "$run\protocol-walk.md" 0
+          Add-FileToSummary 'session-probe.txt' "$run\session-probe.txt" 0
           Add-FileToSummary 'event-probe-lines.txt' "$run\event-probe-lines.txt" 0
           Add-FileToSummary 'dbg.txt (OutputDebugString from the server)' "$run\dbg.txt" 0
           Add-FileToSummary 'level-proc.txt' "$run\level-proc.txt" 0
@@ -872,9 +900,26 @@ jobs:
             C:\sa-run\db-sessions-during-run.txt
             C:\sa-run\listeners.txt
             C:\sa-run\listeners-by-pid.txt
-            C:\sa-run\tcp-probe.txt
+            C:\sa-run\session-probe.txt
+            C:\sa-run\protocol-walk.md
             C:\sa-run\event-probe-lines.txt
             C:\sa-run\dbg.txt
             C:\sa-run\level-proc.txt
             C:\sa-run\netstat.txt
           if-no-files-found: warn
+
+      - name: Publish the probe report to the repo
+        if: always()
+        shell: pwsh
+        run: |
+          $run = $env:RUN_DIR
+          New-Item -ItemType Directory -Force -Path reports | Out-Null
+          foreach ($f in 'protocol-walk.md', 'session-probe.txt', 'event-probe-lines.txt', 'Event.txt', 'stdout.txt', 'dbg.txt', 'tcp-probe.txt') {
+            if (Test-Path "$run\$f") { Copy-Item "$run\$f" "reports\$f" -Force }
+          }
+          Get-ChildItem reports | ForEach-Object { Write-Host ("report: " + $_.Name + " " + $_.Length + " bytes") }
+          git config user.name 'run-server'
+          git config user.email 'run-server@users.noreply.github.com'
+          git add -f reports
+          git commit -m "run-server: probe report for run $env:GITHUB_RUN_ID" 2>&1 | Write-Host
+          git push 2>&1 | Write-Host
