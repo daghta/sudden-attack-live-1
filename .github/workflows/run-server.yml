@@ -173,6 +173,7 @@ jobs:
             Invoke-Script "sql\$f.sql" 'SALOGDB'
           }
           Invoke-Script 'sql\13_lowdb_procedures_adapted.sql' 'LOW_DB'
+          Invoke-Script 'sql\16_mblogin_14params.sql' 'LOW_DB'
           Write-Host "all scripts applied"
 
       - name: Seed one server row and one test account
