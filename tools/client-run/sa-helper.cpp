@@ -321,14 +321,14 @@ static SOCKET BindListen(int port, int& boundPort) {
     return s;
 }
 
-static void AcceptLoop(SOCKET listenSock, Upstream up, bool shim, std::string userNo, int baseIndex) {
+static void AcceptLoop(SOCKET listenSock, int listenPort, Upstream up, bool shim, std::string userNo, int baseIndex) {
     int i = baseIndex;
     for (;;) {
         sockaddr_in peer;
         int plen = sizeof peer;
         SOCKET c = accept(listenSock, (sockaddr*)&peer, &plen);
         if (c == INVALID_SOCKET) return;
-        Log("accepted a client on port %d", ntohs(peer.sin_port));
+        Log("accepted a client on the relay port 127.0.0.1:%d (client source port %d)", listenPort, ntohs(peer.sin_port));
         auto* a = new ConnArgs();
         a->client = c;
         a->up = up;
@@ -406,8 +406,8 @@ int main(int argc, char** argv) {
     if (l1 == INVALID_SOCKET) { Log("FATAL: could not open a local port for the client"); return 2; }
     Log("relay listening on 127.0.0.1:%d and 127.0.0.1:%d -> %s:%d", bound1, bound2, gameHost.c_str(), gamePort);
 
-    std::thread(AcceptLoop, l1, up, shim, userNo, 1).detach();
-    std::thread(AcceptLoop, l2, up, shim, userNo, 100).detach();
+    std::thread(AcceptLoop, l1, bound1, up, shim, userNo, 1).detach();
+    std::thread(AcceptLoop, l2, bound2, up, shim, userNo, 100).detach();
 
     // --- the pipe block -----------------------------------------------------
     SECURITY_ATTRIBUTES sa;
