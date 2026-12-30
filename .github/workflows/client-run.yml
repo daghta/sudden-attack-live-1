@@ -319,12 +319,61 @@ jobs:
           $tbl = Get-Content 'run\Table.ini'
           Set-Content -Path "$run\Table.ini" -Value $tbl -Encoding ascii
           Get-Content "$run\Config.ini" | Write-Host
+      - name: Build the client helper
+        shell: pwsh
+        run: |
+          Write-Host "about to build tools/client-run/sa-helper.cpp with cl.exe (x86) into $env:RUN_DIR"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw "vswhere found no Visual Studio with the C++ tools" }
+          Write-Host "Visual Studio: $vsPath"
+          $vcvars = Join-Path $vsPath 'VC\Auxiliary\Build\vcvarsall.bat'
+          $bat = "$env:RUN_DIR\build-helper.bat"
+          $lines = @(
+            '@echo off',
+            "call `"$vcvars`" x86 >nul",
+            'cd /d "%GITHUB_WORKSPACE%"',
+            "cl /nologo /EHsc /O2 /W3 tools\client-run\sa-helper.cpp /Fo:$env:RUN_DIR\ /Fe:$env:RUN_DIR\sa-helper.exe /link ws2_32.lib",
+            'echo CL_EXIT=%ERRORLEVEL%'
+          )
+          Set-Content -Path $bat -Value $lines -Encoding ascii
+          Write-Host "the batch this step runs:"
+          Get-Content $bat | Write-Host
+          & cmd.exe /c $bat
+          Write-Host "cmd.exe returned $LASTEXITCODE"
+
+          Write-Host "---- searching for sa-helper.exe under $env:RUN_DIR and $env:GITHUB_WORKSPACE ----"
+          $found = Get-ChildItem -Path $env:RUN_DIR, $env:GITHUB_WORKSPACE -Recurse -Filter 'sa-helper.exe' -ErrorAction SilentlyContinue
+          if (-not $found) { throw "THE HELPER DID NOT BUILD: no sa-helper.exe anywhere under $env:RUN_DIR or $env:GITHUB_WORKSPACE. cl.exe output is above." }
+          $found | ForEach-Object { Write-Host ("found: {0}  {1} bytes  {2}" -f $_.FullName, $_.Length, $_.LastWriteTime) }
+          $exe = $found | Select-Object -First 1
+          if ($exe.FullName -ne "$env:RUN_DIR\sa-helper.exe") {
+            Copy-Item $exe.FullName "$env:RUN_DIR\sa-helper.exe" -Force
+            Write-Host "copied it to $env:RUN_DIR\sa-helper.exe"
+          }
+          if (-not (Test-Path "$env:RUN_DIR\sa-helper.exe")) { throw "THE HELPER IS MISSING from $env:RUN_DIR after the build" }
+          Write-Host "helper ready at $env:RUN_DIR\sa-helper.exe ($((Get-Item "$env:RUN_DIR\sa-helper.exe").Length) bytes)"
+
       - name: Run the server and the client together
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $run = $env:RUN_DIR
           $game = Join-Path $env:CLIENT_DIR 'unpack\SAREVO'
+
+          Write-Host "about to start the server, then the helper, then the client"
+          Write-Host "---- everything in $run right now ----"
+          Get-ChildItem $run | Sort-Object Name | ForEach-Object { "{0,-30} {1,12} {2}" -f $_.Name, $(if ($_.PSIsContainer) { '<dir>' } else { $_.Length }), $_.LastWriteTime.ToString('HH:mm:ss') }
+          $helper = Join-Path $run 'sa-helper.exe'
+          if (-not (Test-Path $helper)) {
+            Write-Host "sa-helper.exe is not in $run; searching the build output"
+            $alt = Get-ChildItem -Path $env:RUN_DIR, $env:GITHUB_WORKSPACE -Recurse -Filter 'sa-helper.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($alt) { Copy-Item $alt.FullName $helper -Force; Write-Host "copied it from $($alt.FullName)" }
+          }
+          if (-not (Test-Path $helper)) {
+            throw "THE HELPER IS MISSING: there is no sa-helper.exe in $run and none in the build output, so the client was never started. This is not a client or server result."
+          }
+          Write-Host "helper: $helper ($((Get-Item $helper).Length) bytes)"
 
           # The runner tears down a step's whole process tree when the step ends.
           # The first run proved it: the server was listening when its own step
@@ -371,7 +420,7 @@ jobs:
             )
             Set-Content -Path "$run\sa-helper.ini" -Value $ini -Encoding ascii
 
-            $h = Start-Process -FilePath "$run\sa-helper.exe" -WorkingDirectory $run `
+            $h = Start-Process -FilePath $helper -WorkingDirectory $run `
                    -RedirectStandardOutput "$run\helper-$phase-out.txt" -RedirectStandardError "$run\helper-$phase-err.txt" `
                    -PassThru -NoNewWindow
             Write-Host "helper pid=$($h.Id)"
