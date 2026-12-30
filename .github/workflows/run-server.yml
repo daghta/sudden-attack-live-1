@@ -350,6 +350,23 @@ jobs:
                 $lines | Write-Host
               }
 
+              # 0. Connect and say nothing. If the game layer registers a client at
+              #    accept time it writes "State INIT" to Event.txt here, before any
+              #    packet exists, so this separates "accept never reaches the game
+              #    layer" from "the login packet was rejected".
+              $bare = New-Object System.Net.Sockets.TcpClient
+              try {
+                $iar = $bare.BeginConnect('127.0.0.1', [int]$env:SERVER_PORT, $null, $null)
+                if (-not $iar.AsyncWaitHandle.WaitOne(5000)) { throw 'connect timed out after 5s' }
+                $bare.EndConnect($iar)
+                ('[connect-only] connected from local port ' + $bare.Client.LocalEndPoint.Port + ', sending nothing, holding for 3s') | Out-File -FilePath $probe -Append -Encoding utf8
+                Start-Sleep -Seconds 3
+                $bare.Close()
+                '[connect-only] closed' | Out-File -FilePath $probe -Append -Encoding utf8
+              } catch {
+                ('[connect-only] failed: ' + $_.Exception.Message) | Out-File -FilePath $probe -Append -Encoding utf8
+              }
+
               # 1. CPacketPing, command 0: 2-byte length 8, command, 4-byte index,
               #    then the two checksum bytes. If the framing is right this is the
               #    cheapest message that should draw a PingAck back.
