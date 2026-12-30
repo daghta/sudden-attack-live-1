@@ -183,6 +183,23 @@ jobs:
           $s = "tcp:$($env:SERVER_IP),1433"
           & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -v ServerIP=$env:SERVER_IP ServerPort=$env:SERVER_PORT -i 'run\seed_test_account.sql'
           if ($LASTEXITCODE -ne 0) { throw "seeding failed with exit code $LASTEXITCODE" }
+
+          # A second account, so two connections can stand in one room at the same
+          # time. The login procedure refuses a user_no that is not in mb_usr, and
+          # a user whose login_flag is not 0, so this row needs its own character
+          # row as well. login_flag starts at 1 for the same reason as account 1:
+          # startup calls SP_GS_MB_LOGOUT_ALL, which turns it to 0.
+          $seed2 = @(
+            "IF NOT EXISTS (SELECT 1 FROM dbo.MB_USR WHERE user_no = '2')",
+            "INSERT INTO dbo.MB_USR (user_no, user_id, user_pwd, user_nick, user_sex, user_type, login_flag, login_time, logout_time, ipt_time, ipt_ip_addr, user_name, user_age, ServerID, bad_player_log) VALUES ('2', N'testuser2', N'test', N'TestUser2', 'M', 0, 1, GETDATE(), NULL, GETDATE(), '127.0.0.1', N'Test2', 20, '0001', NULL);",
+            "IF NOT EXISTS (SELECT 1 FROM dbo.GM_CHARACTER WHERE user_no = '2')",
+            "INSERT INTO dbo.GM_CHARACTER (user_no, a_model_id, a_headskin_id, a_bodyskin_id, b_model_id, b_headskin_id, b_bodyskin_id, ipt_time, upt_time) VALUES ('2', 0, 0, 0, 0, 0, 0, GETDATE(), GETDATE());",
+            "GO",
+            "SELECT user_no, user_id, login_flag FROM dbo.MB_USR;"
+          )
+          Set-Content -Path "$env:RUN_DIR\seed_user2.sql" -Value $seed2 -Encoding ascii
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -i "$env:RUN_DIR\seed_user2.sql"
+          if ($LASTEXITCODE -ne 0) { throw "seeding account 2 failed with exit code $LASTEXITCODE" }
           Write-Host "---- seeded state before the server runs ----"
           & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -Q "SET NOCOUNT ON; SELECT ServerID, ServerName, ServerIP, ServerPort, UserNum FROM dbo.ServerStatus; SELECT user_no, user_id, login_flag, ServerID FROM dbo.MB_USR; SELECT user_no FROM dbo.GM_CHARACTER;"
 
@@ -401,70 +418,284 @@ jobs:
                 ('[connect-only] failed: ' + $_.Exception.Message) | Out-File -FilePath $probe -Append -Encoding utf8
               }
 
-              # 1. CPacketPing, command 0: 2-byte length 8, command, 4-byte index,
-              #    then the two checksum bytes. If the framing is right this is the
-              #    cheapest message that should draw a PingAck back.
-              $ping = New-Object byte[] 10
-              $ping[0] = 8; $ping[1] = 0
-              $ping[2] = 0; $ping[3] = 0
-              $ping[8] = 0x10; $ping[9] = 0x10
-              Probe 'ping' $ping
+          # 1. The session probe: connections that stay open, walking the client's
+          #    own flow one packet at a time - login, channel, room, inventory,
+          #    ready, match start - recording the reply bytes and the server's own
+          #    Event.txt / stdout lines for every step. Each packet below names the
+          #    struct it is built from.
+          #    The single-packet probes that used to sit here (ping, login-35,
+          #    login-635, bogus command, wrong length, manager login) are gone: each
+          #    opened its own connection, so none could carry the player's state
+          #    forward, and the login-35 packet they proved is now step 1.
+          $RunDir = $run
+          $OutFile = $probe
+          $Port = [int]$env:SERVER_PORT
+          if (-not $OutFile) { $OutFile = Join-Path $RunDir 'session-probe.txt' }
 
-              # 2. CQ_Login, command 100, trimmed to 35 bytes the way CQ_Login::Set
-              #    trims an empty memo: length, command, m_strIP[17], m_strUserNo[13],
-              #    one NUL, checksum.
-              $login = New-Object byte[] 37
-              $login[0] = 35; $login[1] = 0
-              $login[2] = 100; $login[3] = 0
-              $ipb = [System.Text.Encoding]::ASCII.GetBytes('127.0.0.1')
-              [Array]::Copy($ipb, 0, $login, 4, $ipb.Length)
-              $unb = [System.Text.Encoding]::ASCII.GetBytes('1')
-              [Array]::Copy($unb, 0, $login, 21, $unb.Length)
-              $login[34] = 0
-              $login[35] = 0x10; $login[36] = 0x10
-              Probe 'login-35' $login
+          $script:offsets = @{}
 
-              # 3. The same CQ_Login at its full struct size, length 635.
-              $full = New-Object byte[] 637
-              $full[0] = 0x7B; $full[1] = 0x02
-              $full[2] = 100; $full[3] = 0
-              [Array]::Copy($ipb, 0, $full, 4, $ipb.Length)
-              [Array]::Copy($unb, 0, $full, 21, $unb.Length)
-              $full[635] = 0x10; $full[636] = 0x10
-              Probe 'login-635' $full
+          function W([string]$s) {
+              Write-Host $s
+              Add-Content -Path $OutFile -Value $s -Encoding utf8
+          }
 
-              # 4. A command the player builder does not know. Builder::Build
-              #    (GameServer/Player/Builder.cpp:86) prints "<ip> Login in error"
-              #    to stdout for an unknown command, but only after the m_bLock
-              #    check at :89. So a line here proves the builder is unlocked and
-              #    the packet reached Provider::OnData; silence proves the lock.
-              $bogus = New-Object byte[] 37
-              $bogus[0] = 35; $bogus[1] = 0
-              $bogus[2] = 0xFF; $bogus[3] = 0x00
-              $bogus[35] = 0x10; $bogus[36] = 0x10
-              Probe 'bogus-command' $bogus
+          function Hex([byte[]]$b) { ($b | ForEach-Object { $_.ToString('x2') }) -join ' ' }
 
-              # 5. Command 100 with a length field that does not match the bytes
-              #    sent. Provider::OnData (Dispatcher/Handler/Provider.cpp:299)
-              #    writes "Wrong Packet : 100" to Event.txt when it runs and sees
-              #    the mismatch, which proves the packet reached the dispatcher.
-              $badlen = New-Object byte[] 37
-              [Array]::Copy($login, 0, $badlen, 0, 37)
-              $badlen[0] = 60; $badlen[1] = 0
-              Probe 'wrong-length' $badlen
+          function NewLines([string]$label, [string]$name) {
+              $path = Join-Path $RunDir $name
+              if (-not (Test-Path $path)) { W ("    " + $label + " | " + $name + " : (not created)"); return }
+              if (-not $script:offsets.ContainsKey($path)) { $script:offsets[$path] = 0 }
+              $bytes = [System.IO.File]::ReadAllBytes($path)
+              $off = [int]$script:offsets[$path]
+              if ($bytes.Length -le $off) { W ("    " + $label + " | " + $name + " : (no new lines)"); return }
+              $text = [System.Text.Encoding]::Default.GetString($bytes, $off, $bytes.Length - $off)
+              $script:offsets[$path] = $bytes.Length
+              foreach ($l in ($text -split "`r?`n")) {
+                  if ($l.Trim().Length -gt 0) { W ("    " + $label + " | " + $name + " : " + $l.TrimEnd()) }
+              }
+          }
 
-              # 6. Manager CQ_Login, command 1008, struct 46 bytes
-              #    (Share/Packet/Manager.h: CPacket + m_strID[21] + m_strPass[21]).
-              #    Manager::Builder::Build has no lock in front of it, and
-              #    Manager/Process/Login.cpp replies SA_Login with SUCCESS. A reply
-              #    here proves the packet reached Provider::OnData and that the
-              #    builder chain runs, which leaves the player builder lock as the
-              #    only thing standing between a login packet and a player.
-              $mgr = New-Object byte[] 48
-              $mgr[0] = 46; $mgr[1] = 0
-              $mgr[2] = 0xF0; $mgr[3] = 0x03
-              $mgr[46] = 0x10; $mgr[47] = 0x10
-              Probe 'manager-login' $mgr
+          function Dump-Server([string]$label) {
+              NewLines $label 'Event.txt'
+              NewLines $label 'stdout.txt'
+              NewLines $label 'dbg.txt'
+          }
+
+          function Pkt([int]$cmd, [byte[]]$payload) {
+              if ($null -eq $payload) { $payload = New-Object byte[] 0 }
+              $len = 2 + $payload.Length + 2
+              $b = New-Object byte[] ($len + 2)
+              $b[0] = [byte]($len -band 0xff)
+              $b[1] = [byte](($len -shr 8) -band 0xff)
+              $b[2] = [byte]($cmd -band 0xff)
+              $b[3] = [byte](($cmd -shr 8) -band 0xff)
+              if ($payload.Length -gt 0) { [Array]::Copy($payload, 0, $b, 4, $payload.Length) }
+              $b[$len] = 0x10
+              $b[$len + 1] = 0x10
+              return $b
+          }
+
+          # CQ_Login payload trimmed the way CQ_Login::Set trims an empty memo:
+          # m_strIP[17] + m_strUserNo[13] + one NUL for m_strMemo = 31 bytes.
+          function Payload-Login([string]$userNo) {
+              $p = New-Object byte[] 31
+              $ip = [System.Text.Encoding]::ASCII.GetBytes('127.0.0.1')
+              [Array]::Copy($ip, 0, $p, 0, $ip.Length)
+              $u = [System.Text.Encoding]::ASCII.GetBytes($userNo)
+              [Array]::Copy($u, 0, $p, 17, $u.Length)
+              $p[30] = 0
+              return $p
+          }
+
+          # Channel::CQ_Join: unsigned char m_byChannelIndex, sizeof 6.
+          function Payload-ChannelJoin([byte]$index) {
+              return [byte[]]@($index, 0)
+          }
+
+          # Room::CQ_Join: unsigned short m_nRoomIndex + char m_strPass[17], sizeof 24.
+          function Payload-RoomJoin([int]$roomIndex, [string]$pass) {
+              $p = New-Object byte[] 20
+              $p[0] = [byte]($roomIndex -band 0xff)
+              $p[1] = [byte](($roomIndex -shr 8) -band 0xff)
+              if ($pass) {
+                  $b = [System.Text.Encoding]::ASCII.GetBytes($pass)
+                  [Array]::Copy($b, 0, $p, 2, [Math]::Min($b.Length, 16))
+              }
+              return $p
+          }
+
+          # Room::CQ_Create: char m_strPass[17] + char m_strName[37] + Option (6), sizeof 64.
+          # Option bytes per LogicObject/Room/Option.cpp: m_cOption bits, then mode in the
+          # low nibble of m_cModeTeam with team max in the high nibble, then time in the low
+          # nibble of m_cTimeKill with kill limit in the high nibble, round, map, free.
+          function Payload-RoomCreate([string]$name, [string]$pass) {
+              $p = New-Object byte[] 60
+              if ($pass) {
+                  $b = [System.Text.Encoding]::ASCII.GetBytes($pass)
+                  [Array]::Copy($b, 0, $p, 0, [Math]::Min($b.Length, 16))
+              }
+              if ($name) {
+                  $b = [System.Text.Encoding]::ASCII.GetBytes($name)
+                  [Array]::Copy($b, 0, $p, 17, [Math]::Min($b.Length, 36))
+              }
+              $p[54] = 0x00   # m_cOption: no team balance, no password, not playing
+              $p[55] = 0x73   # m_cModeTeam: team max VS8_8 (7) << 4 | mode RESPAWN (3)
+              $p[56] = 0x13   # m_cTimeKill: kill limit K40 (1) << 4 | time T20 (3)
+              $p[57] = 15     # m_byRound
+              $p[58] = 0      # m_byMap
+              $p[59] = 0      # m_bFree
+              return $p
+          }
+
+          # Play::NN_Ready / NN_Inventory: int m_nIndex + bool, sizeof 12.
+          function Payload-IndexFlag([int]$index, [bool]$flag) {
+              $p = New-Object byte[] 8
+              $b = [BitConverter]::GetBytes([int]$index)
+              [Array]::Copy($b, 0, $p, 0, 4)
+              if ($flag) { $p[4] = 1 } else { $p[4] = 0 }
+              return $p
+          }
+
+          function Connect-Session([string]$name) {
+              $c = New-Object System.Net.Sockets.TcpClient
+              $iar = $c.BeginConnect('127.0.0.1', $Port, $null, $null)
+              if (-not $iar.AsyncWaitHandle.WaitOne(5000)) { throw ("[" + $name + "] connect timed out after 5s") }
+              $c.EndConnect($iar)
+              W ("[" + $name + "] connected, client local port " + $c.Client.LocalEndPoint.Port)
+              return @{ Name = $name; Client = $c; Stream = $c.GetStream(); Buf = (New-Object byte[] 8192) }
+          }
+
+          function Read-Reply($s, [int]$quietMs = 2000) {
+              # Poll the socket instead of using ReadTimeout: a timed-out Read throws, and
+              # PowerShell wraps that in a MethodInvocationException that a typed catch for
+              # IOException does not match, which would end the read early.
+              $all = New-Object System.Collections.Generic.List[byte]
+              $deadline = (Get-Date).AddMilliseconds($quietMs)
+              while ((Get-Date) -lt $deadline) {
+                  $avail = 0
+                  try { $avail = $s.Client.Available } catch { break }
+                  if ($avail -gt 0) {
+                      $n = 0
+                      try { $n = $s.Stream.Read($s.Buf, 0, $s.Buf.Length) } catch { break }
+                      if ($n -le 0) { break }
+                      for ($i = 0; $i -lt $n; $i++) { $all.Add($s.Buf[$i]) }
+                      $deadline = (Get-Date).AddMilliseconds($quietMs)
+                  } else {
+                      Start-Sleep -Milliseconds 50
+                  }
+              }
+              return ,$all.ToArray()
+          }
+
+          function Show-Packets([string]$who, [byte[]]$all) {
+              $i = 0
+              while ($i -lt $all.Length - 1) {
+                  $plen = [int]$all[$i] + ([int]$all[$i + 1] -shl 8)
+                  $tot = $plen + 2
+                  if ($plen -le 0 -or ($i + $tot) -gt $all.Length) {
+                      W ("      [packet] truncated at " + $i + " : " + (Hex ([byte[]]($all[$i..($all.Length - 1)]))))
+                      break
+                  }
+                  [byte[]]$one = $all[$i..($i + $tot - 1)]
+                  $cmd = [int]$one[2] + ([int]$one[3] -shl 8)
+                  W ("      [packet] cmd " + $cmd + " len " + $plen + " : " + (Hex $one))
+                  $i += $tot
+              }
+          }
+
+          function Send-Step($s, [string]$label, [byte[]]$pkt) {
+              W ("[" + $s.Name + "] >>> " + $label + " : " + $pkt.Length + " bytes : " + (Hex $pkt))
+              $s.Stream.Write($pkt, 0, $pkt.Length)
+              $s.Stream.Flush()
+              $all = Read-Reply $s
+              if ($all.Length -eq 0) {
+                  W ("[" + $s.Name + "] <<< " + $label + " : NO REPLY within 2s")
+              } else {
+                  W ("[" + $s.Name + "] <<< " + $label + " : " + $all.Length + " bytes")
+                  Show-Packets $s.Name $all
+              }
+              Dump-Server ("[" + $s.Name + " " + $label + "]")
+              return ,$all
+          }
+
+          function Drain($s, [string]$label, [int]$quietMs = 2000) {
+              $all = Read-Reply $s $quietMs
+              if ($all.Length -eq 0) {
+                  W ("[" + $s.Name + "] ... " + $label + " : nothing more arrived")
+              } else {
+                  W ("[" + $s.Name + "] ... " + $label + " : " + $all.Length + " bytes")
+                  Show-Packets $s.Name $all
+              }
+              Dump-Server ("[" + $s.Name + " " + $label + "]")
+              return ,$all
+          }
+
+          # The int m_nIndex inside the reply packet with the given command, at the given
+          # byte offset in that packet (0 = the length field).
+          function Field-Int32([byte[]]$all, [int]$cmdWanted, [int]$offset) {
+              $i = 0
+              while ($i -lt $all.Length - 1) {
+                  $plen = [int]$all[$i] + ([int]$all[$i + 1] -shl 8)
+                  $tot = $plen + 2
+                  if ($plen -le 0 -or ($i + $tot) -gt $all.Length) { return $null }
+                  $cmd = [int]$all[$i + 2] + ([int]$all[$i + 3] -shl 8)
+                  if ($cmd -eq $cmdWanted -and ($i + $offset + 4) -le $all.Length) {
+                      return [BitConverter]::ToInt32($all, $i + $offset)
+                  }
+                  $i += $tot
+              }
+              return $null
+          }
+
+          W ""
+          W "=== session probe: one connection kept open, the client's own flow, one packet at a time ==="
+          W ("    port " + $Port + ", server files under " + $RunDir)
+
+          # Start every cursor at the current end of each file, so each step shows only what
+          # the server wrote while that step was happening.
+          foreach ($f in 'Event.txt', 'stdout.txt', 'dbg.txt') {
+              $p = Join-Path $RunDir $f
+              if (Test-Path $p) { $script:offsets[$p] = (Get-Item $p).Length }
+          }
+
+          $a = $null
+          $b = $null
+          $roomIndex = 0
+          try {
+              # ---- connection A: the player who will host the room -------------------
+              $a = Connect-Session 'A'
+              $r = Send-Step $a 'login user 1 (CQ_Login 100)' (Pkt 100 (Payload-Login '1'))
+              $aIndex = Field-Int32 $r 101 8
+              if ($null -eq $aIndex) { $aIndex = 0 }
+              W ("    A player index from SA_Login (101) : " + $aIndex)
+
+              $r = Send-Step $a 'join channel 0 (Channel::CQ_Join 202)' (Pkt 202 (Payload-ChannelJoin 0))
+              $r = Send-Step $a 'join room 0 (Room::CQ_Join 606)' (Pkt 606 (Payload-RoomJoin 0 ''))
+              $r = Send-Step $a 'quick join room (Room::CQ_QuickJoin 608)' (Pkt 608 (New-Object byte[] 0))
+              $r = Send-Step $a 'create room TestRoom (Room::CQ_Create 610)' (Pkt 610 (Payload-RoomCreate 'TestRoom' ''))
+              $idx = Field-Int32 $r 611 8
+              if ($null -ne $idx) {
+                  $roomIndex = $idx
+                  W ("    SA_Create (611) says room index " + $roomIndex)
+              } else {
+                  W "    SA_Create (611) carried no room index; the create step did not succeed"
+              }
+
+              $r = Send-Step $a 'inventory open (Play::NN_Inventory 401, true)' (Pkt 401 (Payload-IndexFlag $aIndex $true))
+              $r = Send-Step $a 'inventory close (Play::NN_Inventory 401, false)' (Pkt 401 (Payload-IndexFlag $aIndex $false))
+              $r = Send-Step $a 'ready (Play::NN_Ready 400, true)' (Pkt 400 (Payload-IndexFlag $aIndex $true))
+
+              # ---- connection B: a second player joins that room ---------------------
+              $b = Connect-Session 'B'
+              $r = Send-Step $b 'login user 2 (CQ_Login 100)' (Pkt 100 (Payload-Login '2'))
+              $bIndex = Field-Int32 $r 101 8
+              if ($null -eq $bIndex) { $bIndex = 0 }
+              W ("    B player index from SA_Login (101) : " + $bIndex)
+
+              $r = Send-Step $b 'join channel 0 (202)' (Pkt 202 (Payload-ChannelJoin 0))
+              $r = Send-Step $b ('join room ' + $roomIndex + ' (606)') (Pkt 606 (Payload-RoomJoin $roomIndex ''))
+              $r = Send-Step $b 'ready (400, true)' (Pkt 400 (Payload-IndexFlag $bIndex $true))
+
+              # ---- back to A: the host starts the match ------------------------------
+              $r = Send-Step $a 'start match (Play::CN_Start 403)' (Pkt 403 (New-Object byte[] 0))
+              Drain $a 'after start'
+              Drain $b 'after start'
+          }
+          catch {
+              W ("!! session probe stopped on an error: " + $_.Exception.Message)
+          }
+          finally {
+              foreach ($s in @($a, $b)) {
+                  if ($s -ne $null) {
+                      try { $s.Client.Close() } catch { }
+                      W ("[" + $s.Name + "] closed")
+                  }
+              }
+              Start-Sleep -Seconds 2
+              Dump-Server '[after close]'
+              W "=== session probe done ==="
+          }
+
 
               Get-Content $probe | Write-Host
 
