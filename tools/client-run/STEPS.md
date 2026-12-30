@@ -39,7 +39,7 @@ so the chain can be checked without reading the workflow.
 | S10 | Create `LOW_DB` and `SALOGDB` and run the repo's scripts | both databases, schema, procedures, seed rows | S11, S12, the server at runtime |
 | S11 | Seed the server row and account 1 | the `ServerStatus` row for `127.0.0.1:12000`, `user_no` 1 in `MB_USR`, its `GM_CHARACTER` row | the server at login |
 | S12 | Verify the ADO connection string the server will use | `DB_CONN`, the first provider that actually opens `LOW_DB` | S13 |
-| S13 | Stage the run directory | `C:\sa-run\` with `GameServer.exe`, its DLLs, `libcomservice2.dll`, `Config.ini`, `Table.ini`, `dbgwin.ps1` | S15 |
+| S13 | Stage the run directory | `C:\sa-run\` with `GameServer.exe`, its DLLs, `libcomservice2.dll`, `Config.ini` (port, database, ten channels, and `PreAuthUserNo`), `Table.ini`, `dbgwin.ps1` | S15 |
 | S14 | Build the client helper | `C:\sa-run\sa-helper.exe`, then a search that prints where it was found and throws if it was not | S15 |
 | S15 | Run the server and the client together | the whole client result; see S15.1 to S15.6 | S16, S17 |
 | S16 | Upload the evidence | the `client-run-logs` artifact | whoever reads the run |

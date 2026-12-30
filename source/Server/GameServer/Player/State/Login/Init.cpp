@@ -46,6 +46,14 @@ Init::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		return this->onNetmarbleLogin( i_pMemento, i_pPacket );
 		break;
 
+	case L::CQ_PreAuthRequest::s_nCode :
+		return this->onPreAuthRequest( i_pMemento, i_pPacket );
+		break;
+
+	case L::s_nPreAuthProofCode :
+		return this->onPreAuthProof( i_pMemento, i_pPacket );
+		break;
+
 	default:
 		i_pMemento->SetState( CLOSING() );
 		return FALSE;
@@ -384,6 +392,78 @@ Init::onNetmarbleLogin( Memento * i_pMemento, PACKET * i_pPacket )
 	i_pMemento->SetState( LOGINING() );
 
 	return TRUE;
+}
+
+// ---------------------------------------------------------------------------
+//  The revo client's handshake.
+//
+//  111 -> 112 with a 32-byte nonce, and the connection stays open. The nonce is
+//  not kept: the client echoes it inside the 113 ciphertext, and since 113 is
+//  never decrypted there is nothing to compare it against.
+//
+//  113 -> the normal login. Its 384 bytes are an RSA-3072-OAEP ciphertext to a
+//  public key whose private half is not in the client, so the account inside it
+//  cannot be read. The user number for the session therefore comes from this
+//  server's own Config.ini (PreAuthUserNo) and from nothing the client sends;
+//  with no PreAuthUserNo set, the connection is refused rather than guessed at.
+//  From there the existing 100 path runs unchanged: the database login, 101
+//  with result 0 and the index, the nick and the channel list.
+// ---------------------------------------------------------------------------
+CBOOL
+Init::onPreAuthRequest( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	typedef					::Packet::Login::SN_PreAuthNonce
+							SN_NONCE;
+
+	unsigned char			byNonce[ 32 ];
+	for( int i = 0; i < (int)sizeof( byNonce ); i++ )
+	{
+		byNonce[ i ]		= (unsigned char)( ::rand() & 0xff );
+	}
+
+	SN_NONCE * pAck			= ::Packet::Builder::Build<SN_NONCE>();
+	::memcpy( pAck->m_byNonce, byNonce, sizeof( byNonce ) );
+
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+
+	STRING strLog;
+	strLog.Printf( "Dev\tPreAuth 111 answered with 112\r\n" );
+	::Dispatcher::ICONSOLE()->Write( strLog );
+
+	return TRUE;
+}
+
+CBOOL
+Init::onPreAuthProof( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	typedef					::Packet::Login::CQ_Login
+							CQ_LOGIN;
+
+	STRING strUserNo		= ::Dispatcher::ICONSOLE()->Read( STRING( "PreAuthUserNo" ) );
+
+	if( strUserNo.GetCSTR()[ 0 ] == '\0' )
+	{
+		STRING strLog;
+		strLog.Printf( "Dev\tPreAuth 113 refused: PreAuthUserNo is not set in Config.ini\r\n" );
+		::Dispatcher::ICONSOLE()->Write( strLog );
+
+		i_pMemento->SetState( CLOSING() );
+		return FALSE;
+	}
+
+	// Hand the existing 100 path the packet it would have received, built from
+	// the server's own user number. Nothing below this line changes.
+	char					aBuffer[ sizeof( CQ_LOGIN ) ];
+	::ZeroMemory( aBuffer, sizeof( aBuffer ) );
+
+	CQ_LOGIN * pLogin		= reinterpret_cast< CQ_LOGIN * >( aBuffer );
+	pLogin->Set( i_pMemento->GetIP().GetCSTR(), strUserNo.GetCSTR(), "" );
+
+	STRING strLog;
+	strLog.Printf( "Dev\tPreAuth 113 accepted, logging in as %s\r\n", strUserNo.GetCSTR() );
+	::Dispatcher::ICONSOLE()->Write( strLog );
+
+	return this->onGamehiLogin( i_pMemento, reinterpret_cast< PACKET * >( pLogin ) );
 }
 
 } /* Login */

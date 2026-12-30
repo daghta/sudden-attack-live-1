@@ -331,6 +331,12 @@ jobs:
             'GamehiLogin = 1',
             'NetmarbleLogin = 0',
             '',
+            '# The revo client sends 111/112/113, not the 100 this server was built',
+            '# for, and its 113 is an RSA ciphertext we cannot read. The account for',
+            '# such a session therefore comes from here and from nothing the client',
+            '# sends. Server-side only: a client cannot influence this value.',
+            'PreAuthUserNo = 1',
+            '',
             'RankTick = 1000',
             '',
             'ChannelCount = 10',
@@ -634,6 +640,11 @@ jobs:
           $ev = if (Test-Path "$run\Event.txt") { Get-Content "$run\Event.txt" } else { @() }
           $lines += "- server Event.txt: $(($ev | Where-Object { $_ -match 'State INIT' }).Count) 'State INIT', $(($ev | Where-Object { $_ -match 'OnPacket' }).Count) OnPacket line(s)"
           $lines += "- server Event.txt: $(($ev | Where-Object { $_ -match 'Unknown Packet' }).Count) 'Unknown Packet' line(s)"
+          $lines += ''
+          $lines += '### What this run does and does not prove'
+          $lines += ''
+          $lines += '- PreAuthUserNo is a test shortcut, not the design. Every client that gets past 111/112/113 logs in as the same configured account. The real route is the RVPA ticket from the site launcher, and that is the next piece of work.'
+          $lines += '- 113 is accepted opaque and never decrypted. The server cannot read the account inside it; identity comes from the server config. A successful login here does not mean the server verified the client proof.'
           $lines += ''
           $lines += 'Full logs are in the client-run-logs artifact.'
           $text = $lines -join "`n"

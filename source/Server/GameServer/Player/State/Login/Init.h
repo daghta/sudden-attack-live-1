@@ -19,6 +19,9 @@ public:
 	virtual void			OnResponse( Memento * i_pMemento, IQUERY * i_pQuery );
 
 private:
+	CBOOL					onPreAuthRequest( Memento * i_pMemento, PACKET * i_pPacket );
+	CBOOL					onPreAuthProof( Memento * i_pMemento, PACKET * i_pPacket );
+
 	CBOOL					onGamehiLogin( Memento * i_pMemento, PACKET * i_pPacket );
 	CBOOL					onNetmarbleLogin( Memento * i_pMemento, PACKET * i_pPacket );
 

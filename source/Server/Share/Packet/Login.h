@@ -85,6 +85,35 @@ private:
 
 };
 
+// ---------------------------------------------------------------------------
+//  The revo client's own login handshake, alongside the 100/101 path above.
+//
+//  The deployed client does not send CQ_Login. Its first packet is 111 (four
+//  bytes, no payload; built as the dword 0x006F0004 at CShell 0x10155435). The
+//  server answers 112 with a 32-byte nonce, and the client requires that
+//  packet's length word to be 0x24 (CShell 0x1015ede7). The client then sends
+//  113, 388 bytes: an RSA-3072-OAEP ciphertext whose private key we do not
+//  hold, so it is accepted as opaque (CShell 0x1015f024). The server answers
+//  101 exactly as it does for CQ_Login.
+// ---------------------------------------------------------------------------
+enum						{	s_nPreAuthRequestCode	= 111,
+								s_nPreAuthNonceCode		= 112,
+								s_nPreAuthProofCode		= 113, };
+
+struct CQ_PreAuthRequest
+:	public					CPacket
+{
+	enum					{ s_nCode = s_nPreAuthRequestCode, };
+};
+
+struct SN_PreAuthNonce
+:	public					CPacket
+{
+	enum					{ s_nCode = s_nPreAuthNonceCode, };
+
+	unsigned char			m_byNonce[ 32 ];
+};
+
 struct SA_Login
 :	public					CPacket
 {
