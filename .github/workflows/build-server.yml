@@ -16,8 +16,11 @@ jobs:
         uses: microsoft/setup-msbuild@v2
 
       - name: Toolset check
+        continue-on-error: true
         shell: pwsh
-        run: Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\2022\*\VC\Tools\MSVC" | Select-Object -ExpandProperty FullName
+        run: |
+          Get-ChildItem -Path "${env:ProgramFiles}\Microsoft Visual Studio" -Directory -Recurse -Depth 5 -Filter "MSVC" -ErrorAction SilentlyContinue |
+            ForEach-Object { Get-ChildItem $_.FullName -Directory | ForEach-Object { $_.FullName } }
 
       - name: Build Server.sln Debug Win32
         shell: pwsh
