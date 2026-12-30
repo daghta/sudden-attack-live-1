@@ -22,15 +22,17 @@ jobs:
           $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
           $vsPath = & $vswhere -latest -products * -property installationPath
           Write-Host "Visual Studio: $vsPath"
-          $header = Join-Path $vsPath "VC\Tools\MSVC\*\atlmfc\include\atlcomcli.h"
-          if (Test-Path $header) {
-            Write-Host "ATL for v142 already present"
-          } else {
-            $arguments = @("modify", "--installPath", "`"$vsPath`"", "--add", "Microsoft.VisualStudio.Component.VC.v142.ATL", "--quiet", "--norestart", "--nocache")
-            Start-Process -FilePath $installer -ArgumentList $arguments -Wait
-            if (-not (Test-Path $header)) { throw "atlcomcli.h still missing after installing Microsoft.VisualStudio.Component.VC.v142.ATL" }
-            Write-Host "ATL for v142 installed"
+          $arguments = @("modify", "--installPath", "`"$vsPath`"", "--add", "Microsoft.VisualStudio.Component.VC.v142.ATL", "--quiet", "--norestart", "--nocache")
+          $proc = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
+          Write-Host "vs_installer exit code: $($proc.ExitCode)"
+          $found = $false
+          Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory | ForEach-Object {
+            $atl = Join-Path $_.FullName "atlmfc\include\atlcomcli.h"
+            $ok = Test-Path $atl
+            Write-Host "toolset $($_.Name): atlcomcli.h = $ok"
+            if ($ok) { $found = $true }
           }
+          if (-not $found) { throw "atlcomcli.h is not present in any MSVC toolset after installing the v142 ATL component" }
 
       - name: Build Server.sln Debug x86
         shell: pwsh
