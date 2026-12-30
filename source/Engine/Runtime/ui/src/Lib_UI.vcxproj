@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Final|Win32">
+      <Configuration>Final</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{9FFD892D-FCD9-4AF1-9CEF-D8ABC91C6D05}</ProjectGuid>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <UseOfMfc>false</UseOfMfc>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Final|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <UseOfMfc>false</UseOfMfc>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <UseOfMfc>false</UseOfMfc>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+    <Import Project="$(SolutionDir)$(SolutionName).props" Condition="exists('$(SolutionDir)$(SolutionName).props')" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>..\..\..\Built\$(Configuration)\Runtime\$(ProjectName)\</OutDir>
+    <IntDir>..\..\..\Built\$(Configuration)\Runtime\$(ProjectName)\</IntDir>
+    <LinkIncremental>true</LinkIncremental>
+    <IncludePath>$(IncludePath);$(DX8SDK_DIR)\include</IncludePath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Final|Win32'">
+    <OutDir>..\..\..\Built\$(Configuration)\Runtime\$(ProjectName)\</OutDir>
+    <IntDir>..\..\..\Built\$(Configuration)\Runtime\$(ProjectName)\</IntDir>
+    <LinkIncremental>false</LinkIncremental>
+    <IncludePath>$(IncludePath);$(DX8SDK_DIR)\include</IncludePath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>..\..\..\Built\$(Configuration)\Runtime\$(ProjectName)\</OutDir>
+    <IntDir>..\..\..\Built\$(Configuration)\Runtime\$(ProjectName)\</IntDir>
+    <LinkIncremental>false</LinkIncremental>
+    <IncludePath>$(IncludePath);$(DX8SDK_DIR)\include</IncludePath>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+      <InlineFunctionExpansion>Default</InlineFunctionExpansion>
+      <Optimization>Disabled</Optimization>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <WarningLevel>Level3</WarningLevel>
+      <MinimalRebuild>true</MinimalRebuild>
+      <DebugInformationFormat>EditAndContinue</DebugInformationFormat>
+      <AdditionalIncludeDirectories>..\..\..\..\Libs\stdlith;..\..\..\..\Libs\lith;..\..\..\libs\rezmgr;..\..\controlfilemgr;..\..\lithtemplate;.;..\..\client\src;..\..\kernel\mem\src;..\..\kernel\io\src;..\..\kernel\src;..\..\kernel\src\sys\win;..\..\model\src;..\..\sound\src;..\..\server\src;..\..\shared\src\sys\win;..\..\shared\src;..\..\world\src;..\..\..\sdk\inc;..\..\kernel\net\src;..\..\render_b\src;..\..\ui\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;__D3D;__D3DREND;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <BrowseInformation>true</BrowseInformation>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Final|Win32'">
+    <ClCompile>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+      <StringPooling>true</StringPooling>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <Optimization>MaxSpeed</Optimization>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <WarningLevel>Level3</WarningLevel>
+      <AdditionalIncludeDirectories>..\..\..\..\Libs\stdlith;..\..\..\..\Libs\lith;..\..\..\libs\rezmgr;..\..\controlfilemgr;..\..\lithtemplate;.;..\..\client\src;..\..\kernel\mem\src;..\..\kernel\io\src;..\..\kernel\src;..\..\kernel\src\sys\win;..\..\model\src;..\..\sound\src;..\..\server\src;..\..\shared\src\sys\win;..\..\shared\src;..\..\world\src;..\..\..\sdk\inc;..\..\kernel\net\src;..\..\render_b\src;..\..\ui\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;__D3D;__D3DREND;_FINAL;NO_PROFILE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <BrowseInformation>true</BrowseInformation>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+      <StringPooling>true</StringPooling>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <Optimization>MaxSpeed</Optimization>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <WarningLevel>Level3</WarningLevel>
+      <AdditionalIncludeDirectories>..\..\..\..\Libs\stdlith;..\..\..\..\Libs\lith;..\..\..\libs\rezmgr;..\..\controlfilemgr;..\..\lithtemplate;.;..\..\client\src;..\..\kernel\mem\src;..\..\kernel\io\src;..\..\kernel\src;..\..\kernel\src\sys\win;..\..\model\src;..\..\sound\src;..\..\server\src;..\..\shared\src\sys\win;..\..\shared\src;..\..\world\src;..\..\..\sdk\inc;..\..\kernel\net\src;..\..\render_b\src;..\..\ui\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;__D3D;__D3DREND;NO_PROFILE;NOT_USING_FULL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <BrowseInformation>true</BrowseInformation>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="cuibase.cpp" />
+    <ClCompile Include="cuibase_impl.cpp" />
+    <ClCompile Include="cuibitmapfont.cpp" />
+    <ClCompile Include="cuibutton.cpp" />
+    <ClCompile Include="cuibutton_impl.cpp" />
+    <ClCompile Include="cuicheck.cpp" />
+    <ClCompile Include="cuicheck_impl.cpp" />
+    <ClCompile Include="cuidropdownlist.cpp" />
+    <ClCompile Include="cuidropdownlist_impl.cpp" />
+    <ClCompile Include="cuifontmanager.cpp" />
+    <ClCompile Include="cuifont_impl.cpp" />
+    <ClCompile Include="cuiformattedpolystring.cpp" />
+    <ClCompile Include="cuiformattedpolystring_impl.cpp" />
+    <ClCompile Include="cuiinterval.cpp" />
+    <ClCompile Include="cuiinterval_impl.cpp" />
+    <ClCompile Include="cuilinklist.cpp" />
+    <ClCompile Include="cuilist.cpp" />
+    <ClCompile Include="cuilist_impl.cpp" />
+    <ClCompile Include="cuimessagequeue.cpp" />
+    <ClCompile Include="cuioption.cpp" />
+    <ClCompile Include="cuioption_impl.cpp" />
+    <ClCompile Include="cuipolystring.cpp" />
+    <ClCompile Include="cuipolystring_impl.cpp" />
+    <ClCompile Include="cuipolytex.cpp" />
+    <ClCompile Include="cuiprogress.cpp" />
+    <ClCompile Include="cuiprogress_impl.cpp" />
+    <ClCompile Include="cuiredblack.cpp" />
+    <ClCompile Include="cuirenderstate.cpp" />
+    <ClCompile Include="cuislider.cpp" />
+    <ClCompile Include="cuislider_impl.cpp" />
+    <ClCompile Include="cuistaticimage.cpp" />
+    <ClCompile Include="cuistaticimage_impl.cpp" />
+    <ClCompile Include="cuistatictext.cpp" />
+    <ClCompile Include="cuistatictext_impl.cpp" />
+    <ClCompile Include="cuivectorfont.cpp" />
+    <ClCompile Include="cuiwidget.cpp" />
+    <ClCompile Include="cuiwidgetmanager.cpp" />
+    <ClCompile Include="cuiwidget_impl.cpp" />
+    <ClCompile Include="cuiwindow.cpp" />
+    <ClCompile Include="cuiwindow_impl.cpp" />
+    <ClCompile Include="sys\d3d\cuidebug.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\..\..\sdk\inc\cui.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuibase.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuibutton.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuicheck.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuidropdownlist.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuifont.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuiformattedpolystring.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuiinterval.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuilist.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuimessage.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuioption.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuipolystring.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuiprogress.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuislider.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuistaticimage.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuistatictext.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuitypes.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuiwidget.h" />
+    <ClInclude Include="..\..\..\sdk\inc\cuiwindow.h" />
+    <ClInclude Include="..\..\..\sdk\inc\iltfontmanager.h" />
+    <ClInclude Include="..\..\..\sdk\inc\iltwidgetmanager.h" />
+    <ClInclude Include="cuibase_impl.h" />
+    <ClInclude Include="cuibitmapfont.h" />
+    <ClInclude Include="cuibutton_impl.h" />
+    <ClInclude Include="cuicheck_impl.h" />
+    <ClInclude Include="cuidebug.h" />
+    <ClInclude Include="cuidropdownlist_impl.h" />
+    <ClInclude Include="cuifontmanager.h" />
+    <ClInclude Include="cuifont_impl.h" />
+    <ClInclude Include="cuiformattedpolystring_impl.h" />
+    <ClInclude Include="cuiinterval_impl.h" />
+    <ClInclude Include="cuilinklist.h" />
+    <ClInclude Include="cuilist_impl.h" />
+    <ClInclude Include="cuimessagequeue.h" />
+    <ClInclude Include="cuioption_impl.h" />
+    <ClInclude Include="cuipolystring_impl.h" />
+    <ClInclude Include="cuipolytex.h" />
+    <ClInclude Include="cuiprogress_impl.h" />
+    <ClInclude Include="cuiredblack.h" />
+    <ClInclude Include="cuirenderstate.h" />
+    <ClInclude Include="cuislider_impl.h" />
+    <ClInclude Include="cuistaticimage_impl.h" />
+    <ClInclude Include="cuistatictext_impl.h" />
+    <ClInclude Include="cuivectorfont.h" />
+    <ClInclude Include="cuiwidgetmanager.h" />
+    <ClInclude Include="cuiwidget_impl.h" />
+    <ClInclude Include="cuiwindow_impl.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

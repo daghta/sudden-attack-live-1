@@ -1,0 +1,46 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Localized Files">
+      <UniqueIdentifier>{6a1dd9d7-76d3-44c4-8fb9-e5db458d6c2c}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Localized Files\DE">
+      <UniqueIdentifier>{c18b2841-152e-4676-a07f-5d5ba9357c24}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Localized Files\EN">
+      <UniqueIdentifier>{90d8562b-69c5-45f3-b161-71ad342c28ad}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Localized Files\ES">
+      <UniqueIdentifier>{eeb95e54-50ec-4b7e-bc55-918a98f30567}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Localized Files\IT">
+      <UniqueIdentifier>{a15cde96-d2a5-45a8-995d-059256a75d8d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Localized Files\FR">
+      <UniqueIdentifier>{2380f7bd-6857-45c9-abec-7ea4a2b4fd5c}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Lang\DE\ltmsg.rc">
+      <Filter>Localized Files\DE</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="Lang\EN\ltmsg.rc">
+      <Filter>Localized Files\EN</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="Lang\ES\ltmsg.rc">
+      <Filter>Localized Files\ES</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="Lang\IT\ltmsg.rc">
+      <Filter>Localized Files\IT</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="Lang\FR\ltmsg.rc">
+      <Filter>Localized Files\FR</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Init.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="resource.h" />
+  </ItemGroup>
+</Project>

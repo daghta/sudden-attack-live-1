@@ -1,0 +1,85 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Localized Files">
+      <UniqueIdentifier>{769f8d5d-feb5-4958-afad-dcf06b60e895}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Localized Files\DE">
+      <UniqueIdentifier>{20f46b32-a35b-4a19-8164-1ab6f7aad7b6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Localized Files\EN">
+      <UniqueIdentifier>{349033c4-2d0f-4fec-bbd9-b11dd7f42aed}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Localized Files\ES">
+      <UniqueIdentifier>{2d47d357-2d92-45ce-8845-0c67b3bc46f8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Localized Files\IT">
+      <UniqueIdentifier>{dce63327-8306-44ff-b903-3dee20fa1eea}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Localized Files\FR">
+      <UniqueIdentifier>{feb3f0e5-da55-4169-b466-0001cf07f421}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Lang\DE\ClientRes.rc">
+      <Filter>Localized Files\DE</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="Lang\EN\ClientRes.rc">
+      <Filter>Localized Files\EN</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="..\Shared\Lang\EN\ClientResShared.rc">
+      <Filter>Localized Files\EN</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="Lang\ES\ClientRes.rc">
+      <Filter>Localized Files\ES</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="Lang\IT\ClientRes.rc">
+      <Filter>Localized Files\IT</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="Lang\FR\ClientRes.rc">
+      <Filter>Localized Files\FR</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <Text Include="Lang\DE\credits.txt">
+      <Filter>Localized Files\DE</Filter>
+    </Text>
+    <Text Include="Lang\DE\intro.txt">
+      <Filter>Localized Files\DE</Filter>
+    </Text>
+    <Text Include="Lang\EN\credits.txt">
+      <Filter>Localized Files\EN</Filter>
+    </Text>
+    <Text Include="Lang\EN\intro.txt">
+      <Filter>Localized Files\EN</Filter>
+    </Text>
+    <Text Include="Lang\ES\credits.txt">
+      <Filter>Localized Files\ES</Filter>
+    </Text>
+    <Text Include="Lang\ES\intro.txt">
+      <Filter>Localized Files\ES</Filter>
+    </Text>
+    <Text Include="Lang\IT\credits.txt">
+      <Filter>Localized Files\IT</Filter>
+    </Text>
+    <Text Include="Lang\IT\intro.txt">
+      <Filter>Localized Files\IT</Filter>
+    </Text>
+    <Text Include="Lang\FR\credits.txt">
+      <Filter>Localized Files\FR</Filter>
+    </Text>
+    <Text Include="Lang\FR\intro.txt">
+      <Filter>Localized Files\FR</Filter>
+    </Text>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="ClientRes.h" />
+    <ClInclude Include="..\Shared\ClientResShared.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="main.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="..\Shared\arrow.cur" />
+  </ItemGroup>
+</Project>

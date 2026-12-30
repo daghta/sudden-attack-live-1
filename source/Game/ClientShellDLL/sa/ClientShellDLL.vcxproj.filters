@@ -1,0 +1,696 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source">
+      <UniqueIdentifier>{a91efa31-71a4-4e42-a1b1-d30c473e13f2}</UniqueIdentifier>
+      <Extensions>*.cpp</Extensions>
+    </Filter>
+    <Filter Include="Headers">
+      <UniqueIdentifier>{8460eb10-d8e1-4017-92dd-25684036fd32}</UniqueIdentifier>
+      <Extensions>*.h</Extensions>
+    </Filter>
+    <Filter Include="HUD - in Use">
+      <UniqueIdentifier>{0fbef7c5-7daa-4e62-9c5b-5594fd9c3485}</UniqueIdentifier>
+      <Extensions>cpp;h;</Extensions>
+    </Filter>
+    <Filter Include="HUD - in Use\HUD - NOT in Use">
+      <UniqueIdentifier>{7f73364b-6e38-4efa-b15a-06311cf75479}</UniqueIdentifier>
+      <Extensions>cpp;h;</Extensions>
+    </Filter>
+    <Filter Include="Screen - in Use">
+      <UniqueIdentifier>{e0bac5f5-bbc5-4c1a-bf4c-9fe6e2880184}</UniqueIdentifier>
+      <Extensions>cpp;h;</Extensions>
+    </Filter>
+    <Filter Include="Screen - in Use\Popup">
+      <UniqueIdentifier>{542d0e23-b665-422b-9be8-709b160489cc}</UniqueIdentifier>
+      <Extensions>cpp;h;</Extensions>
+    </Filter>
+    <Filter Include="Screen - in Use\Screen">
+      <UniqueIdentifier>{daebcce7-e7bc-49c4-b769-ac11f36913d8}</UniqueIdentifier>
+      <Extensions>cpp;h</Extensions>
+    </Filter>
+    <Filter Include="Screen - in Use\Controls">
+      <UniqueIdentifier>{5641b75b-1d00-4e56-ae05-f4a8ffc0f0a8}</UniqueIdentifier>
+      <Extensions>cpp;h;</Extensions>
+    </Filter>
+    <Filter Include="Screen - in Use\Screen - NOT in Use">
+      <UniqueIdentifier>{717df83e-dce1-40c3-9563-9907250b7409}</UniqueIdentifier>
+      <Extensions>cpp;h;</Extensions>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="GameHIIME.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="GlobalModule.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="GlobalsInit.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Lib_LogicObject\Room\Option.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SAClientWeaponAllocator.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SAGameClientShell.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SAHUDMgr.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SAInterfaceMgr.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SALayoutMgr.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Shared\SA\SAMissionButeMgr.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SAPlayerMgr.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SAPlayerStats.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="SAScreenMgr.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Shared\SA\SAVersionMgr.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="Stdafx.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDAir.cpp">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDCarrying.cpp">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDDoomsday.cpp">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDHiding.cpp">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDHidingBar.cpp">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDObjectives.cpp">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDAmmo.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDCameraBloodFX.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDChooser.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDCompass.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDCrosshair.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDDamageDir.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDFlashBangFX.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDGameOver.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDGameState.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDGogglesFX.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDMiniMap.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDPlayerState.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDProgressBar.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDRadio.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDRespawn.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDSensiCtrl.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="HUDTimer.cpp">
+      <Filter>HUD - in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupHelp.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupInvite.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupItemBuy.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupMenu.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupNickName.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupOption_Ex.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupPassword.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupRoomOption.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupScreenBase.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupScreenCreateRoom.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupScreenOption.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupSearchResult.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupSearchUser.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupUserInfo.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="PopupWeaponDetail.cpp">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenBase.cpp">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenChannel.cpp">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenCharacter.cpp">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenInventory.cpp">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenMain.cpp">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenResult.cpp">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenRoom.cpp">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenShop.cpp">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClCompile>
+    <ClCompile Include="SAListChannel.cpp">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="SAListRoom.cpp">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="SAListTeam.cpp">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="SAListText.cpp">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="SAListUser.cpp">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="SAMapList.cpp">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="TextScroll.cpp">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenAudio.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenConfigure.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenControls.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenCreateRoom.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenCrosshair.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenDisplay.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenEndCoopMission.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenEndDMMission.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenEndMission.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenFailure.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenGame.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenHost.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenHostDDOptions.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenHostDMOptions.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenHostLevels.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenHostMission.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenHostOptions.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenHostTDMOptions.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenHostWeapons.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenJoin.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenJoinLAN.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenJoystick.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenKeyboard.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenLoad.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenMouse.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenMulti.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenOptions.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenPerformance.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenPlayer.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenPlayerSkills.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenPlayerTeam.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenProfile.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenSave.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenSingle.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenTeam.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="ScreenWeapon.cpp">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Engine\sdk\inc\iltbaseclass.cpp">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Engine\sdk\inc\ltmodule.cpp">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Engine\sdk\inc\ltobjref.cpp">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Engine\sdk\inc\ltquatbase.cpp">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\..\Shared\ButeFileDefines.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="CurseFilter.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="GameHIIME.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="GlobalModule.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Engine\sdk\inc\iltbaseclass.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Libs\ServerDir\IServerDir.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Engine\sdk\inc\ltmodule.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\engine\sdk\inc\ltobjref.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Shared\LTPoly.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SAClientWeaponAllocator.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SAGameClientShell.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SAHUDMgr.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SAInterfaceMgr.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SALayoutMgr.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Shared\SA\SAMissionButeMgr.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SAPlayerMgr.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SAPlayerStats.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SAScreenMgr.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Shared\SA\SAVersionMgr.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Stdafx.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDAir.h">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDCarrying.h">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDDoomsday.h">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDHiding.h">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDHidingBar.h">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDObjectives.h">
+      <Filter>HUD - in Use\HUD - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDAmmo.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDCameraBloodFX.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDChooser.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDCompass.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDCrosshair.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDDamageDir.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDFlashBangFX.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDGameOver.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDGameState.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDGogglesFX.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDMiniMap.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDPlayerState.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDProgressBar.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDRadio.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDRespawn.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDSensiCtrl.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="HUDTimer.h">
+      <Filter>HUD - in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupHelp.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupInvite.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupItemBuy.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupMenu.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupNickName.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupOption_Ex.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupPassword.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupRoomOption.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupScreenBase.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupScreenCreateRoom.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupScreenOption.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupSearchResult.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupSearchUser.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupUserInfo.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="PopupWeaponDetail.h">
+      <Filter>Screen - in Use\Popup</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenBase.h">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenChannel.h">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenCharacter.h">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenInventory.h">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenMain.h">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenResult.h">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenRoom.h">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenShop.h">
+      <Filter>Screen - in Use\Screen</Filter>
+    </ClInclude>
+    <ClInclude Include="SAListChannel.h">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClInclude>
+    <ClInclude Include="SAListRoom.h">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClInclude>
+    <ClInclude Include="SAListTeam.h">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClInclude>
+    <ClInclude Include="SAListText.h">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClInclude>
+    <ClInclude Include="SAListUser.h">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClInclude>
+    <ClInclude Include="SAMapList.h">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClInclude>
+    <ClInclude Include="TextScroll.h">
+      <Filter>Screen - in Use\Controls</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenAudio.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenConfigure.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenControls.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenCreateRoom.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenCrosshair.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenDisplay.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenEndCoopMission.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenEndDMMission.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenEndMission.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenFailure.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenGame.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenHost.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenHostDDOptions.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenHostDMOptions.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenHostLevels.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenHostMission.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenHostOptions.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenHostTDMOptions.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenHostWeapons.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenJoin.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenJoinLAN.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenJoystick.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenKeyboard.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenLoad.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenMouse.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenMulti.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenOptions.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenPerformance.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenPlayer.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenPlayerSkills.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenPlayerTeam.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenProfile.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenSave.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenSingle.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenTeam.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+    <ClInclude Include="ScreenWeapon.h">
+      <Filter>Screen - in Use\Screen - NOT in Use</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{470861D2-5BB1-4F5C-BDCA-973809053218}</ProjectGuid>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <UseOfMfc>false</UseOfMfc>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <UseOfMfc>false</UseOfMfc>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+    <Import Project="$(SolutionDir)$(SolutionName).props" Condition="exists('$(SolutionDir)$(SolutionName).props')" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>..\..\Built\$(Configuration)\Libs\$(ProjectName)\</OutDir>
+    <IntDir>..\..\Built\$(Configuration)\Libs\$(ProjectName)\</IntDir>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>..\..\Built\$(Configuration)\Libs\$(ProjectName)\</OutDir>
+    <IntDir>..\..\Built\$(Configuration)\Libs\$(ProjectName)\</IntDir>
+    <LinkIncremental>true</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <InlineFunctionExpansion>Default</InlineFunctionExpansion>
+      <StringPooling>true</StringPooling>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <Optimization>MaxSpeed</Optimization>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <WarningLevel>Level3</WarningLevel>
+      <AdditionalIncludeDirectories>..\..\sdk\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+      <InlineFunctionExpansion>Default</InlineFunctionExpansion>
+      <Optimization>Disabled</Optimization>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <WarningLevel>Level3</WarningLevel>
+      <MinimalRebuild>true</MinimalRebuild>
+      <DebugInformationFormat>EditAndContinue</DebugInformationFormat>
+      <AdditionalIncludeDirectories>..\..\sdk\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <BrowseInformation>true</BrowseInformation>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="ltabitfile.cpp" />
+    <ClCompile Include="ltacompressedfile.cpp" />
+    <ClCompile Include="ltaconverter.cpp" />
+    <ClCompile Include="ltafile.cpp" />
+    <ClCompile Include="ltafilebuffer.cpp" />
+    <ClCompile Include="ltahuffmantree.cpp" />
+    <ClCompile Include="ltaloadonlyalloc.cpp" />
+    <ClCompile Include="ltanode.cpp" />
+    <ClCompile Include="ltanodebuilder.cpp" />
+    <ClCompile Include="ltanodeiterator.cpp" />
+    <ClCompile Include="ltanodewriter.cpp" />
+    <ClCompile Include="ltanodreader.cpp" />
+    <ClCompile Include="ltareader.cpp" />
+    <ClCompile Include="ltautil.cpp" />
+    <ClCompile Include="ltawriter.cpp" />
+    <ClCompile Include="lzsswindow.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="iltaallocator.h" />
+    <ClInclude Include="ltabitfile.h" />
+    <ClInclude Include="ltacompressedfile.h" />
+    <ClInclude Include="ltaconverter.h" />
+    <ClInclude Include="ltadefaultalloc.h" />
+    <ClInclude Include="ltafile.h" />
+    <ClInclude Include="ltafilebuffer.h" />
+    <ClInclude Include="ltahuffmantree.h" />
+    <ClInclude Include="ltalimits.h" />
+    <ClInclude Include="ltaloadonlyalloc.h" />
+    <ClInclude Include="ltamgr.h" />
+    <ClInclude Include="ltanode.h" />
+    <ClInclude Include="ltanodebuilder.h" />
+    <ClInclude Include="ltanodeiterator.h" />
+    <ClInclude Include="ltanodereader.h" />
+    <ClInclude Include="ltanodewriter.h" />
+    <ClInclude Include="ltareader.h" />
+    <ClInclude Include="ltautil.h" />
+    <ClInclude Include="ltawriter.h" />
+    <ClInclude Include="lzsslimits.h" />
+    <ClInclude Include="lzsswindow.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

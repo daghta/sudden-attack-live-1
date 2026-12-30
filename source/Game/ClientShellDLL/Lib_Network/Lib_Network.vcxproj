@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Final|Win32">
+      <Configuration>Final</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{284164ED-C450-4FD8-B1C8-9AD2F20E01B6}</ProjectGuid>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <UseOfMfc>false</UseOfMfc>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Final|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <UseOfMfc>false</UseOfMfc>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v142</PlatformToolset>
+    <UseOfMfc>false</UseOfMfc>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+    <Import Project="$(SolutionDir)$(SolutionName).props" Condition="exists('$(SolutionDir)$(SolutionName).props')" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>..\..\Built\$(Configuration)\ClientShellDLL\$(ProjectName)\</OutDir>
+    <IntDir>..\..\Built\$(Configuration)\ClientShellDLL\$(ProjectName)\</IntDir>
+    <LinkIncremental>true</LinkIncremental>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Final|Win32'">
+    <OutDir>..\..\Built\$(Configuration)\ClientShellDLL\$(ProjectName)\</OutDir>
+    <IntDir>..\..\Built\$(Configuration)\ClientShellDLL\$(ProjectName)\</IntDir>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>..\..\Built\$(Configuration)\ClientShellDLL\$(ProjectName)\</OutDir>
+    <IntDir>..\..\Built\$(Configuration)\ClientShellDLL\$(ProjectName)\</IntDir>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <InlineFunctionExpansion>Default</InlineFunctionExpansion>
+      <Optimization>Disabled</Optimization>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <WarningLevel>Level3</WarningLevel>
+      <MinimalRebuild>true</MinimalRebuild>
+      <DebugInformationFormat>EditAndContinue</DebugInformationFormat>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Final|Win32'">
+    <ClCompile>
+      <InlineFunctionExpansion>Default</InlineFunctionExpansion>
+      <StringPooling>true</StringPooling>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <Optimization>MaxSpeed</Optimization>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <WarningLevel>Level3</WarningLevel>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_LIB;_FINAL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <InlineFunctionExpansion>Default</InlineFunctionExpansion>
+      <StringPooling>true</StringPooling>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <Optimization>MaxSpeed</Optimization>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <WarningLevel>Level3</WarningLevel>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="ClientGate.cpp" />
+    <ClCompile Include="NJean\Application\Peer.cpp" />
+    <ClCompile Include="NJean\Network\CommSocket.cpp" />
+    <ClCompile Include="NJean\Network\ListenSocket.cpp" />
+    <ClCompile Include="NJean\Network\TcpAsyncSelect.cpp" />
+    <ClCompile Include="NJean\Session\HttpResponser.cpp" />
+    <ClCompile Include="NJean\Session\Message.cpp" />
+    <ClCompile Include="NJean\Session\MessageQueue.cpp" />
+    <ClCompile Include="NJean\Session\PacketAssembler.cpp" />
+    <ClCompile Include="NJean\Session\PacketBuffer.cpp" />
+    <ClCompile Include="NJean\Session\PacketMessage.cpp" />
+    <ClCompile Include="NJean\Session\QueryBuffer.cpp" />
+    <ClCompile Include="NJean\Session\QueryMessage.cpp" />
+    <ClCompile Include="NJean\Session\Responser.cpp" />
+    <ClCompile Include="NJean\Session\SendPacket.cpp" />
+    <ClCompile Include="NJean\Session\SessionGate.cpp" />
+    <ClCompile Include="NJean\Session\SessionManager.cpp" />
+    <ClCompile Include="NJean\Session\SignalMessage.cpp" />
+    <ClCompile Include="NJean\Session\SignalQueue.cpp" />
+    <ClCompile Include="NJean\Session\Timer.cpp" />
+    <ClCompile Include="StdAfx.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Final|Win32'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="ClientGate.h" />
+    <ClInclude Include="DataStructure\InnerManager.h" />
+    <ClInclude Include="DataStructure\InnerObject.h" />
+    <ClInclude Include="DataStructure\List.h" />
+    <ClInclude Include="DataStructure\MemoryPool.h" />
+    <ClInclude Include="DataStructure\MemoryPoolSafty.h" />
+    <ClInclude Include="DataStructure\SortList.h" />
+    <ClInclude Include="NJean\Application\Packet.h" />
+    <ClInclude Include="NJean\Application\Peer.h" />
+    <ClInclude Include="NJean\Network\CommSocket.h" />
+    <ClInclude Include="NJean\Network\ListenSocket.h" />
+    <ClInclude Include="NJean\Network\Network.h" />
+    <ClInclude Include="NJean\Network\Socket.h" />
+    <ClInclude Include="NJean\Network\TcpAsyncSelect.h" />
+    <ClInclude Include="NJean\Session\AliveManager.h" />
+    <ClInclude Include="NJean\Session\HttpResponser.h" />
+    <ClInclude Include="NJean\Session\Message.h" />
+    <ClInclude Include="NJean\Session\MessageQueue.h" />
+    <ClInclude Include="NJean\Session\PacketAssembler.h" />
+    <ClInclude Include="NJean\Session\PacketBuffer.h" />
+    <ClInclude Include="NJean\Session\PacketCheckSum.h" />
+    <ClInclude Include="NJean\Session\PacketMessage.h" />
+    <ClInclude Include="NJean\Session\QueryBuffer.h" />
+    <ClInclude Include="NJean\Session\QueryMessage.h" />
+    <ClInclude Include="NJean\Session\Responser.h" />
+    <ClInclude Include="NJean\Session\SendPacket.h" />
+    <ClInclude Include="NJean\Session\SessionGate.h" />
+    <ClInclude Include="NJean\Session\SessionManager.h" />
+    <ClInclude Include="NJean\Session\SignalMessage.h" />
+    <ClInclude Include="NJean\Session\SignalQueue.h" />
+    <ClInclude Include="NJean\Session\Timer.h" />
+    <ClInclude Include="StdAfx.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <Text Include="Readme.txt" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>
