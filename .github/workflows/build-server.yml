@@ -15,12 +15,22 @@ jobs:
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Toolset check
-        continue-on-error: true
+      - name: Install ATL for v142
         shell: pwsh
         run: |
-          Get-ChildItem -Path "${env:ProgramFiles}\Microsoft Visual Studio" -Directory -Recurse -Depth 5 -Filter "MSVC" -ErrorAction SilentlyContinue |
-            ForEach-Object { Get-ChildItem $_.FullName -Directory | ForEach-Object { $_.FullName } }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+          $vsPath = & $vswhere -latest -products * -property installationPath
+          Write-Host "Visual Studio: $vsPath"
+          $header = Join-Path $vsPath "VC\Tools\MSVC\*\atlmfc\include\atlcomcli.h"
+          if (Test-Path $header) {
+            Write-Host "ATL for v142 already present"
+          } else {
+            $arguments = @("modify", "--installPath", "`"$vsPath`"", "--add", "Microsoft.VisualStudio.Component.VC.v142.ATL", "--quiet", "--norestart", "--nocache")
+            Start-Process -FilePath $installer -ArgumentList $arguments -Wait
+            if (-not (Test-Path $header)) { throw "atlcomcli.h still missing after installing Microsoft.VisualStudio.Component.VC.v142.ATL" }
+            Write-Host "ATL for v142 installed"
+          }
 
       - name: Build Server.sln Debug x86
         shell: pwsh
