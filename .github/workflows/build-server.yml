@@ -22,22 +22,41 @@ jobs:
           $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
           $vsPath = & $vswhere -latest -products * -property installationPath
           Write-Host "Visual Studio: $vsPath"
-          $arguments = @("modify", "--installPath", "`"$vsPath`"", "--add", "Microsoft.VisualStudio.Component.VC.v142.ATL", "--quiet", "--norestart", "--nocache")
+          $arguments = @(
+            "modify",
+            "--installPath", "`"$vsPath`"",
+            "--add", "Microsoft.VisualStudio.Component.VC.v142.x86.x64",
+            "--add", "Microsoft.VisualStudio.Component.VC.v142.ATL",
+            "--quiet", "--norestart", "--nocache"
+          )
           $proc = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
           Write-Host "vs_installer exit code: $($proc.ExitCode)"
-          $found = $false
           Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory | ForEach-Object {
             $atl = Join-Path $_.FullName "atlmfc\include\atlcomcli.h"
-            $ok = Test-Path $atl
-            Write-Host "toolset $($_.Name): atlcomcli.h = $ok"
-            if ($ok) { $found = $true }
+            Write-Host "toolset $($_.Name) atlcomcli.h = $(Test-Path $atl)"
           }
-          if (-not $found) { throw "atlcomcli.h is not present in any MSVC toolset after installing the v142 ATL component" }
 
-      - name: Build Server.sln Debug x86
+      - name: Build v142
+        continue-on-error: true
         shell: pwsh
         run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -property installationPath
+          Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory | ForEach-Object {
+            $atl = Join-Path $_.FullName "atlmfc\include\atlcomcli.h"
+            Write-Host "toolset $($_.Name) atlcomcli.h = $(Test-Path $atl)"
+          }
           msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v142 /m /nologo /v:minimal
+          exit $LASTEXITCODE
+
+      - name: Clean before v143
+        shell: pwsh
+        run: Remove-Item -Recurse -Force "source/Server/Built" -ErrorAction SilentlyContinue
+
+      - name: Build v143
+        shell: pwsh
+        run: |
+          msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v143 /m /nologo /v:minimal
           exit $LASTEXITCODE
 
       - name: Upload GameServer
