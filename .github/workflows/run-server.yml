@@ -399,7 +399,41 @@ jobs:
               $full[635] = 0x10; $full[636] = 0x10
               Probe 'login-635' $full
 
+              # 4. A command the player builder does not know. Builder::Build
+              #    (GameServer/Player/Builder.cpp:86) prints "<ip> Login in error"
+              #    to stdout for an unknown command, but only after the m_bLock
+              #    check at :89. So a line here proves the builder is unlocked and
+              #    the packet reached Provider::OnData; silence proves the lock.
+              $bogus = New-Object byte[] 37
+              $bogus[0] = 35; $bogus[1] = 0
+              $bogus[2] = 0xFF; $bogus[3] = 0x00
+              $bogus[35] = 0x10; $bogus[36] = 0x10
+              Probe 'bogus-command' $bogus
+
+              # 5. Command 100 with a length field that does not match the bytes
+              #    sent. Provider::OnData (Dispatcher/Handler/Provider.cpp:299)
+              #    writes "Wrong Packet : 100" to Event.txt when it runs and sees
+              #    the mismatch, which proves the packet reached the dispatcher.
+              $badlen = New-Object byte[] 37
+              [Array]::Copy($login, 0, $badlen, 0, 37)
+              $badlen[0] = 60; $badlen[1] = 0
+              Probe 'wrong-length' $badlen
+
               Get-Content $probe | Write-Host
+
+              # What the server wrote for itself while those packets arrived.
+              $evPath = "$run\Event.txt"
+              if (Test-Path $evPath) {
+                $evAll = Get-Content $evPath
+                $evAll | Where-Object { $_ -match 'Wrong Packet|OnLevel|Login in|State |OnPacket' } |
+                  Out-File -FilePath "$run\event-probe-lines.txt" -Encoding utf8
+                $lvl = $evAll | Where-Object { $_ -match 'SP_GS_GM_LEVEL_R' } | Select-Object -First 1
+                if ($lvl) {
+                  ('LEVEL_R log line characters: ' + $lvl.Length) | Out-File -FilePath "$run\event-probe-lines.txt" -Append -Encoding utf8
+                  ('LEVEL_R log line tail: ' + $lvl.Substring([Math]::Max(0, $lvl.Length - 60))) | Out-File -FilePath "$run\event-probe-lines.txt" -Append -Encoding utf8
+                }
+                Get-Content "$run\event-probe-lines.txt" | Write-Host
+              }
             }
           }
 
@@ -461,6 +495,15 @@ jobs:
           }
           Get-Content $out | Write-Host
 
+      - name: Ask the level procedure what it returns to the server
+        if: always()
+        shell: powershell
+        run: |
+          $q = "SET NOCOUNT ON; DECLARE @o NVARCHAR(4000) = N''; EXEC dbo.SP_GS_GM_LEVEL_R @o OUTPUT; SELECT LEN(@o) AS chars, DATALENGTH(@o) AS bytes; SELECT RIGHT(@o, 120) AS tail;"
+          $out = & $env:SQLCMD -S 127.0.0.1,1433 -U sa -P $env:SA_PASSWORD -d LOW_DB -W -Q $q 2>&1
+          $out | Tee-Object -FilePath C:\sa-run\level-proc.txt
+          $out | Write-Host
+
       - name: Verdict
         if: always()
         shell: pwsh
@@ -507,6 +550,8 @@ jobs:
           Add-FileToSummary 'listeners-by-pid.txt' "$run\listeners-by-pid.txt" 0
           Add-FileToSummary 'db-after.txt' "$run\db-after.txt" 0
           Add-FileToSummary 'tcp-probe.txt' "$run\tcp-probe.txt" 0
+          Add-FileToSummary 'event-probe-lines.txt' "$run\event-probe-lines.txt" 0
+          Add-FileToSummary 'level-proc.txt' "$run\level-proc.txt" 0
 
           $evPath = "$run\Event.txt"
           $missing = @()
@@ -543,5 +588,7 @@ jobs:
             C:\sa-run\listeners.txt
             C:\sa-run\listeners-by-pid.txt
             C:\sa-run\tcp-probe.txt
+            C:\sa-run\event-probe-lines.txt
+            C:\sa-run\level-proc.txt
             C:\sa-run\netstat.txt
           if-no-files-found: warn
