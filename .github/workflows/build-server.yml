@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: windows-2019
+    runs-on: windows-2022
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -15,20 +15,24 @@ jobs:
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Toolset check
-        continue-on-error: true
+      - name: Build Server.sln Debug x86 v143
         shell: pwsh
         run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          Write-Host "VS: $(& $vswhere -latest -products * -property installationPath)"
-          Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2019\*\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue | ForEach-Object {
-            Write-Host "$($_.Name) atlcomcli=$(Test-Path (Join-Path $_.FullName 'atlmfc\include\atlcomcli.h'))"
+          Write-Host "=== msbuild version ==="
+          msbuild -version
+          Write-Host "=== atlcomcli.h on disk ==="
+          Get-ChildItem -Path "C:\Program Files\Microsoft Visual Studio", "C:\Program Files (x86)\Microsoft Visual Studio" -Recurse -Filter atlcomcli.h -ErrorAction SilentlyContinue | Select-Object -First 10 -ExpandProperty FullName
+          Write-Host "=== toolsets ==="
+          Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "$($_.FullName) atlcomcli=$(Test-Path (Join-Path $_.FullName 'atlmfc\include\atlcomcli.h'))"
           }
-
-      - name: Build Server.sln Debug x86
-        shell: pwsh
-        run: |
-          msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v142 /m /nologo /v:minimal
+          Write-Host "=== cl banner ==="
+          $cl = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Tools\MSVC\*\bin\Hostx64\x86\cl.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($cl) { & $cl.FullName 2>&1 | Select-Object -First 2 }
+          Write-Host "=== resolved properties ==="
+          msbuild "source/Server/GameServer/GameServer.vcxproj" /p:Configuration=Debug /p:Platform=Win32 /p:PlatformToolset=v143 -getProperty:PlatformToolset,VCToolsVersion,IncludePath -nologo
+          Write-Host "=== build ==="
+          msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v143 /m /nologo /v:minimal
           exit $LASTEXITCODE
 
       - name: Report build output
