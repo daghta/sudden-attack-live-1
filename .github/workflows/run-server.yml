@@ -1,0 +1,352 @@
+name: run-server
+
+# Starts GameServer.exe on a Windows runner against a real SQL Server instance
+# rebuilt from the repo's own scripts, and records what happens.
+# It does not prove a game client can connect: only that the process starts,
+# listens, stays up and talks to the database.
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/run-server.yml'
+      - 'run/**'
+  workflow_dispatch:
+
+jobs:
+  run:
+    name: Start GameServer against SQL Server
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      SA_PASSWORD: 'SaTest!2026pw'
+      SERVER_IP: '127.0.0.1'
+      SERVER_PORT: '10001'
+      RUN_DIR: 'C:\sa-run'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build Server.sln Debug x86 v143
+        shell: pwsh
+        run: |
+          msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v143 /m /nologo /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "msbuild failed with $LASTEXITCODE" }
+
+      - name: Check GameServer.exe was produced
+        shell: pwsh
+        run: |
+          $dir = 'source/Server/Built/Debug/GameServer'
+          if (-not (Test-Path "$dir\GameServer.exe")) { throw "GameServer.exe missing in $dir" }
+          Get-ChildItem $dir -File | ForEach-Object { Write-Host "$($_.Name) : $($_.Length) bytes" }
+
+      - name: Install SQL Server 2022 Express (silent, TCP on 1433)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force C:\sql | Out-Null
+          $installer = 'C:\sql\SQLEXPR_x64_ENU.exe'
+          Write-Host "downloading SQL Server 2022 Express core media"
+          Invoke-WebRequest -Uri 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLEXPR_x64_ENU.exe' -OutFile $installer
+          Write-Host "downloaded $((Get-Item $installer).Length) bytes"
+
+          $args = @(
+            '/Q',
+            '/IACCEPTSQLSERVERLICENSETERMS',
+            '/ACTION=Install',
+            '/FEATURES=SQLENGINE',
+            '/INSTANCENAME=MSSQLSERVER',
+            '/INSTANCEID=MSSQLSERVER',
+            '/SECURITYMODE=SQL',
+            "/SAPWD=$env:SA_PASSWORD",
+            '/TCPENABLED=1',
+            '/NPENABLED=0',
+            '/SQLSVCACCOUNT="NT AUTHORITY\NETWORK SERVICE"',
+            '/SQLSYSADMINACCOUNTS="BUILTIN\Administrators"',
+            '/SQLCOLLATION=SQL_Latin1_General_CP1_CI_AS',
+            '/UPDATEENABLED=0'
+          )
+          Write-Host "running setup"
+          $p = Start-Process -FilePath $installer -ArgumentList $args -Wait -PassThru -NoNewWindow
+          Write-Host "setup exit code: $($p.ExitCode)"
+          if ($p.ExitCode -notin @(0, 3010)) { throw "SQL Server setup failed with exit code $($p.ExitCode)" }
+
+          $instKey = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server' |
+                     Where-Object { $_.PSChildName -like 'MSSQL1*.MSSQLSERVER' } |
+                     Select-Object -First 1
+          if (-not $instKey) { throw "no MSSQL1x.MSSQLSERVER instance key found" }
+          Write-Host "instance registry key: $($instKey.PSChildName)"
+
+          $tcp = "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$($instKey.PSChildName)\MSSQLServer\SuperSocketNetLib\Tcp"
+          Set-ItemProperty -Path $tcp -Name Enabled -Value 1 -Type DWord
+          Set-ItemProperty -Path "$tcp\IPAll" -Name TcpPort -Value '1433'
+          Set-ItemProperty -Path "$tcp\IPAll" -Name TcpDynamicPorts -Value ''
+          Restart-Service MSSQLSERVER -Force
+          (Get-Service MSSQLSERVER) | Format-List Name, Status
+
+          $listening = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 2
+            if (Get-NetTCPConnection -LocalPort 1433 -State Listen -ErrorAction SilentlyContinue) { $listening = $true; break }
+          }
+          if (-not $listening) { throw "SQL Server is not listening on 1433" }
+          Write-Host "SQL Server is listening on 1433"
+
+      - name: Locate sqlcmd
+        shell: pwsh
+        run: |
+          $sqlcmd = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter sqlcmd.exe -ErrorAction SilentlyContinue |
+                    Select-Object -First 1 -ExpandProperty FullName
+          if (-not $sqlcmd) { throw "sqlcmd.exe not found after SQL Server install" }
+          Write-Host "sqlcmd: $sqlcmd"
+          "SQLCMD=$sqlcmd" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Create LOW_DB and SALOGDB
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $s = "tcp:$($env:SERVER_IP),1433"
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('LOW_DB') IS NULL CREATE DATABASE LOW_DB;"
+          if ($LASTEXITCODE -ne 0) { throw "CREATE DATABASE LOW_DB failed" }
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('SALOGDB') IS NULL CREATE DATABASE SALOGDB;"
+          if ($LASTEXITCODE -ne 0) { throw "CREATE DATABASE SALOGDB failed" }
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "SET NOCOUNT ON; SELECT name FROM sys.databases ORDER BY name;"
+
+      - name: Run database scripts in the recorded order
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $s = "tcp:$($env:SERVER_IP),1433"
+          function Invoke-Script([string]$file, [string]$db) {
+            Write-Host "==== $file -> $db"
+            & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d $db -b -r1 -f 65001 -i $file
+            if ($LASTEXITCODE -ne 0) { throw "$file failed with exit code $LASTEXITCODE" }
+            Write-Host "==== $file OK"
+          }
+          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','08_sap_login','09_accounts_schema','10_level_seed','11_lowdb_procedures') {
+            Invoke-Script "sql\$f.sql" 'LOW_DB'
+          }
+          foreach ($f in '12_salogdb_procedures','14_salogdb_room_log') {
+            Invoke-Script "sql\$f.sql" 'SALOGDB'
+          }
+          Invoke-Script 'sql\13_lowdb_procedures_adapted.sql' 'LOW_DB'
+          Write-Host "all scripts applied"
+
+      - name: Seed one server row and one test account
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $s = "tcp:$($env:SERVER_IP),1433"
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -i 'run\seed_test_account.sql'
+          if ($LASTEXITCODE -ne 0) { throw "seeding failed with exit code $LASTEXITCODE" }
+          Write-Host "---- seeded state before the server runs ----"
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -Q "SET NOCOUNT ON; SELECT ServerID, ServerName, ServerIP, ServerPort, UserNum FROM dbo.ServerStatus; SELECT user_no, user_id, login_flag, ServerID FROM dbo.MB_USR; SELECT user_no FROM dbo.GM_CHARACTER;"
+
+      - name: Verify the ADO connection string the server will use
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dsn = "Data Source=$($env:SERVER_IP),1433;Initial Catalog=LOW_DB;User ID=sa;Password=$($env:SA_PASSWORD)"
+          $candidates = @(
+            "Provider=SQLOLEDB;$dsn;Network=DBMSSOCN",
+            "Provider=MSOLEDBSQL;$dsn;Encrypt=optional;TrustServerCertificate=yes",
+            "Provider=MSOLEDBSQL19;$dsn;Encrypt=optional;TrustServerCertificate=yes"
+          )
+          $chosen = $null
+          foreach ($c in $candidates) {
+            try {
+              $conn = New-Object -ComObject ADODB.Connection
+              $conn.Open($c, '', '')
+              $rs = $conn.Execute("SELECT DB_NAME() AS db")
+              Write-Host "OK   $c  -> db=$($rs.Fields.Item('db').Value)"
+              if (-not $chosen) { $chosen = $c }
+              $conn.Close()
+            } catch {
+              Write-Host "FAIL $c  -> $($_.Exception.Message)"
+            }
+          }
+          if (-not $chosen) { throw "no ADO provider could open LOW_DB" }
+          Write-Host "using: $chosen"
+          "DB_CONN=$chosen" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Write Config.ini and Table.ini and stage the run directory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run = $env:RUN_DIR
+          New-Item -ItemType Directory -Force $run, "$run\logs" | Out-Null
+          Copy-Item 'source/Server/Built/Debug/GameServer/*' -Destination $run -Recurse -Force
+
+          # Dispatcher/Console/Provider.cpp reads Config.ini and Table.ini from the
+          # process working directory, section [SERVER] for both.
+          $config = @(
+            '[SERVER]',
+            "IP=$($env:SERVER_IP)",
+            "Port=$($env:SERVER_PORT)",
+            "DB_Conn=$($env:DB_CONN)",
+            'DB_ConnCount=2',
+            'GamehiLogin=0',
+            'NetmarbleLogin=0',
+            'RankTick=5',
+            'ChannelCount=1',
+            'ChannelMaxUser00=100',
+            "RECORD_FAIL_PATH=$run\logs\",
+            "CHATTING_PATH=$run\logs\"
+          )
+          [System.IO.File]::WriteAllLines("$run\Config.ini", $config, [System.Text.Encoding]::ASCII)
+
+          $table = @(
+            '[DEATH_MATCH]',
+            'WIN_KILL=10', 'WIN_HEAD_KILL=12', 'WIN_ENEMY=0', 'WIN_DEAD=1', 'WIN_SUICIDE=0', 'WIN_MISSION=0', 'WIN_ADD=20',
+            'LOSE_KILL=8', 'LOSE_HEAD_KILL=10', 'LOSE_ENEMY=0', 'LOSE_DEAD=1', 'LOSE_SUICIDE=0', 'LOSE_MISSION=0', 'LOSE_ADD=10',
+            'WIN_KILL_M=100', 'WIN_ENEMY_M=0', 'WIN_ADD_M=200', 'WIN_DEAD_M=10', 'WIN_SUICIDE_M=0', 'WIN_MISSION_M=0',
+            'LOSE_KILL_M=80', 'LOSE_ENEMY_M=0', 'LOSE_ADD_M=100', 'LOSE_DEAD_M=10', 'LOSE_SUICIDE_M=0', 'LOSE_MISSION_M=0',
+            '',
+            '[BOMB]',
+            'WIN_KILL=10', 'WIN_HEAD_KILL=12', 'WIN_ENEMY=0', 'WIN_DEAD=1', 'WIN_SUICIDE=0', 'WIN_MISSION=30', 'WIN_ADD=20',
+            'LOSE_KILL=8', 'LOSE_HEAD_KILL=10', 'LOSE_ENEMY=0', 'LOSE_DEAD=1', 'LOSE_SUICIDE=0', 'LOSE_MISSION=0', 'LOSE_ADD=10',
+            'WIN_KILL_M=100', 'WIN_ENEMY_M=0', 'WIN_ADD_M=200', 'WIN_DEAD_M=10', 'WIN_SUICIDE_M=0', 'WIN_MISSION_M=300',
+            'LOSE_KILL_M=80', 'LOSE_ENEMY_M=0', 'LOSE_ADD_M=100', 'LOSE_DEAD_M=10', 'LOSE_SUICIDE_M=0', 'LOSE_MISSION_M=0',
+            '',
+            '[PENALTY]',
+            'EXP=5', 'MONEY=5',
+            '',
+            '[SPECTATOR]',
+            'DEATH_MATCH=30', 'BOMB=30'
+          )
+          [System.IO.File]::WriteAllLines("$run\Table.ini", $table, [System.Text.Encoding]::ASCII)
+
+          Write-Host "---- Config.ini written ----"
+          Get-Content "$run\Config.ini"
+
+          # Read it back exactly the way the server does, to show nothing is truncated.
+          & .\run\read-ini.ps1 -IniPath "$run\Config.ini"
+          if ($LASTEXITCODE -ne 0) { throw "Config.ini did not read back intact through GetPrivateProfileString" }
+
+      - name: Start GameServer and watch it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run = $env:RUN_DIR
+          $s = "tcp:$($env:SERVER_IP),1433"
+
+          $p = Start-Process -FilePath "$run\GameServer.exe" -WorkingDirectory $run `
+                 -RedirectStandardOutput "$run\stdout.txt" -RedirectStandardError "$run\stderr.txt" `
+                 -PassThru -NoNewWindow
+          Write-Host "started GameServer.exe pid=$($p.Id) at $(Get-Date -Format o)"
+
+          $start = Get-Date
+          $aliveAt30 = $false
+          $exited = $false
+          $probed = $false
+          while (((Get-Date) - $start).TotalSeconds -lt 130) {
+            Start-Sleep -Seconds 5
+            $elapsed = [int]((Get-Date) - $start).TotalSeconds
+            if ($p.HasExited) {
+              $exited = $true
+              Write-Host "PROCESS EXITED at ${elapsed}s with exit code $($p.ExitCode) (0x$('{0:X}' -f $p.ExitCode))"
+              break
+            }
+            Write-Host "alive at ${elapsed}s"
+            if ($elapsed -ge 30) { $aliveAt30 = $true }
+            if ($elapsed -ge 20 -and -not $probed) {
+              $probed = $true
+              Write-Host "---- DB sessions belonging to pid $($p.Id) ----"
+              & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -W -Q "SET NOCOUNT ON; SELECT session_id, login_name, host_name, program_name, host_process_id, status FROM sys.dm_exec_sessions WHERE host_process_id = $($p.Id);" |
+                Tee-Object -FilePath "$run\db-sessions-during-run.txt"
+            }
+          }
+
+          Write-Host "---- TCP listeners on port $($env:SERVER_PORT) ----"
+          $conns = Get-NetTCPConnection -LocalPort $env:SERVER_PORT -ErrorAction SilentlyContinue
+          if ($conns) { $conns | Format-Table -AutoSize | Out-String | Write-Host }
+          else { Write-Host "(none)" }
+          $conns | Out-File -FilePath "$run\listeners.txt" -Encoding utf8
+          netstat -ano | Select-String ":$($env:SERVER_PORT)" | Out-File -FilePath "$run\netstat.txt" -Encoding utf8
+          Get-Content "$run\netstat.txt" -ErrorAction SilentlyContinue | Write-Host
+
+          if (-not $exited) {
+            Write-Host "stopping pid $($p.Id) after the watch window"
+            Stop-Process -Id $p.Id -Force
+          }
+
+          Start-Sleep -Seconds 2
+          foreach ($f in 'stdout.txt','stderr.txt','Event.txt') {
+            Write-Host "==== $f ===="
+            if (Test-Path "$run\$f") { Get-Content "$run\$f" | Write-Host } else { Write-Host "(not created)" }
+          }
+          Write-Host "==== log files ===="
+          Get-ChildItem "$run\logs" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "$($_.Name) : $($_.Length) bytes" }
+
+          "GAMESERVER_EXITED=$exited" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "GAMESERVER_ALIVE_30S=$aliveAt30" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($exited) { "GAMESERVER_EXITCODE=$($p.ExitCode)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+
+      - name: Collect database evidence
+        if: always()
+        shell: pwsh
+        run: |
+          $run = $env:RUN_DIR
+          $s = "tcp:$($env:SERVER_IP),1433"
+          $out = "$run\db-after.txt"
+          $queries = @(
+            "SET NOCOUNT ON; SELECT ServerID, ServerName, ServerIP, ServerPort, UserNum FROM dbo.ServerStatus;",
+            "SET NOCOUNT ON; SELECT user_no, user_id, login_flag, ServerID, login_time FROM dbo.MB_USR;",
+            "SET NOCOUNT ON; SELECT OBJECT_NAME(object_id) AS proc_name, execution_count, last_execution_time FROM sys.dm_exec_procedure_stats WHERE database_id = DB_ID('LOW_DB') ORDER BY last_execution_time DESC;",
+            "SET NOCOUNT ON; SELECT COUNT(*) AS serverstatus_log_rows FROM SALOGDB.dbo.GM_SERVERSTATUS_LOG;",
+            "SET NOCOUNT ON; SELECT COUNT(*) AS conn_log_rows FROM SALOGDB.dbo.GM_CONN_LOG;"
+          )
+          "==== database state after the run ====" | Out-File -FilePath $out -Encoding utf8
+          foreach ($q in $queries) {
+            "---- $q" | Out-File -FilePath $out -Append -Encoding utf8
+            & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -W -Q $q 2>&1 | Out-File -FilePath $out -Append -Encoding utf8
+          }
+          Get-Content $out | Write-Host
+
+      - name: Verdict
+        if: always()
+        shell: pwsh
+        run: |
+          $run = $env:RUN_DIR
+          $verdict = 'INCONCLUSIVE'
+          if ($env:GAMESERVER_EXITED -eq 'True') { $verdict = "STARTS AND DIES (exit code $env:GAMESERVER_EXITCODE)" }
+          elseif ($env:GAMESERVER_ALIVE_30S -eq 'True') { $verdict = 'RUNS (still alive after 30s)' }
+          $listen = ''
+          if (Test-Path "$run\listeners.txt") { $listen = (Get-Content "$run\listeners.txt" -Raw).Trim() }
+          $listenLine = 'no listener seen on the port'
+          if ($listen) { $listenLine = "listening on $($env:SERVER_PORT)" }
+          $summary = @(
+            '## GameServer run',
+            '',
+            "- verdict: $verdict",
+            "- $listenLine",
+            '- exe: source/Server/Built/Debug/GameServer/GameServer.exe (Debug x86, v143)',
+            "- database: SQL Server 2022 Express on 127.0.0.1,1433, LOW_DB + SALOGDB built from the repo scripts",
+            '- console output, Event.txt and database evidence are in the gameserver-run-logs artifact',
+            '',
+            'Not proven: a game client connecting and playing.'
+          ) -join "`n"
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host $summary
+
+      - name: Upload console log and database evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gameserver-run-logs
+          path: |
+            C:\sa-run\stdout.txt
+            C:\sa-run\stderr.txt
+            C:\sa-run\Event.txt
+            C:\sa-run\Config.ini
+            C:\sa-run\Table.ini
+            C:\sa-run\logs\*
+            C:\sa-run\db-after.txt
+            C:\sa-run\db-sessions-during-run.txt
+            C:\sa-run\listeners.txt
+            C:\sa-run\netstat.txt
+          if-no-files-found: warn
