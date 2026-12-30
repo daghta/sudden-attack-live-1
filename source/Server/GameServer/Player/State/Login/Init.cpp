@@ -424,11 +424,19 @@ Init::onPreAuthRequest( Memento * i_pMemento, PACKET * i_pPacket )
 	SN_NONCE * pAck			= ::Packet::Builder::Build<SN_NONCE>();
 	::memcpy( pAck->m_byNonce, byNonce, sizeof( byNonce ) );
 
+	// Output, not Write: Write never reaches dbg.txt, and this line has to be
+	// in the log so a crash in the send below names itself instead of being
+	// inferred from the exit code.
+	STRING strBefore;
+	strBefore.Printf( "Dev\tPreAuth 111 received, sending 112 (length %d, command %d)\r\n",
+					  (int)pAck->GetLength(), (int)pAck->GetCommand() );
+	::Dispatcher::ICONSOLE()->Output( strBefore );
+
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
 
-	STRING strLog;
-	strLog.Printf( "Dev\tPreAuth 111 answered with 112\r\n" );
-	::Dispatcher::ICONSOLE()->Write( strLog );
+	STRING strAfter;
+	strAfter.Printf( "Dev\tPreAuth 112 sent\r\n" );
+	::Dispatcher::ICONSOLE()->Output( strAfter );
 
 	return TRUE;
 }
@@ -445,7 +453,7 @@ Init::onPreAuthProof( Memento * i_pMemento, PACKET * i_pPacket )
 	{
 		STRING strLog;
 		strLog.Printf( "Dev\tPreAuth 113 refused: PreAuthUserNo is not set in Config.ini\r\n" );
-		::Dispatcher::ICONSOLE()->Write( strLog );
+		::Dispatcher::ICONSOLE()->Output( strLog );
 
 		i_pMemento->SetState( CLOSING() );
 		return FALSE;
@@ -461,7 +469,7 @@ Init::onPreAuthProof( Memento * i_pMemento, PACKET * i_pPacket )
 
 	STRING strLog;
 	strLog.Printf( "Dev\tPreAuth 113 accepted, logging in as %s\r\n", strUserNo.GetCSTR() );
-	::Dispatcher::ICONSOLE()->Write( strLog );
+	::Dispatcher::ICONSOLE()->Output( strLog );
 
 	return this->onGamehiLogin( i_pMemento, reinterpret_cast< PACKET * >( pLogin ) );
 }

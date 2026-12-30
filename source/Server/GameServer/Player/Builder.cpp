@@ -95,6 +95,9 @@ Builder::Build( PACKET * i_pPacket, PEER * i_pPeer )
 	{
 	case ::Packet::Login::CQ_Login::s_nCode :
 	case ::Packet::Login::CQ_LoginNetmarble::s_nCode :
+	// The revo client opens with 111, not 100. It is the same session: the
+	// login state machine answers the handshake and then runs the same login.
+	case ::Packet::Login::CQ_PreAuthRequest::s_nCode :
 		cout << ::Dispatcher::IHANDLER()->GetPeerIP( i_pPeer ) .GetCSTR() << " Login in ok" << endl;
 		break;
 	default :
