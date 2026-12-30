@@ -14,6 +14,7 @@ on:
     paths:
       - '.github/workflows/run-server.yml'
       - 'run/**'
+      - 'sql/**'
   workflow_dispatch:
 
 jobs:
@@ -349,7 +350,7 @@ jobs:
                     if ($n2 -gt 0) { $lines += ('[' + $label + '] reply ' + $n2 + ' bytes: ' + (HexOf $buf[0..($n2-1)])) }
                     else { $lines += ('[' + $label + '] server closed the connection without replying') }
                   } catch {
-                    $lines += ('[' + $label + '] no reply within 5s')
+                    $lines += ('[' + $label + '] no reply within 5s (' + $_.Exception.GetType().Name + ': ' + $_.Exception.Message + ')')
                   }
                   $client.Close()
                 } catch {
