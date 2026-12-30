@@ -252,15 +252,22 @@ jobs:
           )
           [System.IO.File]::WriteAllLines("$run\Config.ini", $config, [System.Text.Encoding]::ASCII)
 
-          # Table.ini is the original file from the same archive, unedited.
-          Copy-Item 'run\Table.ini' -Destination "$run\Table.ini" -Force
+          # Table.ini is the original file from the same archive, unedited apart
+          # from line endings: the profile API wants CRLF, and the copy in git
+          # may have LF only.
+          $tbl = Get-Content 'run\Table.ini'
+          Set-Content -Path "$run\Table.ini" -Value $tbl -Encoding ascii
 
           Write-Host "---- Config.ini written ----"
           Get-Content "$run\Config.ini"
 
-          # Read it back exactly the way the server does, to show nothing is truncated.
-          & .\run\read-ini.ps1 -IniPath "$run\Config.ini"
+          # Read both files back exactly the way the server does, to show nothing
+          # is truncated and that the table sections are reachable.
+          & .\run\read-ini.ps1 -IniPath "$run\Config.ini" -RequirePattern 'Initial Catalog=LOW_DB'
           if ($LASTEXITCODE -ne 0) { throw "Config.ini did not read back intact through GetPrivateProfileString" }
+          & .\run\read-ini.ps1 -IniPath "$run\Table.ini" -Section 'BOMB' -Keys @('WIN_KILL','WIN_MISSION','WIN_KILL_M')
+          & .\run\read-ini.ps1 -IniPath "$run\Table.ini" -Section 'SPECTATOR' -Keys @('DEATH_MATCH','BOMB')
+          & .\run\read-ini.ps1 -IniPath "$run\Table.ini" -Section 'PENALTY' -Keys @('EXP','MONEY')
 
       - name: Start GameServer and watch it
         shell: pwsh
