@@ -1,0 +1,7 @@
+=== protocol walk to 127.0.0.1:12000 at 25s ===
+
+=== protocol walk: one connection, the client's own order, one packet at a time ===
+    port 12000, server files under C:\sa-run
+[A] connected, client local port 49754
+!! the walk stopped on an error: Exception calling "ReadAllBytes" with "1" argument(s): "The process cannot access the file 'C:\sa-run\Event.txt' because it is being used by another process."
+[A] closed
