@@ -1,0 +1,9 @@
+# Where the sign-in service is. Must be https:// unless allow_http=1 below.
+login_url = https://game.example.com:8443/api/launch
+
+# The client. Relative to this folder unless the path is absolute.
+game_exe = SuddenAttackFinal.exe
+game_dir = .
+
+# Only for a local test, never on a server players can reach.
+# allow_http = 1

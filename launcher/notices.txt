@@ -1,0 +1,3 @@
+# One notice per line. Lines starting with # are ignored.
+# This file is read at start-up, so notices change without a rebuild.
+Welcome to SAREVO
