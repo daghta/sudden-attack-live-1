@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: windows-2019
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -15,37 +15,19 @@ jobs:
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Install ATL for v142
+      - name: Toolset check
+        continue-on-error: true
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
-          $vsPath = & $vswhere -latest -products * -property installationPath
-          Write-Host "VS path: $vsPath"
-          Write-Host "VS version: $(& $vswhere -latest -products * -property catalog_productDisplayVersion)"
-          $arguments = @(
-            "modify",
-            "--installPath", "`"$vsPath`"",
-            "--add", "Microsoft.VisualStudio.Component.VC.v142.x86.x64",
-            "--add", "Microsoft.VisualStudio.Component.VC.v142.ATL",
-            "--quiet", "--norestart", "--nocache"
-          )
-          $proc = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
-          Write-Host "installer exit code: $($proc.ExitCode)"
-          Write-Host "=== v142 packages reported by vswhere ==="
-          & $vswhere -latest -products * -include packages -property packages | Select-String -Pattern "v142" | Select-Object -First 10
+          Write-Host "VS: $(& $vswhere -latest -products * -property installationPath)"
+          Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2019\*\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "$($_.Name) atlcomcli=$(Test-Path (Join-Path $_.FullName 'atlmfc\include\atlcomcli.h'))"
+          }
 
       - name: Build Server.sln Debug x86
         shell: pwsh
         run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vsPath = & $vswhere -latest -products * -property installationPath
-          Write-Host "=== toolsets ==="
-          Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory | ForEach-Object {
-            Write-Host "$($_.Name) atlcomcli=$(Test-Path (Join-Path $_.FullName 'atlmfc\include\atlcomcli.h'))"
-          }
-          Write-Host "=== any atlcomcli.h under VC ==="
-          Get-ChildItem "$vsPath\VC" -Recurse -Filter atlcomcli.h -ErrorAction SilentlyContinue | Select-Object -First 10 -ExpandProperty FullName
           msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v142 /m /nologo /v:minimal
           exit $LASTEXITCODE
 
