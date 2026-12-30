@@ -218,6 +218,7 @@ jobs:
           $run = $env:RUN_DIR
           New-Item -ItemType Directory -Force $run, "$run\logs" | Out-Null
           Copy-Item 'source/Server/Built/Debug/GameServer/*' -Destination $run -Recurse -Force
+          Copy-Item 'run/dbgwin.ps1' -Destination $run -Force
 
           # Dispatcher/Console/Provider.cpp reads Config.ini and Table.ini from the
           # process working directory, section [SERVER] for both.
@@ -427,6 +428,19 @@ jobs:
               $badlen[0] = 60; $badlen[1] = 0
               Probe 'wrong-length' $badlen
 
+              # 6. Manager CQ_Login, command 1008, struct 46 bytes
+              #    (Share/Packet/Manager.h: CPacket + m_strID[21] + m_strPass[21]).
+              #    Manager::Builder::Build has no lock in front of it, and
+              #    Manager/Process/Login.cpp replies SA_Login with SUCCESS. A reply
+              #    here proves the packet reached Provider::OnData and that the
+              #    builder chain runs, which leaves the player builder lock as the
+              #    only thing standing between a login packet and a player.
+              $mgr = New-Object byte[] 48
+              $mgr[0] = 46; $mgr[1] = 0
+              $mgr[2] = 0xF0; $mgr[3] = 0x03
+              $mgr[46] = 0x10; $mgr[47] = 0x10
+              Probe 'manager-login' $mgr
+
               Get-Content $probe | Write-Host
 
               # What the server wrote for itself while those packets arrived.
@@ -513,7 +527,7 @@ jobs:
         if: always()
         shell: powershell
         run: |
-          $q = "SET NOCOUNT ON; DECLARE @o NVARCHAR(4000) = N''; EXEC dbo.SP_GS_GM_LEVEL_R @o OUTPUT; SELECT LEN(@o) AS chars, DATALENGTH(@o) AS bytes; SELECT RIGHT(@o, 120) AS tail;"
+          $q = "SET NOCOUNT ON; DECLARE @r INT = 0, @s NVARCHAR(4000) = N''; EXEC dbo.SP_GS_GM_LEVEL_R @o_result_str = @s OUTPUT, @o_sp_rtn = @r OUTPUT; SELECT @r AS rtn, LEN(@s) AS chars, DATALENGTH(@s) AS bytes; SELECT RIGHT(@s, 100) AS tail;"
           $out = & $env:SQLCMD -S 127.0.0.1,1433 -U sa -P $env:SA_PASSWORD -d LOW_DB -W -Q $q 2>&1
           $out | Tee-Object -FilePath C:\sa-run\level-proc.txt
           $out | Write-Host
