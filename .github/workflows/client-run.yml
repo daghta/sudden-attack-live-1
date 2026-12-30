@@ -61,12 +61,17 @@ jobs:
       PHASE_FILTER: ${{ github.event.inputs.phase }}
 
     steps:
-      - name: Checkout
+      - name: S1 Checkout
         uses: actions/checkout@v4
 
-      - name: Report the machine
+      - name: S2 Print the checklist and report the machine
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S1 ok"
+          Add-Content -Path C:\steps.log -Value "S2 start"
+          Write-Host "---- tools/client-run/STEPS.md, the checklist this run follows ----"
+          if (-not (Test-Path 'tools/client-run/STEPS.md')) { throw "tools/client-run/STEPS.md is missing: this run has no checklist to follow, so it does not start" }
+          Get-Content 'tools/client-run/STEPS.md' | Write-Host
           Write-Host "runner: $env:IMAGE_OS / $env:RUNNER_ARCH"
           Get-PSDrive C | Format-List Name, Used, Free | Out-String | Write-Host
           Write-Host "7-Zip:"
@@ -75,10 +80,12 @@ jobs:
           Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, VideoModeDescription | Format-List | Out-String | Write-Host
           Write-Host "session:"
           (Get-Process -Id $PID).SessionId
+          Add-Content -Path C:\steps.log -Value "S2 ok"
 
-      - name: Download the client archive from the owner's Drive link
+      - name: S3 Download the client archive from the owner's Drive link
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S3 start"
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force $env:CLIENT_DIR | Out-Null
           $out = Join-Path $env:CLIENT_DIR $env:RAR_NAME
@@ -105,10 +112,12 @@ jobs:
           $fs.Dispose()
           Write-Host ("magic: " + (($magic | ForEach-Object { $_.ToString('x2') }) -join ' '))
           "RAR_PATH=$out" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Add-Content -Path C:\steps.log -Value "S3 ok"
 
-      - name: Extract the client
+      - name: S4 Extract the client
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S4 start"
           $ErrorActionPreference = 'Stop'
           $rar = $env:RAR_PATH
           $dest = Join-Path $env:CLIENT_DIR 'unpack'
@@ -151,10 +160,12 @@ jobs:
           $freeAfter = (Get-PSDrive C).Free
           Write-Host ("free after extraction: {0:N1} GB" -f ($freeAfter / 1GB))
           "EXTRACT_MODE_USED=$mode" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Add-Content -Path C:\steps.log -Value "S4 ok"
 
-      - name: Record what the client tree looks like
+      - name: S5 Record what the client tree looks like, then free the archive
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S5 start"
           $dest = Join-Path $env:CLIENT_DIR 'unpack\SAREVO'
           Write-Host "---- SAREVO root ----"
           Get-ChildItem $dest -File | Sort-Object Name | ForEach-Object { "{0,-32} {1,10}  {2}" -f $_.Name, $_.Length, $_.LastWriteTime }
@@ -171,24 +182,30 @@ jobs:
           # Free the archive now; extraction is done.
           if (Test-Path $env:RAR_PATH) { Remove-Item $env:RAR_PATH -Force; Write-Host "archive removed" }
           Write-Host ("free after removing the archive: {0:N1} GB" -f ((Get-PSDrive C).Free / 1GB))
+          Add-Content -Path C:\steps.log -Value "S5 ok"
 
       # ---------------------------------------------------------------------
       # the server, exactly as run-server.yml builds and starts it
       # ---------------------------------------------------------------------
-      - name: Set up MSBuild
+
+      - name: S6 Set up MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Build Server.sln Debug x86 v143
+      - name: S7 Build Server.sln Debug x86 v143
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S6 ok"
+          Add-Content -Path C:\steps.log -Value "S7 start"
           msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v143 /m /nologo /v:minimal
           if ($LASTEXITCODE -ne 0) { throw "msbuild failed with $LASTEXITCODE" }
           $exe = 'source/Server/Built/Debug/GameServer/GameServer.exe'
           if (-not (Test-Path $exe)) { throw "GameServer.exe missing" }
+          Add-Content -Path C:\steps.log -Value "S7 ok"
 
-      - name: Install SQL Server 2022 Express (silent, TCP on 1433)
+      - name: S8 Install SQL Server 2022 Express, TCP on 1433
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S8 start"
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force C:\sql | Out-Null
           $installer = 'C:\sql\SQLEXPR_x64_ENU.exe'
@@ -220,18 +237,22 @@ jobs:
           }
           if (-not $listening) { throw "SQL Server is not listening on 1433" }
           Write-Host "SQL Server is listening on 1433"
+          Add-Content -Path C:\steps.log -Value "S8 ok"
 
-      - name: Locate sqlcmd
+      - name: S9 Locate sqlcmd
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S9 start"
           $sqlcmd = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter sqlcmd.exe -ErrorAction SilentlyContinue |
                     Select-Object -First 1 -ExpandProperty FullName
           if (-not $sqlcmd) { throw "sqlcmd.exe not found" }
           "SQLCMD=$sqlcmd" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Add-Content -Path C:\steps.log -Value "S9 ok"
 
-      - name: Create the databases and run the scripts
+      - name: S10 Create LOW_DB and SALOGDB and run the repo's scripts
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S10 start"
           $ErrorActionPreference = 'Stop'
           $s = "tcp:$($env:SERVER_IP),1433"
           & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('LOW_DB') IS NOT NULL BEGIN ALTER DATABASE LOW_DB SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE LOW_DB; END; IF DB_ID('SALOGDB') IS NOT NULL BEGIN ALTER DATABASE SALOGDB SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE SALOGDB; END;"
@@ -248,19 +269,23 @@ jobs:
           Invoke-Script 'sql\13_lowdb_procedures_adapted.sql' 'LOW_DB'
           Invoke-Script 'sql\16_mblogin_14params.sql' 'LOW_DB'
           Write-Host "all scripts applied"
+          Add-Content -Path C:\steps.log -Value "S10 ok"
 
-      - name: Seed the server row and account 1
+      - name: S11 Seed the server row and account 1
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S11 start"
           $ErrorActionPreference = 'Stop'
           $s = "tcp:$($env:SERVER_IP),1433"
           & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -v ServerIP=$env:SERVER_IP ServerPort=$env:SERVER_PORT -i 'run\seed_test_account.sql'
           if ($LASTEXITCODE -ne 0) { throw "seeding failed with exit code $LASTEXITCODE" }
           & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -Q "SET NOCOUNT ON; SELECT ServerID, ServerName, ServerIP, ServerPort FROM dbo.ServerStatus; SELECT user_no, user_id, user_nick, login_flag FROM dbo.MB_USR;"
+          Add-Content -Path C:\steps.log -Value "S11 ok"
 
-      - name: Verify the ADO connection string the server will use
+      - name: S12 Verify the ADO connection string the server will use
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S12 start"
           $ErrorActionPreference = 'Stop'
           $dsn = "Data Source=$($env:SERVER_IP),1433;Initial Catalog=LOW_DB;User ID=sa;Password=$($env:SA_PASSWORD)"
           $candidates = @(
@@ -281,10 +306,12 @@ jobs:
           }
           if (-not $chosen) { throw "no ADO provider could open LOW_DB" }
           "DB_CONN=$chosen" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Add-Content -Path C:\steps.log -Value "S12 ok"
 
-      - name: Write Config.ini and Table.ini and stage the run directory
+      - name: S13 Stage the run directory
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S13 start"
           $ErrorActionPreference = 'Stop'
           $run = $env:RUN_DIR
           New-Item -ItemType Directory -Force $run, "$run\logs" | Out-Null
@@ -319,9 +346,12 @@ jobs:
           $tbl = Get-Content 'run\Table.ini'
           Set-Content -Path "$run\Table.ini" -Value $tbl -Encoding ascii
           Get-Content "$run\Config.ini" | Write-Host
-      - name: Build the client helper
+          Add-Content -Path C:\steps.log -Value "S13 ok"
+
+      - name: S14 Build the client helper
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S14 start"
           Write-Host "about to build tools/client-run/sa-helper.cpp with cl.exe (x86) into $env:RUN_DIR"
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -353,10 +383,12 @@ jobs:
           }
           if (-not (Test-Path "$env:RUN_DIR\sa-helper.exe")) { throw "THE HELPER IS MISSING from $env:RUN_DIR after the build" }
           Write-Host "helper ready at $env:RUN_DIR\sa-helper.exe ($((Get-Item "$env:RUN_DIR\sa-helper.exe").Length) bytes)"
+          Add-Content -Path C:\steps.log -Value "S14 ok"
 
-      - name: Run the server and the client together
+      - name: S15 Run the server and the client together
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S15 start"
           $ErrorActionPreference = 'Stop'
           $run = $env:RUN_DIR
           $game = Join-Path $env:CLIENT_DIR 'unpack\SAREVO'
@@ -521,14 +553,64 @@ jobs:
           if (Test-Path "$run\stderr.txt") { Get-Content "$run\stderr.txt" | Write-Host }
           Write-Host "==== dbg.txt (whole file) ===="
           if (Test-Path "$run\dbg.txt") { Get-Content "$run\dbg.txt" | Write-Host }
+          Add-Content -Path C:\steps.log -Value "S15 ok"
 
-      - name: Verdict
+      - name: S16 Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-run-logs
+          path: |
+            C:\sa-run\sa-helper-direct.log
+            C:\sa-run\sa-helper-shim.log
+            C:\sa-run\helper-direct-out.txt
+            C:\sa-run\helper-direct-err.txt
+            C:\sa-run\helper-shim-out.txt
+            C:\sa-run\helper-shim-err.txt
+            C:\sa-run\sa-helper.ini
+            C:\sa-run\client-error-direct.log
+            C:\sa-run\client-error-shim.log
+            C:\sa-run\client-modules-direct.txt
+            C:\sa-run\client-CrashLog.txt
+            C:\sa-run\client-launcher.log
+            C:\sa-run\client-display.cfg
+            C:\sa-run\Event.txt
+            C:\sa-run\event-direct-new.txt
+            C:\sa-run\event-shim-new.txt
+            C:\sa-run\stdout.txt
+            C:\sa-run\stderr.txt
+            C:\sa-run\dbg.txt
+            C:\sa-run\Config.ini
+          if-no-files-found: warn
+
+      - name: S17 Print the checklist with each step's outcome
         if: always()
         shell: pwsh
         run: |
+          Add-Content -Path C:\steps.log -Value "S16 ok"
+          Add-Content -Path C:\steps.log -Value "S17 start"
           $run = $env:RUN_DIR
           $game = Join-Path $env:CLIENT_DIR 'unpack\SAREVO'
           $lines = @('## The SAREVO client against GameServer', '')
+
+          # The checklist the run is measured against, with what actually happened to each step.
+          $markers = @()
+          if (Test-Path 'C:\steps.log') { $markers = Get-Content 'C:\steps.log' }
+          Write-Host "---- step markers recorded during this run ----"
+          $markers | Write-Host
+          $lines += '### The checklist, step by step'
+          $lines += ''
+          foreach ($row in (Get-Content 'tools/client-run/STEPS.md' | Where-Object { $_ -match '^\| S\d+ \|' })) {
+            $cells = $row.Split('|')
+            $id = $cells[1].Trim()
+            $name = $cells[2].Trim()
+            $started = @($markers | Where-Object { $_ -eq "$id start" }).Count -gt 0
+            $done = @($markers | Where-Object { $_ -eq "$id ok" }).Count -gt 0
+            $state = 'no marker - this step did not run'
+            if ($done) { $state = 'ok' } elseif ($started) { $state = 'STARTED, NOT FINISHED - the run stopped here' }
+            $lines += "- $id $name : $state"
+          }
+          $lines += ''
 
           $errA = if (Test-Path "$run\client-error-direct.log") { Get-Content "$run\client-error-direct.log" } else { @() }
           $errB = if (Test-Path "$run\client-error-shim.log") { Get-Content "$run\client-error-shim.log" } else { @() }
@@ -557,31 +639,4 @@ jobs:
           $text = $lines -join "`n"
           $text | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           Write-Host $text
-
-      - name: Upload the evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: client-run-logs
-          path: |
-            C:\sa-run\sa-helper-direct.log
-            C:\sa-run\sa-helper-shim.log
-            C:\sa-run\helper-direct-out.txt
-            C:\sa-run\helper-direct-err.txt
-            C:\sa-run\helper-shim-out.txt
-            C:\sa-run\helper-shim-err.txt
-            C:\sa-run\sa-helper.ini
-            C:\sa-run\client-error-direct.log
-            C:\sa-run\client-error-shim.log
-            C:\sa-run\client-modules-direct.txt
-            C:\sa-run\client-CrashLog.txt
-            C:\sa-run\client-launcher.log
-            C:\sa-run\client-display.cfg
-            C:\sa-run\Event.txt
-            C:\sa-run\event-direct-new.txt
-            C:\sa-run\event-shim-new.txt
-            C:\sa-run\stdout.txt
-            C:\sa-run\stderr.txt
-            C:\sa-run\dbg.txt
-            C:\sa-run\Config.ini
-          if-no-files-found: warn
+          Add-Content -Path C:\steps.log -Value "S17 ok"
