@@ -303,6 +303,17 @@ jobs:
           Get-Content "$run\netstat.txt" -ErrorAction SilentlyContinue | Write-Host
 
           if (-not $exited) {
+            Write-Host "---- listening sockets owned by pid $($p.Id) ----"
+            $mine = Get-NetTCPConnection -OwningProcess $p.Id -State Listen -ErrorAction SilentlyContinue
+            if ($mine) {
+              $mine | Format-Table -AutoSize | Out-String | Write-Host
+              $mine | Out-File -FilePath "$run\listeners-by-pid.txt" -Encoding utf8
+            } else {
+              Write-Host "(none)"
+            }
+          }
+
+          if (-not $exited) {
             Write-Host "stopping pid $($p.Id) after the watch window"
             Stop-Process -Id $p.Id -Force
           }
@@ -368,6 +379,21 @@ jobs:
           ) -join "`n"
           $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           Write-Host $summary
+
+          # The log viewer only renders part of a long step, so the files that
+          # answer "what did it print" go into the job summary as well.
+          function Add-FileToSummary([string]$label, [string]$path, [int]$maxLines) {
+            if (-not (Test-Path $path)) { "### $label" + "`n`n(not created)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8; return }
+            $content = if ($maxLines -gt 0) { Get-Content $path -TotalCount $maxLines } else { Get-Content $path }
+            $text = if ($content) { ($content | Out-String).TrimEnd() } else { '(empty)' }
+            ("### " + $label + "`n`n``````" + "`n" + $text + "`n" + "``````") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          }
+          Add-FileToSummary 'stdout.txt' "$run\stdout.txt" 0
+          Add-FileToSummary 'stderr.txt' "$run\stderr.txt" 0
+          Add-FileToSummary 'Event.txt (first 60 lines)' "$run\Event.txt" 60
+          Add-FileToSummary 'listeners.txt' "$run\listeners.txt" 0
+          Add-FileToSummary 'listeners-by-pid.txt' "$run\listeners-by-pid.txt" 0
+          Add-FileToSummary 'db-after.txt' "$run\db-after.txt" 0
 
       - name: Upload console log and database evidence
         if: always()
