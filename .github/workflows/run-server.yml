@@ -279,6 +279,14 @@ jobs:
           $run = $env:RUN_DIR
           $s = "tcp:$($env:SERVER_IP),1433"
 
+          # Capture OutputDebugString. Every failure path in this code base reports
+          # through ICONSOLE()->Output, which is OutputDebugString and never reaches
+          # Event.txt, so without this listener they are invisible. The listener is
+          # started first so it owns the DBWIN_BUFFER objects the server writes to.
+          $dbg = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$run\dbgwin.ps1",'-Out',"$run\dbg.txt",'-Seconds','200' -WindowStyle Hidden -PassThru
+          Start-Sleep -Seconds 2
+          Write-Host "debug listener pid=$($dbg.Id)"
+
           $p = Start-Process -FilePath "$run\GameServer.exe" -WorkingDirectory $run `
                  -RedirectStandardOutput "$run\stdout.txt" -RedirectStandardError "$run\stderr.txt" `
                  -PassThru -NoNewWindow
@@ -437,6 +445,12 @@ jobs:
             }
           }
 
+          Start-Sleep -Seconds 2
+          if (Test-Path "$run\dbg.txt") {
+            Write-Host "---- dbg.txt (OutputDebugString) ----"
+            Get-Content "$run\dbg.txt" | Write-Host
+          }
+
           Write-Host "---- TCP listeners on port $($env:SERVER_PORT) ----"
           $conns = Get-NetTCPConnection -LocalPort $env:SERVER_PORT -ErrorAction SilentlyContinue
           if ($conns) { $conns | Format-Table -AutoSize | Out-String | Write-Host }
@@ -551,6 +565,7 @@ jobs:
           Add-FileToSummary 'db-after.txt' "$run\db-after.txt" 0
           Add-FileToSummary 'tcp-probe.txt' "$run\tcp-probe.txt" 0
           Add-FileToSummary 'event-probe-lines.txt' "$run\event-probe-lines.txt" 0
+          Add-FileToSummary 'dbg.txt (OutputDebugString from the server)' "$run\dbg.txt" 0
           Add-FileToSummary 'level-proc.txt' "$run\level-proc.txt" 0
 
           $evPath = "$run\Event.txt"
@@ -589,6 +604,7 @@ jobs:
             C:\sa-run\listeners-by-pid.txt
             C:\sa-run\tcp-probe.txt
             C:\sa-run\event-probe-lines.txt
+            C:\sa-run\dbg.txt
             C:\sa-run\level-proc.txt
             C:\sa-run\netstat.txt
           if-no-files-found: warn
