@@ -93,7 +93,7 @@ BEGIN
 	-- 2. login_flag check
     --***********************************
 	SELECT 	@v_login_flag	= login_flag	,
-			@o_user_nick	= user_nick		,
+			@o_user_nick	= user_nick
 	FROM	mb_usr WITH(NOLOCK)
 	WHERE 	user_no = @i_user_no
 
