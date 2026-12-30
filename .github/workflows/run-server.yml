@@ -21,7 +21,7 @@ jobs:
     env:
       SA_PASSWORD: 'SaTest!2026pw'
       SERVER_IP: '127.0.0.1'
-      SERVER_PORT: '10001'
+      SERVER_PORT: '12000'
       RUN_DIR: 'C:\sa-run'
 
     steps:
@@ -143,6 +143,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $s = "tcp:$($env:SERVER_IP),1433"
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('LOW_DB') IS NOT NULL BEGIN ALTER DATABASE LOW_DB SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE LOW_DB; END; IF DB_ID('SALOGDB') IS NOT NULL BEGIN ALTER DATABASE SALOGDB SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE SALOGDB; END;"
+          if ($LASTEXITCODE -ne 0) { throw "dropping the databases failed" }
           & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('LOW_DB') IS NULL CREATE DATABASE LOW_DB;"
           if ($LASTEXITCODE -ne 0) { throw "CREATE DATABASE LOW_DB failed" }
           & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('SALOGDB') IS NULL CREATE DATABASE SALOGDB;"
@@ -163,7 +165,7 @@ jobs:
           foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','08_sap_login','09_accounts_schema','10_level_seed','11_lowdb_procedures') {
             Invoke-Script "sql\$f.sql" 'LOW_DB'
           }
-          foreach ($f in '12_salogdb_procedures','14_salogdb_room_log') {
+          foreach ($f in '12_salogdb_procedures','14_salogdb_room_log','15_salogdb_serverstatus_log') {
             Invoke-Script "sql\$f.sql" 'SALOGDB'
           }
           Invoke-Script 'sql\13_lowdb_procedures_adapted.sql' 'LOW_DB'
@@ -174,7 +176,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $s = "tcp:$($env:SERVER_IP),1433"
-          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -i 'run\seed_test_account.sql'
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -v ServerIP=$env:SERVER_IP ServerPort=$env:SERVER_PORT -i 'run\seed_test_account.sql'
           if ($LASTEXITCODE -ne 0) { throw "seeding failed with exit code $LASTEXITCODE" }
           Write-Host "---- seeded state before the server runs ----"
           & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -Q "SET NOCOUNT ON; SELECT ServerID, ServerName, ServerIP, ServerPort, UserNum FROM dbo.ServerStatus; SELECT user_no, user_id, login_flag, ServerID FROM dbo.MB_USR; SELECT user_no FROM dbo.GM_CHARACTER;"
@@ -216,42 +218,42 @@ jobs:
 
           # Dispatcher/Console/Provider.cpp reads Config.ini and Table.ini from the
           # process working directory, section [SERVER] for both.
+          # Values follow the Config.ini that shipped with this server
+          # (Development/Server/Config.ini in the SA_NEW archive): port 12000,
+          # ten channels, RankTick 1000, GamehiLogin on. NetmarbleLogin stays 0
+          # so the Netmarble CP-cookie path is out of this run.
           $config = @(
             '[SERVER]',
-            "IP=$($env:SERVER_IP)",
-            "Port=$($env:SERVER_PORT)",
-            "DB_Conn=$($env:DB_CONN)",
-            'DB_ConnCount=2',
-            'GamehiLogin=0',
-            'NetmarbleLogin=0',
-            'RankTick=5',
-            'ChannelCount=1',
-            'ChannelMaxUser00=100',
-            "RECORD_FAIL_PATH=$run\logs\",
-            "CHATTING_PATH=$run\logs\"
+            "IP = $($env:SERVER_IP)",
+            "Port = $($env:SERVER_PORT)",
+            '',
+            'DB_ConnCount = 1',
+            "DB_Conn = $($env:DB_CONN)",
+            '',
+            'GamehiLogin = 1',
+            'NetmarbleLogin = 0',
+            '',
+            'RankTick = 1000',
+            '',
+            'ChannelCount = 10',
+            'ChannelMaxUser00 = 1000',
+            'ChannelMaxUser01 = 1000',
+            'ChannelMaxUser02 = 1000',
+            'ChannelMaxUser03 = 1000',
+            'ChannelMaxUser04 = 1000',
+            'ChannelMaxUser05 = 1000',
+            'ChannelMaxUser06 = 1000',
+            'ChannelMaxUser07 = 1000',
+            'ChannelMaxUser08 = 1000',
+            'ChannelMaxUser09 = 1000',
+            '',
+            "RECORD_FAIL_PATH = $run\logs\",
+            "CHATTING_PATH = $run\logs\"
           )
           [System.IO.File]::WriteAllLines("$run\Config.ini", $config, [System.Text.Encoding]::ASCII)
 
-          $table = @(
-            '[DEATH_MATCH]',
-            'WIN_KILL=10', 'WIN_HEAD_KILL=12', 'WIN_ENEMY=0', 'WIN_DEAD=1', 'WIN_SUICIDE=0', 'WIN_MISSION=0', 'WIN_ADD=20',
-            'LOSE_KILL=8', 'LOSE_HEAD_KILL=10', 'LOSE_ENEMY=0', 'LOSE_DEAD=1', 'LOSE_SUICIDE=0', 'LOSE_MISSION=0', 'LOSE_ADD=10',
-            'WIN_KILL_M=100', 'WIN_ENEMY_M=0', 'WIN_ADD_M=200', 'WIN_DEAD_M=10', 'WIN_SUICIDE_M=0', 'WIN_MISSION_M=0',
-            'LOSE_KILL_M=80', 'LOSE_ENEMY_M=0', 'LOSE_ADD_M=100', 'LOSE_DEAD_M=10', 'LOSE_SUICIDE_M=0', 'LOSE_MISSION_M=0',
-            '',
-            '[BOMB]',
-            'WIN_KILL=10', 'WIN_HEAD_KILL=12', 'WIN_ENEMY=0', 'WIN_DEAD=1', 'WIN_SUICIDE=0', 'WIN_MISSION=30', 'WIN_ADD=20',
-            'LOSE_KILL=8', 'LOSE_HEAD_KILL=10', 'LOSE_ENEMY=0', 'LOSE_DEAD=1', 'LOSE_SUICIDE=0', 'LOSE_MISSION=0', 'LOSE_ADD=10',
-            'WIN_KILL_M=100', 'WIN_ENEMY_M=0', 'WIN_ADD_M=200', 'WIN_DEAD_M=10', 'WIN_SUICIDE_M=0', 'WIN_MISSION_M=300',
-            'LOSE_KILL_M=80', 'LOSE_ENEMY_M=0', 'LOSE_ADD_M=100', 'LOSE_DEAD_M=10', 'LOSE_SUICIDE_M=0', 'LOSE_MISSION_M=0',
-            '',
-            '[PENALTY]',
-            'EXP=5', 'MONEY=5',
-            '',
-            '[SPECTATOR]',
-            'DEATH_MATCH=30', 'BOMB=30'
-          )
-          [System.IO.File]::WriteAllLines("$run\Table.ini", $table, [System.Text.Encoding]::ASCII)
+          # Table.ini is the original file from the same archive, unedited.
+          Copy-Item 'run\Table.ini' -Destination "$run\Table.ini" -Force
 
           Write-Host "---- Config.ini written ----"
           Get-Content "$run\Config.ini"
@@ -276,6 +278,7 @@ jobs:
           $aliveAt30 = $false
           $exited = $false
           $probed = $false
+          $probedTcp = $false
           while (((Get-Date) - $start).TotalSeconds -lt 130) {
             Start-Sleep -Seconds 5
             $elapsed = [int]((Get-Date) - $start).TotalSeconds
@@ -291,6 +294,70 @@ jobs:
               Write-Host "---- DB sessions belonging to pid $($p.Id) ----"
               & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -W -Q "SET NOCOUNT ON; SELECT session_id, login_name, host_name, program_name, host_process_id, status FROM sys.dm_exec_sessions WHERE host_process_id = $($p.Id);" |
                 Tee-Object -FilePath "$run\db-sessions-during-run.txt"
+            }
+
+            if ($elapsed -ge 25 -and -not $probedTcp) {
+              $probedTcp = $true
+              $probe = "$run\tcp-probe.txt"
+              ("=== TCP probe to 127.0.0.1:" + $env:SERVER_PORT + " at " + $elapsed + "s ===") | Out-File -FilePath $probe -Encoding utf8
+              $client = New-Object System.Net.Sockets.TcpClient
+              try {
+                $iar = $client.BeginConnect('127.0.0.1', [int]$env:SERVER_PORT, $null, $null)
+                if (-not $iar.AsyncWaitHandle.WaitOne(5000)) { throw 'connect timed out after 5s' }
+                $client.EndConnect($iar)
+                ("connect: accepted, client local port " + $client.Client.LocalEndPoint.Port) | Out-File -FilePath $probe -Append -Encoding utf8
+                $stream = $client.GetStream()
+                $stream.ReadTimeout = 3000
+                $buf = New-Object byte[] 8192
+                $serverSpokeFirst = $false
+                try {
+                  $n = $stream.Read($buf, 0, $buf.Length)
+                  if ($n -gt 0) {
+                    $serverSpokeFirst = $true
+                    ("server sent " + $n + " bytes before the client said anything: " + (($buf[0..($n-1)] | ForEach-Object { $_.ToString('x2') }) -join ' ')) | Out-File -FilePath $probe -Append -Encoding utf8
+                  } else {
+                    'server closed the connection without sending anything' | Out-File -FilePath $probe -Append -Encoding utf8
+                  }
+                } catch {
+                  'server sent nothing within 3s; it waits for the client to speak first' | Out-File -FilePath $probe -Append -Encoding utf8
+                }
+
+                if (-not $serverSpokeFirst) {
+                  # CQ_Login, command 100, from Share/Packet/Login.h and
+                  # Jolyo/NJean/Application/Packet.h: 2-byte little-endian length
+                  # (total, checksum excluded), 2-byte command, m_strIP[17],
+                  # m_strUserNo[13], m_strMemo[601], then the 2 checksum bytes
+                  # 0x10 0x10 that PacketCheckSum::TwoByteZoroOne appends.
+                  # Length 35 is what CQ_Login::Set produces for an empty memo.
+                  $pkt = New-Object byte[] 37
+                  $pkt[0] = 35; $pkt[1] = 0
+                  $pkt[2] = 100; $pkt[3] = 0
+                  $ipb = [System.Text.Encoding]::ASCII.GetBytes('127.0.0.1')
+                  [Array]::Copy($ipb, 0, $pkt, 4, $ipb.Length)
+                  $unb = [System.Text.Encoding]::ASCII.GetBytes('1')
+                  [Array]::Copy($unb, 0, $pkt, 21, $unb.Length)
+                  $pkt[34] = 0
+                  $pkt[35] = 0x10; $pkt[36] = 0x10
+                  ("sending " + $pkt.Length + " bytes: " + (($pkt | ForEach-Object { $_.ToString('x2') }) -join ' ')) | Out-File -FilePath $probe -Append -Encoding utf8
+                  $stream.Write($pkt, 0, $pkt.Length)
+                  $stream.Flush()
+                  $stream.ReadTimeout = 5000
+                  try {
+                    $n2 = $stream.Read($buf, 0, $buf.Length)
+                    if ($n2 -gt 0) {
+                      ("reply, " + $n2 + " bytes: " + (($buf[0..($n2-1)] | ForEach-Object { $_.ToString('x2') }) -join ' ')) | Out-File -FilePath $probe -Append -Encoding utf8
+                    } else {
+                      'the server closed the connection without replying' | Out-File -FilePath $probe -Append -Encoding utf8
+                    }
+                  } catch {
+                    'no reply within 5s' | Out-File -FilePath $probe -Append -Encoding utf8
+                  }
+                }
+                $client.Close()
+              } catch {
+                ("connect: failed, " + $_.Exception.Message) | Out-File -FilePath $probe -Append -Encoding utf8
+              }
+              Get-Content $probe | Write-Host
             }
           }
 
@@ -342,6 +409,7 @@ jobs:
             "SET NOCOUNT ON; SELECT user_no, user_id, login_flag, ServerID, login_time FROM dbo.MB_USR;",
             "SET NOCOUNT ON; SELECT OBJECT_NAME(object_id) AS proc_name, execution_count, last_execution_time FROM sys.dm_exec_procedure_stats WHERE database_id = DB_ID('LOW_DB') ORDER BY last_execution_time DESC;",
             "SET NOCOUNT ON; SELECT COUNT(*) AS serverstatus_log_rows FROM SALOGDB.dbo.GM_SERVERSTATUS_LOG;",
+            "SET NOCOUNT ON; SELECT TOP 5 log_no, ServerID, conn_sort, UserNum, ipt_time, upt_time FROM SALOGDB.dbo.GM_SERVERSTATUS_LOG ORDER BY ipt_time DESC;",
             "SET NOCOUNT ON; SELECT COUNT(*) AS conn_log_rows FROM SALOGDB.dbo.GM_CONN_LOG;"
           )
           "==== database state after the run ====" | Out-File -FilePath $out -Encoding utf8
@@ -384,7 +452,9 @@ jobs:
           # answer "what did it print" go into the job summary as well.
           function Add-FileToSummary([string]$label, [string]$path, [int]$maxLines) {
             if (-not (Test-Path $path)) { "### $label" + "`n`n(not created)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8; return }
-            $content = if ($maxLines -gt 0) { Get-Content $path -TotalCount $maxLines } else { Get-Content $path }
+            $content = if ($maxLines -gt 0) { Get-Content $path -TotalCount $maxLines }
+                       elseif ($maxLines -lt 0) { Get-Content $path -Tail ([Math]::Abs($maxLines)) }
+                       else { Get-Content $path }
             $text = if ($content) { ($content | Out-String).TrimEnd() } else { '(empty)' }
             ("### " + $label + "`n`n``````" + "`n" + $text + "`n" + "``````") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           }
@@ -394,6 +464,21 @@ jobs:
           Add-FileToSummary 'listeners.txt' "$run\listeners.txt" 0
           Add-FileToSummary 'listeners-by-pid.txt' "$run\listeners-by-pid.txt" 0
           Add-FileToSummary 'db-after.txt' "$run\db-after.txt" 0
+          Add-FileToSummary 'tcp-probe.txt' "$run\tcp-probe.txt" 0
+
+          $evPath = "$run\Event.txt"
+          $missing = @()
+          if (Test-Path $evPath) {
+            $missing = Select-String -Path $evPath -Pattern 'Could not find stored procedure' -SimpleMatch
+            if ($missing) {
+              ("### missing stored procedures seen in Event.txt`n`n" + (($missing | ForEach-Object { $_.Line.Trim() }) -join "`n")) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+              Write-Host "MISSING PROCEDURES: $($missing.Count)"
+            } else {
+              ("### missing stored procedures seen in Event.txt`n`nnone") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+              Write-Host "MISSING PROCEDURES: none"
+            }
+            Add-FileToSummary 'Event.txt (last 40 lines)' $evPath -40
+          }
 
       - name: Upload console log and database evidence
         if: always()
@@ -410,5 +495,7 @@ jobs:
             C:\sa-run\db-after.txt
             C:\sa-run\db-sessions-during-run.txt
             C:\sa-run\listeners.txt
+            C:\sa-run\listeners-by-pid.txt
+            C:\sa-run\tcp-probe.txt
             C:\sa-run\netstat.txt
           if-no-files-found: warn
