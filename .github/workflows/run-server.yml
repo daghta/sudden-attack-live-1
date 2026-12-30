@@ -433,8 +433,8 @@ jobs:
             "SET NOCOUNT ON; SELECT ServerID, ServerName, ServerIP, ServerPort, UserNum FROM dbo.ServerStatus;",
             "SET NOCOUNT ON; SELECT user_no, user_id, login_flag, ServerID, login_time FROM dbo.MB_USR;",
             "SET NOCOUNT ON; SELECT OBJECT_NAME(object_id) AS proc_name, execution_count, last_execution_time FROM sys.dm_exec_procedure_stats WHERE database_id = DB_ID('LOW_DB') ORDER BY last_execution_time DESC;",
-            "SET NOCOUNT ON; SELECT COUNT(*) AS serverstatus_log_rows FROM SALOGDB.dbo.GM_SERVERSTATUS_LOG;",
-            "SET NOCOUNT ON; SELECT TOP 5 log_no, ServerID, conn_sort, UserNum, ipt_time, upt_time FROM SALOGDB.dbo.GM_SERVERSTATUS_LOG ORDER BY ipt_time DESC;",
+            "SET NOCOUNT ON; SELECT COUNT(*) AS serverstatus_log_rows FROM SALOGDB.dbo.GM_ServerStatus_LOG;",
+            "SET NOCOUNT ON; SELECT TOP 5 seq_no, ServerID, log_sort, user_count, pv_count, uv_count FROM SALOGDB.dbo.GM_ServerStatus_LOG;",
             "SET NOCOUNT ON; SELECT COUNT(*) AS conn_log_rows FROM SALOGDB.dbo.GM_CONN_LOG;"
           )
           "==== database state after the run ====" | Out-File -FilePath $out -Encoding utf8
