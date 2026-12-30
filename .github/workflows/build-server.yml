@@ -31,33 +31,21 @@ jobs:
           )
           $proc = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
           Write-Host "vs_installer exit code: $($proc.ExitCode)"
-          Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory | ForEach-Object {
-            $atl = Join-Path $_.FullName "atlmfc\include\atlcomcli.h"
-            Write-Host "toolset $($_.Name) atlcomcli.h = $(Test-Path $atl)"
-          }
 
-      - name: Build v142
-        continue-on-error: true
+      - name: Build Server.sln Debug x86
         shell: pwsh
         run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vsPath = & $vswhere -latest -products * -property installationPath
-          Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory | ForEach-Object {
-            $atl = Join-Path $_.FullName "atlmfc\include\atlcomcli.h"
-            Write-Host "toolset $($_.Name) atlcomcli.h = $(Test-Path $atl)"
-          }
           msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v142 /m /nologo /v:minimal
           exit $LASTEXITCODE
 
-      - name: Clean before v143
-        shell: pwsh
-        run: Remove-Item -Recurse -Force "source/Server/Built" -ErrorAction SilentlyContinue
-
-      - name: Build v143
+      - name: Report build output
+        if: always()
         shell: pwsh
         run: |
-          msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v143 /m /nologo /v:minimal
-          exit $LASTEXITCODE
+          Get-ChildItem "source/Server/Built/Debug/GameServer" -File -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "$($_.Name) : $($_.Length) bytes"
+            "$($_.Name) : $($_.Length) bytes" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          }
 
       - name: Upload GameServer
         if: always()
