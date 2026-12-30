@@ -1,0 +1,585 @@
+name: client-run
+
+# Runs the deployed SAREVO client against GameServer.exe on a Windows runner.
+#
+# This is the only proof that matters: not a hand-built packet, but the client
+# itself. The workflow builds the server, installs SQL Server Express, rebuilds
+# the database from the repo scripts, starts the server on 12000, then starts
+# the client through tools/client-run/sa-helper.exe, which writes the 0x30-byte
+# login block into a pipe and hands the read end to the client, exactly the way
+# the shipped launcher does (docs/02-launcher-and-handoff.md).
+#
+# It records, for each phase:
+#   - whether the client process started and stayed alive
+#   - which CShell.dll the client actually loaded, and from where
+#   - what the client wrote to its own error.log / CrashLog.txt
+#   - what the server wrote to Event.txt and to OutputDebugString (dbg.txt)
+#   - every frame the helper relayed, in both directions
+#
+# Two phases:
+#   direct : the client talks to GameServer as it is today (100/101 login only)
+#   shim   : the helper answers the client's own 111/112/113 handshake itself
+#            (112 nonce, 101 result 0) and relays everything else, so we can see
+#            how far the client gets when its handshake is answered at all.
+#            The shim is our tool, not the server: it is reported as such.
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/client-run.yml'
+      - 'tools/client-run/**'
+  workflow_dispatch:
+    inputs:
+      extract:
+        description: 'auto | full | reduced'
+        required: false
+        default: 'auto'
+      phase:
+        description: 'both | direct | shim'
+        required: false
+        default: 'both'
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: Run the SAREVO client against GameServer
+    runs-on: windows-2022
+    timeout-minutes: 150
+    env:
+      SA_PASSWORD: 'SaTest!2026pw'
+      SERVER_IP: '127.0.0.1'
+      SERVER_PORT: '12000'
+      RUN_DIR: 'C:\sa-run'
+      CLIENT_DIR: 'C:\sa-client'
+      RAR_NAME: 'SAREVO-GameFull.rar'
+      RAR_URL: 'https://drive.usercontent.google.com/download?id=1Vz5n_XqBKwIQcLZRLc1r8xxpl_alSEG0&export=download&confirm=t'
+      RAR_BYTES: '5533282022'
+      EXTRACT_MODE: ${{ github.event.inputs.extract }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Report the machine
+        shell: pwsh
+        run: |
+          Write-Host "runner: $env:IMAGE_OS / $env:RUNNER_ARCH"
+          Get-PSDrive C | Format-List Name, Used, Free | Out-String | Write-Host
+          Write-Host "7-Zip:"
+          Get-ChildItem 'C:\Program Files\7-Zip\7z.exe' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName) $($_.VersionInfo.FileVersion)" }
+          Write-Host "display adapters:"
+          Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, VideoModeDescription | Format-List | Out-String | Write-Host
+          Write-Host "session:"
+          (Get-Process -Id $PID).SessionId
+
+      - name: Download the client archive from the owner's Drive link
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force $env:CLIENT_DIR | Out-Null
+          $out = Join-Path $env:CLIENT_DIR $env:RAR_NAME
+          $want = [int64]$env:RAR_BYTES
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            Write-Host "attempt $attempt : $env:RAR_URL"
+            & curl.exe -L --retry 2 --retry-delay 5 --max-time 1800 -o $out $env:RAR_URL
+            if (Test-Path $out) {
+              $have = (Get-Item $out).Length
+              Write-Host "have $have bytes of $want"
+              if ($have -eq $want) { break }
+            }
+            Start-Sleep -Seconds 5
+          }
+          if (-not (Test-Path $out)) { throw "the archive was not downloaded" }
+          $len = (Get-Item $out).Length
+          if ($len -ne $want) {
+            $head = [System.IO.File]::ReadAllBytes($out)[0..15]
+            throw ("archive is $len bytes, expected $want. First bytes: " + (($head | ForEach-Object { $_.ToString('x2') }) -join ' '))
+          }
+          $fs = [System.IO.File]::OpenRead($out)
+          $magic = New-Object byte[] 8
+          [void]$fs.Read($magic, 0, 8)
+          $fs.Dispose()
+          Write-Host ("magic: " + (($magic | ForEach-Object { $_.ToString('x2') }) -join ' '))
+          "RAR_PATH=$out" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Extract the client
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rar = $env:RAR_PATH
+          $dest = Join-Path $env:CLIENT_DIR 'unpack'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          if (-not (Test-Path $sevenZip)) { throw "7-Zip is not on this runner" }
+
+          $free = (Get-PSDrive C).Free
+          $fullNeeds = 16.0GB
+          $want = if ($env:EXTRACT_MODE) { $env:EXTRACT_MODE } else { 'auto' }
+          $mode = 'reduced'
+          if ($want -eq 'full') { $mode = 'full' }
+          elseif ($want -eq 'auto' -and $free -gt ($fullNeeds + 6GB)) { $mode = 'full' }
+          Write-Host "free before extraction: $([math]::Round($free/1GB,1)) GB -> extracting '$mode'"
+
+          # The heavy texture and model folders. The login screen and the
+          # channel list are drawn from sa_interface / sa_interface2 / sa_text /
+          # SA_SPRITES / sa_resource, so a reduced run keeps those and skips the
+          # world, weapon and character art.
+          $heavy = @(
+            'SAREVO\game\sa_worlds\*','SAREVO\game\sa_weapons\*','SAREVO\game\sa_characters\*',
+            'SAREVO\game\sa_tex\*','SAREVO\game\sa_tex2\*','SAREVO\game\sa_tex3\*',
+            'SAREVO\game\sa_tex2013\*','SAREVO\game\sa_tex2014\*','SAREVO\game\sa_tex2015\*',
+            'SAREVO\game\sa_tex2016\*','SAREVO\game\sa_tex2017\*','SAREVO\game\sa_tex2018\*',
+            'SAREVO\game\SA_TEX2019\*','SAREVO\game\SA_TEX2020\*','SAREVO\game\sa_tex2021\*',
+            'SAREVO\game\sa_tex2022\*','SAREVO\game\sa_tex2023\*','SAREVO\game\sa_tex2024\*',
+            'SAREVO\game\sa_texfx\*','SAREVO\game\sa_clanmark_0\*','SAREVO\game\sa_clanmark_1\*',
+            'SAREVO\game\sa_clanfx\*'
+          )
+          $zargs = @('x', $rar, "-o$dest", '-y', '-bso1', '-bsp1')
+          if ($mode -eq 'reduced') { foreach ($p in $heavy) { $zargs += "-xr!$p" } }
+          Write-Host "7z $($zargs -join ' ')"
+          & $sevenZip @zargs
+          if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 1) { throw "7-Zip failed with $LASTEXITCODE" }
+
+          Write-Host "---- extracted ----"
+          Get-ChildItem $dest -Directory | ForEach-Object { "{0} : {1:N1} MB" -f $_.Name, ((Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum / 1MB) }
+          $total = (Get-ChildItem $dest -Recurse -File | Measure-Object Length -Sum).Sum
+          Write-Host ("total extracted: {0:N2} GB" -f ($total / 1GB))
+          $freeAfter = (Get-PSDrive C).Free
+          Write-Host ("free after extraction: {0:N1} GB" -f ($freeAfter / 1GB))
+          "EXTRACT_MODE_USED=$mode" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Record what the client tree looks like
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:CLIENT_DIR 'unpack\SAREVO'
+          Write-Host "---- SAREVO root ----"
+          Get-ChildItem $dest -File | Sort-Object Name | ForEach-Object { "{0,-32} {1,10}  {2}" -f $_.Name, $_.Length, $_.LastWriteTime }
+          foreach ($f in 'SuddenAttackFinal.exe','CShell.dll','game\SuddenAttackFinal.exe','game\CShell.dll') {
+            $p = Join-Path $dest $f
+            if (Test-Path $p) {
+              $h = Get-FileHash $p -Algorithm MD5
+              Write-Host ("{0}  {1} bytes  md5 {2}" -f $f, (Get-Item $p).Length, $h.Hash.ToLower())
+            }
+          }
+          Write-Host "---- game folder (top level) ----"
+          Get-ChildItem (Join-Path $dest 'game') -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { "{0,-28} {1}" -f $_.Name, $(if ($_.PSIsContainer) { '<dir>' } else { $_.Length }) }
+
+          # Free the archive now; extraction is done.
+          if (Test-Path $env:RAR_PATH) { Remove-Item $env:RAR_PATH -Force; Write-Host "archive removed" }
+          Write-Host ("free after removing the archive: {0:N1} GB" -f ((Get-PSDrive C).Free / 1GB))
+
+      # ---------------------------------------------------------------------
+      # the server, exactly as run-server.yml builds and starts it
+      # ---------------------------------------------------------------------
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build Server.sln Debug x86 v143
+        shell: pwsh
+        run: |
+          msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v143 /m /nologo /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "msbuild failed with $LASTEXITCODE" }
+          $exe = 'source/Server/Built/Debug/GameServer/GameServer.exe'
+          if (-not (Test-Path $exe)) { throw "GameServer.exe missing" }
+
+      - name: Install SQL Server 2022 Express (silent, TCP on 1433)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force C:\sql | Out-Null
+          $installer = 'C:\sql\SQLEXPR_x64_ENU.exe'
+          Invoke-WebRequest -Uri 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLEXPR_x64_ENU.exe' -OutFile $installer
+          $args = @(
+            '/Q','/IACCEPTSQLSERVERLICENSETERMS','/ACTION=Install','/FEATURES=SQLENGINE',
+            '/INSTANCENAME=MSSQLSERVER','/INSTANCEID=MSSQLSERVER','/SECURITYMODE=SQL',
+            "/SAPWD=$env:SA_PASSWORD",'/TCPENABLED=1','/NPENABLED=0',
+            '/SQLSVCACCOUNT="NT AUTHORITY\NETWORK SERVICE"',
+            '/SQLSYSADMINACCOUNTS="BUILTIN\Administrators"',
+            '/SQLCOLLATION=SQL_Latin1_General_CP1_CI_AS','/UPDATEENABLED=0'
+          )
+          $p = Start-Process -FilePath $installer -ArgumentList $args -Wait -PassThru -NoNewWindow
+          Write-Host "setup exit code: $($p.ExitCode)"
+          if ($p.ExitCode -notin @(0, 3010)) { throw "SQL Server setup failed with exit code $($p.ExitCode)" }
+
+          $instKey = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server' |
+                     Where-Object { $_.PSChildName -like 'MSSQL1*.MSSQLSERVER' } | Select-Object -First 1
+          if (-not $instKey) { throw "no MSSQL1x.MSSQLSERVER instance key found" }
+          $tcp = "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$($instKey.PSChildName)\MSSQLServer\SuperSocketNetLib\Tcp"
+          Set-ItemProperty -Path $tcp -Name Enabled -Value 1 -Type DWord
+          Set-ItemProperty -Path "$tcp\IPAll" -Name TcpPort -Value '1433'
+          Set-ItemProperty -Path "$tcp\IPAll" -Name TcpDynamicPorts -Value ''
+          Restart-Service MSSQLSERVER -Force
+          $listening = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 2
+            if (Get-NetTCPConnection -LocalPort 1433 -State Listen -ErrorAction SilentlyContinue) { $listening = $true; break }
+          }
+          if (-not $listening) { throw "SQL Server is not listening on 1433" }
+          Write-Host "SQL Server is listening on 1433"
+
+      - name: Locate sqlcmd
+        shell: pwsh
+        run: |
+          $sqlcmd = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter sqlcmd.exe -ErrorAction SilentlyContinue |
+                    Select-Object -First 1 -ExpandProperty FullName
+          if (-not $sqlcmd) { throw "sqlcmd.exe not found" }
+          "SQLCMD=$sqlcmd" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Create the databases and run the scripts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $s = "tcp:$($env:SERVER_IP),1433"
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('LOW_DB') IS NOT NULL BEGIN ALTER DATABASE LOW_DB SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE LOW_DB; END; IF DB_ID('SALOGDB') IS NOT NULL BEGIN ALTER DATABASE SALOGDB SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE SALOGDB; END;"
+          if ($LASTEXITCODE -ne 0) { throw "dropping the databases failed" }
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('LOW_DB') IS NULL CREATE DATABASE LOW_DB;"
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('SALOGDB') IS NULL CREATE DATABASE SALOGDB;"
+          function Invoke-Script([string]$file, [string]$db) {
+            Write-Host "==== $file -> $db"
+            & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d $db -b -r1 -f 65001 -i $file
+            if ($LASTEXITCODE -ne 0) { throw "$file failed with exit code $LASTEXITCODE" }
+          }
+          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','08_sap_login','09_accounts_schema','10_level_seed','11_lowdb_procedures') { Invoke-Script "sql\$f.sql" 'LOW_DB' }
+          foreach ($f in '12_salogdb_procedures','14_salogdb_room_log','15_salogdb_serverstatus_log') { Invoke-Script "sql\$f.sql" 'SALOGDB' }
+          Invoke-Script 'sql\13_lowdb_procedures_adapted.sql' 'LOW_DB'
+          Invoke-Script 'sql\16_mblogin_14params.sql' 'LOW_DB'
+          Write-Host "all scripts applied"
+
+      - name: Seed the server row and account 1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $s = "tcp:$($env:SERVER_IP),1433"
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -v ServerIP=$env:SERVER_IP ServerPort=$env:SERVER_PORT -i 'run\seed_test_account.sql'
+          if ($LASTEXITCODE -ne 0) { throw "seeding failed with exit code $LASTEXITCODE" }
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -Q "SET NOCOUNT ON; SELECT ServerID, ServerName, ServerIP, ServerPort FROM dbo.ServerStatus; SELECT user_no, user_id, user_nick, login_flag FROM dbo.MB_USR;"
+
+      - name: Verify the ADO connection string the server will use
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dsn = "Data Source=$($env:SERVER_IP),1433;Initial Catalog=LOW_DB;User ID=sa;Password=$($env:SA_PASSWORD)"
+          $candidates = @(
+            "Provider=SQLOLEDB;$dsn;Network=DBMSSOCN",
+            "Provider=MSOLEDBSQL;$dsn;Encrypt=optional;TrustServerCertificate=yes",
+            "Provider=MSOLEDBSQL19;$dsn;Encrypt=optional;TrustServerCertificate=yes"
+          )
+          $chosen = $null
+          foreach ($c in $candidates) {
+            try {
+              $conn = New-Object -ComObject ADODB.Connection
+              $conn.Open($c, '', '')
+              $rs = $conn.Execute("SELECT DB_NAME() AS db")
+              Write-Host "OK   $c -> db=$($rs.Fields.Item('db').Value)"
+              if (-not $chosen) { $chosen = $c }
+              $conn.Close()
+            } catch { Write-Host "FAIL $c -> $($_.Exception.Message)" }
+          }
+          if (-not $chosen) { throw "no ADO provider could open LOW_DB" }
+          "DB_CONN=$chosen" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Write Config.ini and Table.ini and stage the run directory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run = $env:RUN_DIR
+          New-Item -ItemType Directory -Force $run, "$run\logs" | Out-Null
+          Copy-Item 'source/Server/Built/Debug/GameServer/*' -Destination $run -Recurse -Force
+          Copy-Item 'run/dbgwin.ps1' -Destination $run -Force
+          Copy-Item 'run/libcomservice2/libcomservice2.dll' -Destination $run -Force
+
+          $dsn = "Data Source=$($env:SERVER_IP),1433;Initial Catalog=LOW_DB;User ID=sa;Password=$($env:SA_PASSWORD)"
+          $config = @(
+            '[SERVER]',
+            "IP = $($env:SERVER_IP)",
+            "Port = $($env:SERVER_PORT)",
+            '',
+            'DB_ConnCount = 1',
+            "DB_Conn = $($env:DB_CONN)",
+            '',
+            'GamehiLogin = 1',
+            'NetmarbleLogin = 0',
+            '',
+            'RankTick = 1000',
+            '',
+            'ChannelCount = 10',
+            'ChannelMaxUser00 = 1000','ChannelMaxUser01 = 1000','ChannelMaxUser02 = 1000',
+            'ChannelMaxUser03 = 1000','ChannelMaxUser04 = 1000','ChannelMaxUser05 = 1000',
+            'ChannelMaxUser06 = 1000','ChannelMaxUser07 = 1000','ChannelMaxUser08 = 1000',
+            'ChannelMaxUser09 = 1000',
+            '',
+            "RECORD_FAIL_PATH = $run\logs\",
+            "CHATTING_PATH = $run\logs\"
+          )
+          [System.IO.File]::WriteAllLines("$run\Config.ini", $config, [System.Text.Encoding]::ASCII)
+          $tbl = Get-Content 'run\Table.ini'
+          Set-Content -Path "$run\Table.ini" -Value $tbl -Encoding ascii
+          Get-Content "$run\Config.ini" | Write-Host
+
+      - name: Start GameServer and confirm it is listening
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run = $env:RUN_DIR
+          $dbg = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$run\dbgwin.ps1",'-Out',"$run\dbg.txt",'-Seconds','900' -WindowStyle Hidden -PassThru
+          Start-Sleep -Seconds 2
+          Write-Host "debug listener pid=$($dbg.Id)"
+          $p = Start-Process -FilePath "$run\GameServer.exe" -WorkingDirectory $run `
+                 -RedirectStandardOutput "$run\stdout.txt" -RedirectStandardError "$run\stderr.txt" `
+                 -PassThru -NoNewWindow
+          Write-Host "GameServer.exe pid=$($p.Id)"
+          $ok = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Seconds 3
+            if ($p.HasExited) { throw "GameServer exited with code $($p.ExitCode)" }
+            if (Get-NetTCPConnection -LocalPort $env:SERVER_PORT -State Listen -ErrorAction SilentlyContinue) { $ok = $true; break }
+          }
+          if (-not $ok) { throw "GameServer is not listening on $($env:SERVER_PORT)" }
+          Write-Host "GameServer is listening on $($env:SERVER_PORT)"
+          "SERVER_PID=$($p.Id)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if (Test-Path "$run\Event.txt") { Get-Content "$run\Event.txt" -Tail 20 | Write-Host }
+
+      # ---------------------------------------------------------------------
+      # the helper and the client
+      # ---------------------------------------------------------------------
+      - name: Build the client helper
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw "vswhere found no Visual Studio with the C++ tools" }
+          $vcvars = Join-Path $vsPath 'VC\Auxiliary\Build\vcvarsall.bat'
+          $bat = "$env:RUN_DIR\build-helper.bat"
+          $lines = @(
+            '@echo off',
+            "call `"$vcvars`" x86 >nul",
+            'cd /d "%GITHUB_WORKSPACE%"',
+            "cl /nologo /EHsc /O2 /W3 tools\client-run\sa-helper.cpp /Fo:$env:RUN_DIR\ /Fe:$env:RUN_DIR\sa-helper.exe /link ws2_32.lib",
+            'echo BUILD_EXIT=%ERRORLEVEL%'
+          )
+          Set-Content -Path $bat -Value $lines -Encoding ascii
+          & cmd.exe /c $bat
+          if (-not (Test-Path "$env:RUN_DIR\sa-helper.exe")) { throw "the helper did not build" }
+          Get-Item "$env:RUN_DIR\sa-helper.exe" | ForEach-Object { Write-Host "sa-helper.exe $($_.Length) bytes" }
+
+      - name: Phase A - the client talks to GameServer directly
+        if: ${{ github.event.inputs.phase != 'shim' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run = $env:RUN_DIR
+          $game = Join-Path $env:CLIENT_DIR 'unpack\SAREVO'
+          if (-not (Test-Path "$game\SuddenAttackFinal.exe")) { throw "the client exe is missing at $game" }
+
+          $ini = @(
+            "game_exe = $game\SuddenAttackFinal.exe",
+            "game_dir = $game",
+            "game_host = $($env:SERVER_IP)",
+            "game_port = $($env:SERVER_PORT)",
+            'user_no = 1',
+            'user_token = 0123456789abcdef0123',
+            'local_port = 0',
+            'mode = direct',
+            'run_seconds = 90',
+            "log_path = $run\sa-helper-a.log"
+          )
+          Set-Content -Path "$run\sa-helper.ini" -Value $ini -Encoding ascii
+          Get-Content "$run\sa-helper.ini" | Write-Host
+
+          $before = Get-Content "$run\Event.txt" -ErrorAction SilentlyContinue | Measure-Object -Line
+
+          $h = Start-Process -FilePath "$run\sa-helper.exe" -WorkingDirectory $run `
+                 -RedirectStandardOutput "$run\helper-a-out.txt" -RedirectStandardError "$run\helper-a-err.txt" `
+                 -PassThru -NoNewWindow
+          Write-Host "helper pid=$($h.Id)"
+
+          $client = $null
+          for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep -Seconds 1
+            $client = Get-Process -Name 'SuddenAttackFinal' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($client) { break }
+          }
+          if ($client) {
+            Write-Host "client pid=$($client.Id) started after ${i}s"
+            Start-Sleep -Seconds 8
+            $client = Get-Process -Id $client.Id -ErrorAction SilentlyContinue
+            if ($client) {
+              Write-Host "client alive: cpu=$($client.CPU) ws=$([math]::Round($client.WorkingSet64/1MB,1))MB responding=$($client.Responding) title='$($client.MainWindowTitle)'"
+              Write-Host "---- modules (base, size, path) ----"
+              try {
+                $client.Modules | ForEach-Object { "{0:X8} {1:X8} {2}  {3}" -f $_.BaseAddress.ToInt64(), $_.ModuleMemorySize, $_.ModuleName, $_.FileName } |
+                  Out-File -FilePath "$run\client-modules-a.txt" -Encoding utf8
+                Get-Content "$run\client-modules-a.txt" | Where-Object { $_ -match 'CShell|Object|CRes|SRes|d3d|d3dx|FireGuard|GCTL|server\.dll|ServerDir' } | Write-Host
+                Write-Host "---- module count: $((Get-Content "$run\client-modules-a.txt").Count) ----"
+              } catch { Write-Host "could not read modules: $($_.Exception.Message)" }
+              Write-Host "---- the client's TCP connections ----"
+              Get-NetTCPConnection -OwningProcess $client.Id -ErrorAction SilentlyContinue |
+                Select-Object LocalAddress,LocalPort,RemoteAddress,RemotePort,State | Format-Table -AutoSize | Out-String | Write-Host
+            } else {
+              Write-Host "the client exited within 8s"
+            }
+          } else {
+            Write-Host "no SuddenAttackFinal process appeared within 30s"
+          }
+
+          Wait-Process -Id $h.Id -Timeout 180 -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          Write-Host "==== helper log ===="
+          if (Test-Path "$run\sa-helper-a.log") { Get-Content "$run\sa-helper-a.log" | Write-Host }
+          Write-Host "==== helper stdout ===="
+          if (Test-Path "$run\helper-a-out.txt") { Get-Content "$run\helper-a-out.txt" | Write-Host }
+          if (Test-Path "$run\helper-a-err.txt") { Get-Content "$run\helper-a-err.txt" | Write-Host }
+
+          # What the client wrote for itself.
+          Write-Host "==== the client's own error.log ===="
+          if (Test-Path "$game\error.log") {
+            Copy-Item "$game\error.log" "$run\client-error-a.log" -Force
+            Get-Content "$game\error.log" | Write-Host
+          } else { Write-Host "(no error.log)" }
+          foreach ($f in 'CrashLog.txt','launcher.log','training_anim.log','display.cfg') {
+            if (Test-Path "$game\$f") { Copy-Item "$game\$f" "$run\client-$f" -Force; Write-Host "(copied $f, $((Get-Item "$game\$f").Length) bytes)" }
+          }
+          Write-Host "==== any file the client created or changed in the last 10 minutes ===="
+          Get-ChildItem $game -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.LastWriteTime -gt (Get-Date).AddMinutes(-10) } |
+            Sort-Object LastWriteTime |
+            ForEach-Object { "{0}  {1,10}  {2}" -f $_.LastWriteTime.ToString('HH:mm:ss'), $_.Length, $_.FullName } | Write-Host
+
+          Write-Host "==== server Event.txt, new lines ===="
+          if (Test-Path "$run\Event.txt") {
+            $all = Get-Content "$run\Event.txt"
+            $new = $all | Select-Object -Skip $before.Lines
+            $new | Write-Host
+            $new | Out-File -FilePath "$run\event-a-new.txt" -Encoding utf8
+          }
+          Write-Host "==== server dbg.txt ===="
+          if (Test-Path "$run\dbg.txt") { Get-Content "$run\dbg.txt" -Tail 60 | Write-Host }
+
+          $alive = $false
+          $cp = Get-Process -Name 'SuddenAttackFinal' -ErrorAction SilentlyContinue
+          if ($cp) { $alive = $true }
+          "CLIENT_ALIVE_A=$alive" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($cp) { Stop-Process -Id $cp.Id -Force -ErrorAction SilentlyContinue; Write-Host "client stopped" }
+
+      - name: Phase B - the helper answers 111/112/113 itself
+        if: ${{ github.event.inputs.phase != 'direct' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run = $env:RUN_DIR
+          $game = Join-Path $env:CLIENT_DIR 'unpack\SAREVO'
+
+          $ini = @(
+            "game_exe = $game\SuddenAttackFinal.exe",
+            "game_dir = $game",
+            "game_host = $($env:SERVER_IP)",
+            "game_port = $($env:SERVER_PORT)",
+            'user_no = 1',
+            'user_token = 0123456789abcdef0123',
+            'local_port = 0',
+            'mode = shim',
+            'run_seconds = 70',
+            "log_path = $run\sa-helper-b.log"
+          )
+          Set-Content -Path "$run\sa-helper.ini" -Value $ini -Encoding ascii
+
+          if (Test-Path "$game\error.log") { Move-Item "$game\error.log" "$run\client-error-a-kept.log" -Force }
+          $before = Get-Content "$run\Event.txt" -ErrorAction SilentlyContinue | Measure-Object -Line
+
+          $h = Start-Process -FilePath "$run\sa-helper.exe" -WorkingDirectory $run `
+                 -RedirectStandardOutput "$run\helper-b-out.txt" -RedirectStandardError "$run\helper-b-err.txt" `
+                 -PassThru -NoNewWindow
+          $client = $null
+          for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep -Seconds 1
+            $client = Get-Process -Name 'SuddenAttackFinal' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($client) { break }
+          }
+          if ($client) {
+            Write-Host "client pid=$($client.Id) started after ${i}s"
+            Start-Sleep -Seconds 10
+            $c2 = Get-Process -Id $client.Id -ErrorAction SilentlyContinue
+            if ($c2) { Write-Host "client alive: responding=$($c2.Responding) title='$($c2.MainWindowTitle)'" }
+            else { Write-Host "the client exited within 10s" }
+          } else { Write-Host "no client process in phase B" }
+
+          Wait-Process -Id $h.Id -Timeout 150 -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          Write-Host "==== helper log (phase B) ===="
+          if (Test-Path "$run\sa-helper-b.log") { Get-Content "$run\sa-helper-b.log" | Write-Host }
+          Write-Host "==== the client's error.log (phase B) ===="
+          if (Test-Path "$game\error.log") { Copy-Item "$game\error.log" "$run\client-error-b.log" -Force; Get-Content "$game\error.log" | Write-Host }
+          else { Write-Host "(no error.log)" }
+          Write-Host "==== server Event.txt, new lines (phase B) ===="
+          if (Test-Path "$run\Event.txt") {
+            Get-Content "$run\Event.txt" | Select-Object -Skip $before.Lines | Tee-Object -FilePath "$run\event-b-new.txt" | Write-Host
+          }
+          $cp = Get-Process -Name 'SuddenAttackFinal' -ErrorAction SilentlyContinue
+          if ($cp) { Stop-Process -Id $cp.Id -Force -ErrorAction SilentlyContinue; Write-Host "client stopped" }
+
+      - name: Verdict
+        if: always()
+        shell: pwsh
+        run: |
+          $run = $env:RUN_DIR
+          $game = Join-Path $env:CLIENT_DIR 'unpack\SAREVO'
+          $lines = @('## The SAREVO client against GameServer', '')
+
+          $errA = if (Test-Path "$run\client-error-a.log") { Get-Content "$run\client-error-a.log" } else { @() }
+          $errB = if (Test-Path "$run\client-error-b.log") { Get-Content "$run\client-error-b.log" } else { @() }
+
+          $lines += "- extract mode: $env:EXTRACT_MODE_USED"
+          $lines += "- phase A client alive at the end of its window: $env:CLIENT_ALIVE_A"
+          $lines += "- phase A client log lines: $($errA.Count); phase B: $($errB.Count)"
+          if ($errA.Count -gt 0) { $lines += '- phase A last client log line: ' + ($errA | Select-Object -Last 1) }
+          if ($errB.Count -gt 0) { $lines += '- phase B last client log line: ' + ($errB | Select-Object -Last 1) }
+
+          foreach ($pair in @(@('A', "$run\sa-helper-a.log"), @('B', "$run\sa-helper-b.log"))) {
+            $p = $pair[1]
+            if (-not (Test-Path $p)) { $lines += "- phase $($pair[0]): no helper log"; continue }
+            $h = Get-Content $p
+            $conn = ($h | Where-Object { $_ -match 'relay open to' }).Count
+            $frames = $h | Where-Object { $_ -match 'client -> server cmd' }
+            $lines += "- phase $($pair[0]): $conn relayed connection(s); frames from the client: $(if ($frames) { ($frames | ForEach-Object { ($_ -split 'cmd ')[1] } | Sort-Object -Unique) -join ',' } else { 'none' })"
+          }
+
+          $ev = if (Test-Path "$run\Event.txt") { Get-Content "$run\Event.txt" } else { @() }
+          $lines += "- server Event.txt: $(($ev | Where-Object { $_ -match 'State INIT' }).Count) 'State INIT', $(($ev | Where-Object { $_ -match 'OnPacket' }).Count) OnPacket line(s)"
+          $lines += "- server Event.txt: $(($ev | Where-Object { $_ -match 'Unknown Packet' }).Count) 'Unknown Packet' line(s)"
+          $lines += ''
+          $lines += 'Full logs are in the client-run-logs artifact.'
+          $text = $lines -join "`n"
+          $text | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host $text
+
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-run-logs
+          path: |
+            C:\sa-run\sa-helper-a.log
+            C:\sa-run\sa-helper-b.log
+            C:\sa-run\helper-a-out.txt
+            C:\sa-run\helper-a-err.txt
+            C:\sa-run\helper-b-out.txt
+            C:\sa-run\helper-b-err.txt
+            C:\sa-run\sa-helper.ini
+            C:\sa-run\client-error-a.log
+            C:\sa-run\client-error-b.log
+            C:\sa-run\client-modules-a.txt
+            C:\sa-run\client-CrashLog.txt
+            C:\sa-run\client-launcher.log
+            C:\sa-run\client-display.cfg
+            C:\sa-run\Event.txt
+            C:\sa-run\event-a-new.txt
+            C:\sa-run\event-b-new.txt
+            C:\sa-run\stdout.txt
+            C:\sa-run\stderr.txt
+            C:\sa-run\dbg.txt
+            C:\sa-run\Config.ini
+          if-no-files-found: warn
