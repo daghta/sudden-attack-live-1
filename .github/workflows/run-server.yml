@@ -355,11 +355,27 @@ jobs:
                   $path = Join-Path $run $name
                   if (-not (Test-Path $path)) { W ("    " + $label + " | " + $name + " : (not created)"); return @() }
                   if (-not $script:offsets.ContainsKey($path)) { $script:offsets[$path] = 0 }
-                  $bytes = [System.IO.File]::ReadAllBytes($path)
                   $off = [int]$script:offsets[$path]
-                  if ($bytes.Length -le $off) { return @() }
-                  $text = [System.Text.Encoding]::Default.GetString($bytes, $off, $bytes.Length - $off)
-                  $script:offsets[$path] = $bytes.Length
+                  # The server holds Event.txt and stdout.txt open for writing, so a
+                  # plain ReadAllBytes throws "being used by another process". Open with
+                  # FileShare.ReadWrite and read only what is new.
+                  $text = ''
+                  $fs = $null
+                  try {
+                      $fs = New-Object System.IO.FileStream($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+                      if ($fs.Length -gt $off) {
+                          [void]$fs.Seek($off, [System.IO.SeekOrigin]::Begin)
+                          $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::Default)
+                          $text = $sr.ReadToEnd()
+                          $script:offsets[$path] = $off + [System.Text.Encoding]::Default.GetByteCount($text)
+                      }
+                  } catch {
+                      W ("    " + $label + " | " + $name + " : (could not read: " + $_.Exception.Message + ")")
+                      return @()
+                  } finally {
+                      if ($null -ne $fs) { $fs.Dispose() }
+                  }
+                  if ($text.Length -eq 0) { return @() }
                   $out = @()
                   foreach ($l in ($text -split "`r?`n")) {
                       if ($l.Trim().Length -gt 0) { W ("    " + $label + " | " + $name + " : " + $l.TrimEnd()); $out += $l.TrimEnd() }
@@ -713,6 +729,99 @@ jobs:
                       Add-Row '10. Room::CQ_Away (612) Room.h, no payload' $pkt $r.Bytes $r.Server 'NO REPLY: no SA_Away (613)'
                   } else {
                       Add-Row '10. Room::CQ_Away (612) Room.h, no payload' $pkt $r.Bytes $r.Server ('WORKS: 613 SA_Away came back')
+                  }
+
+                  # ---- phase 2: a second player, so the match path is reachable ------
+                  # One player cannot start a match: the captain may not press ready, and
+                  # a start with a single ready player is refused ALONE. The owner's rule
+                  # is that the joiner readies and the host starts, so the arrangement
+                  # below reproduces exactly that.
+                  W ""
+                  W "=== phase 2: two connections, A hosts and starts, B joins and readies ==="
+                  $seedSql = "IF NOT EXISTS (SELECT 1 FROM dbo.MB_USR WHERE user_no = '2') INSERT INTO dbo.MB_USR (user_no, user_id, user_pwd, user_nick, user_sex, user_type, login_flag, login_time, logout_time, ipt_time, ipt_ip_addr, user_name, user_age, ServerID, bad_player_log) VALUES ('2', N'testuser2', N'test', N'TestTwo', 'M', 0, 0, GETDATE(), NULL, GETDATE(), '$($env:SERVER_IP)', N'Test', 20, '0001', NULL); IF NOT EXISTS (SELECT 1 FROM dbo.GM_CHARACTER WHERE user_no = '2') INSERT INTO dbo.GM_CHARACTER (user_no, a_model_id, a_headskin_id, a_bodyskin_id, b_model_id, b_headskin_id, b_bodyskin_id, ipt_time, upt_time) VALUES ('2', 0, 0, 0, 0, 0, 0, GETDATE(), GETDATE());"
+                  try {
+                      $seedOut = & $env:SQLCMD -S "tcp:$($env:SERVER_IP),1433" -U sa -P $env:SA_PASSWORD -d LOW_DB -W -Q $seedSql 2>&1
+                      W ("player 2 seeded: " + (($seedOut | Out-String).Trim()))
+                  } catch { W ("!! seeding player 2 failed: " + $_.Exception.Message) }
+
+                  $sb = $null
+                  $room2 = 0
+                  $bIndex = 0
+                  try {
+                      $pkt = Pkt 202 (Payload-ChannelJoin 0)
+                      $r = Send-Step $a '11. (A) Channel::CQ_Join (202) channel 0' $pkt
+                      if ($null -ne (Find-Cmd $r.Packets 203)) { $v = 'WORKS: 203 came back, A is in the channel lobby again' } else { $v = 'FAIL: no 203' }
+                      Add-Row '11. (A) Channel::CQ_Join (202) Channel.h, 1 byte' $pkt $r.Bytes $r.Server $v
+
+                      $pkt = Pkt 610 (Payload-RoomCreate 'MatchRoom' '')
+                      $r = Send-Step $a '12. (A) Room::CQ_Create (610) RESPAWN VS8_8' $pkt
+                      $ack = Find-Cmd $r.Packets 611
+                      if ($null -ne $ack -and $ack.Raw[4] -eq 0) {
+                          if ($ack.Raw.Length -ge 12) { $room2 = [BitConverter]::ToInt32($ack.Raw, 8) }
+                          $v = 'WORKS: 611 result 0, room index ' + $room2
+                      } elseif ($null -ne $ack) { $v = 'FAIL: 611 result ' + $ack.Raw[4] } else { $v = 'FAIL: no 611' }
+                      Add-Row '12. (A) Room::CQ_Create (610) Room.h' $pkt $r.Bytes $r.Server $v
+
+                      $sb = Connect-Session 'B'
+                      $pkt = Pkt 100 (Payload-Login '2')
+                      $r = Send-Step $sb '13. (B) CQ_Login (100) user_no 2' $pkt
+                      $login = Find-Cmd $r.Packets 101
+                      if ($null -ne $login -and $login.Raw[4] -eq 0) {
+                          if ($login.Raw.Length -ge 12) { $bIndex = [BitConverter]::ToInt32($login.Raw, 8) }
+                          $v = 'WORKS: 101 result 0, B player index ' + $bIndex + '; also ' + (Cmds $r.Packets)
+                      } elseif ($null -ne $login) { $v = 'FAIL: 101 result ' + $login.Raw[4] + ' (second account login refused)' } else { $v = 'FAIL: no 101 for user 2' }
+                      Add-Row '13. (B) CQ_Login (100) Login.h, user_no 2' $pkt $r.Bytes $r.Server $v
+                      Start-Sleep -Milliseconds 500
+                      Dump-Server '[B login settled]' | Out-Null
+
+                      $pkt = Pkt 202 (Payload-ChannelJoin 0)
+                      $r = Send-Step $sb '14. (B) Channel::CQ_Join (202) channel 0' $pkt
+                      if ($null -ne (Find-Cmd $r.Packets 203)) { $v = 'WORKS: 203 came back' } else { $v = 'FAIL: no 203' }
+                      Add-Row '14. (B) Channel::CQ_Join (202) Channel.h' $pkt $r.Bytes $r.Server $v
+
+                      $pkt = Pkt 606 (Payload-RoomJoin $room2 '')
+                      $r = Send-Step $sb ('15. (B) Room::CQ_Join (606) room ' + $room2) $pkt
+                      $ack = Find-Cmd $r.Packets 607
+                      if ($null -ne $ack) {
+                          $res = $ack.Raw[4]
+                          $lbl = switch ($res) { 0 { 'SUCCESS' } 1 { 'NOT_EXIST' } 2 { 'FULL' } 3 { 'WRONG_PASS' } 4 { 'PLAYING' } default { 'unknown' } }
+                          $v = 'result ' + $res + ' (' + $lbl + ')'
+                          if ($res -eq 0) { $v = 'WORKS: 607 ' + $v + ', B is in the room' } else { $v = 'FAIL: 607 ' + $v }
+                      } else { $v = 'FAIL: no 607' }
+                      Add-Row ('15. (B) Room::CQ_Join (606) room ' + $room2) $pkt $r.Bytes $r.Server $v
+
+                      $pkt = Pkt 400 (Payload-IndexFlag $bIndex $true)
+                      $r = Send-Step $sb '16. (B) Play::NN_Ready (400) true, the joiner readies' $pkt
+                      if ($r.Bytes.Length -gt 0) { $v = 'answered: ' + (Cmds $r.Packets) } else { $v = 'NO REPLY' }
+                      Add-Row '16. (B) Play::NN_Ready (400) Play.h, the joiner' $pkt $r.Bytes $r.Server $v
+                      $relay = Send-Step $a '17. (A) hears B''s ready' (New-Object byte[] 0)
+                      if ($null -ne (Find-Cmd $relay.Packets 400)) { W '[A] received the relayed NN_Ready (400) from B' }
+
+                      $pkt = Pkt 403 (New-Object byte[] 0)
+                      $r = Send-Step $a '18. (A) Play::CN_Start (403), the host starts' $pkt
+                      $fail = Find-Cmd $r.Packets 404
+                      $host408 = Find-Cmd $r.Packets 408
+                      $start405 = Find-Cmd $r.Packets 405
+                      if ($null -ne $fail) {
+                          $res = $fail.Raw[4]
+                          $lbl = if ($res -eq 1) { 'ALONE' } elseif ($res -eq 2) { 'NO_HOST' } else { 'unknown' }
+                          Add-Row '18. (A) Play::CN_Start (403) Play.h, no payload' $pkt $r.Bytes $r.Server ('refused: 404 result ' + $res + ' = ' + $lbl)
+                      } else {
+                          Add-Row '18. (A) Play::CN_Start (403) Play.h, no payload' $pkt $r.Bytes $r.Server ('start answered: ' + (Cmds $r.Packets))
+                      }
+                      $after = Send-Step $a '19. (A) what else arrives after start' (New-Object byte[] 0)
+                      Add-Row '19. (A) packets after the start' (New-Object byte[] 0) $after.Bytes $after.Server ('after start: ' + (Cmds $after.Packets))
+                      $afterB = Send-Step $sb '20. (B) what B receives after the start' (New-Object byte[] 0)
+                      Add-Row '20. (B) packets after the start' (New-Object byte[] 0) $afterB.Bytes $afterB.Server ('B after start: ' + (Cmds $afterB.Packets))
+                  }
+                  catch {
+                      W ("!! phase 2 stopped on an error: " + $_.Exception.Message)
+                      Add-Row ('phase 2 error') (New-Object byte[] 0) (New-Object byte[] 0) @() ('ERROR: ' + $_.Exception.Message)
+                  }
+                  finally {
+                      if ($null -ne $sb) { try { $sb.Client.Close() } catch { }; W "[B] closed" }
+                      Start-Sleep -Seconds 1
+                      Dump-Server '[after phase 2]' | Out-Null
                   }
               }
               catch {
