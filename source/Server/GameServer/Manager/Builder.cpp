@@ -2,7 +2,6 @@
 
 #include "./Builder.h"
 #include "../../Share/Packet/Manager.h"
-#include "../../Share/Packet/Login.h"
 
 namespace GameServer 
 {
@@ -29,11 +28,7 @@ namespace GameServer
 		{
 			Assert( i_pPacket != NULL );
 
-			// 100 is the login this server was built for; 111 is what the revo
-			// client actually sends first. Both open a session, and the login
-			// state machine decides which handshake the connection is running.
-			if( i_pPacket->GetCommand() != ::Packet::Manager::CQ_Login::s_nCode &&
-				i_pPacket->GetCommand() != ::Packet::Login::CQ_PreAuthRequest::s_nCode )
+			if( i_pPacket->GetCommand() != ::Packet::Manager::CQ_Login::s_nCode )
 			{
 				return NULL;
 			}
