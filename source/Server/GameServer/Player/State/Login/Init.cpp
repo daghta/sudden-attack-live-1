@@ -466,6 +466,9 @@ Init::onPreAuthProof( Memento * i_pMemento, PACKET * i_pPacket )
 
 	CQ_LOGIN * pLogin		= reinterpret_cast< CQ_LOGIN * >( aBuffer );
 	pLogin->Set( i_pMemento->GetIP().GetCSTR(), strUserNo.GetCSTR(), "" );
+	// Set() fills the body and the length but not the command, and onGamehiLogin
+	// asserts on it; a zeroed buffer would trip that assert in a Debug build.
+	pLogin->SetCommand( CQ_LOGIN::s_nCode );
 
 	STRING strLog;
 	strLog.Printf( "Dev\tPreAuth 113 accepted, logging in as %s\r\n", strUserNo.GetCSTR() );
