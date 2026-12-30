@@ -44,6 +44,39 @@ jobs:
           if (-not (Test-Path "$dir\GameServer.exe")) { throw "GameServer.exe missing in $dir" }
           Get-ChildItem $dir -File | ForEach-Object { Write-Host "$($_.Name) : $($_.Length) bytes" }
 
+      - name: Put libcomservice2.dll next to the exe and list the exe's DLL dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run = $env:RUN_DIR
+          New-Item -ItemType Directory -Force $run | Out-Null
+
+          # GameServer.exe imports five symbols from Netmarble's libcomservice2.dll
+          # through NetmarbleLib/CPSSOLib_MT.lib. The solution does not build that DLL,
+          # so without it the loader stops the exe with 0xC0000135 before main() runs.
+          # run/libcomservice2/PROVENANCE.md records where this copy came from.
+          $dll = 'run\libcomservice2\libcomservice2.dll'
+          if (-not (Test-Path $dll)) { throw "$dll is missing; GameServer.exe cannot load without it" }
+          Copy-Item $dll -Destination $run -Force
+          $hash = (Get-FileHash "$run\libcomservice2.dll" -Algorithm SHA256).Hash.ToLower()
+          Write-Host "libcomservice2.dll: $((Get-Item "$run\libcomservice2.dll").Length) bytes, sha256 $hash"
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw "vswhere found no Visual Studio with the C++ tools" }
+          $vcvars = Join-Path $vsPath 'VC\Auxiliary\Build\vcvarsall.bat'
+          $bat = "$run\dumpbin-deps.bat"
+          $lines = @(
+            '@echo off',
+            "call `"$vcvars`" x86 >nul",
+            'cd /d "%GITHUB_WORKSPACE%"',
+            'echo ---- dumpbin /dependents GameServer.exe ----',
+            'dumpbin /dependents "source\Server\Built\Debug\GameServer\GameServer.exe"',
+            'echo ---- end dumpbin ----'
+          )
+          Set-Content -Path $bat -Value $lines -Encoding ascii
+          & cmd.exe /c $bat
+
       - name: Install SQL Server 2022 Express (silent, TCP on 1433)
         shell: pwsh
         run: |
@@ -316,7 +349,10 @@ jobs:
           if ($env:GAMESERVER_EXITED -eq 'True') { $verdict = "STARTS AND DIES (exit code $env:GAMESERVER_EXITCODE)" }
           elseif ($env:GAMESERVER_ALIVE_30S -eq 'True') { $verdict = 'RUNS (still alive after 30s)' }
           $listen = ''
-          if (Test-Path "$run\listeners.txt") { $listen = (Get-Content "$run\listeners.txt" -Raw).Trim() }
+          if (Test-Path "$run\listeners.txt") {
+            $raw = Get-Content "$run\listeners.txt" -Raw
+            if ($raw) { $listen = $raw.Trim() }
+          }
           $listenLine = 'no listener seen on the port'
           if ($listen) { $listenLine = "listening on $($env:SERVER_PORT)" }
           $summary = @(
