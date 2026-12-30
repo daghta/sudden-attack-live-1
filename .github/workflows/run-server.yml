@@ -4,6 +4,9 @@ name: run-server
 # rebuilt from the repo's own scripts, and records what happens.
 # It does not prove a game client can connect: only that the process starts,
 # listens, stays up and talks to the database.
+#
+# sql/15 now carries the procedure recovered from SALOGDB_Data0_Data.MDF, so a
+# run also proves the recovered text compiles and records a row.
 
 on:
   push:
