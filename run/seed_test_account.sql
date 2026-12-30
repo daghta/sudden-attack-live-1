@@ -1,7 +1,8 @@
 -- Seeds the rows GameServer needs before it can start.
--- IP and port here must match IP/Port in the Config.ini the run writes
--- (the workflow uses 127.0.0.1 and 10001; SP_GS_GM_ServerStatus_R looks the
--- row up by ServerIP and ServerPort, and returns -2 when it finds no match).
+-- IP and port come from sqlcmd variables, and must match IP/Port in the
+-- Config.ini the run writes: SP_GS_GM_ServerStatus_R looks the row up by
+-- ServerIP and ServerPort and returns -2 when it finds no match.
+--   sqlcmd -v ServerIP=127.0.0.1 ServerPort=12000 -i run/seed_test_account.sql
 
 USE LOW_DB;
 GO
@@ -10,7 +11,7 @@ GO
 -- updates two minutes later.
 IF NOT EXISTS (SELECT 1 FROM dbo.ServerStatus WHERE ServerID = '0001')
 INSERT INTO dbo.ServerStatus (ServerID, ServerName, ServerIP, ServerPort, UserNum)
-VALUES ('0001', N'LocalTest', '127.0.0.1', 10001, 0);
+VALUES ('0001', N'LocalTest', '$(ServerIP)', $(ServerPort), 0);
 GO
 
 -- One test account. login_flag starts at 1 on purpose: startup calls
@@ -18,7 +19,7 @@ GO
 -- so a 1 turning into a 0 proves the server reached the database.
 IF NOT EXISTS (SELECT 1 FROM dbo.MB_USR WHERE user_no = '1')
 INSERT INTO dbo.MB_USR (user_no, user_id, user_pwd, user_nick, user_sex, user_type, login_flag, login_time, logout_time, ipt_time, ipt_ip_addr, user_name, user_age, ServerID, bad_player_log)
-VALUES ('1', N'testuser', N'test', N'TestUser', 'M', 0, 1, GETDATE(), NULL, GETDATE(), '127.0.0.1', N'Test', 20, '0001', NULL);
+VALUES ('1', N'testuser', N'test', N'TestUser', 'M', 0, 1, GETDATE(), NULL, GETDATE(), '$(ServerIP)', N'Test', 20, '0001', NULL);
 GO
 
 -- The character row the login procedure reads for that account.
