@@ -22,17 +22,17 @@ jobs:
           Get-ChildItem -Path "${env:ProgramFiles}\Microsoft Visual Studio" -Directory -Recurse -Depth 5 -Filter "MSVC" -ErrorAction SilentlyContinue |
             ForEach-Object { Get-ChildItem $_.FullName -Directory | ForEach-Object { $_.FullName } }
 
-      - name: Build Server.sln Debug Win32
+      - name: Build Server.sln Debug x86
         shell: pwsh
         run: |
-          msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=Win32 /p:PlatformToolset=v142 /m /nologo /v:minimal
+          msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v142 /m /nologo /v:minimal
           exit $LASTEXITCODE
 
       - name: Upload GameServer
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: GameServer-Debug-Win32
+          name: GameServer-Debug-x86
           path: |
             source/Server/Built/Debug/GameServer/*.exe
             source/Server/Built/Debug/GameServer/*.pdb
