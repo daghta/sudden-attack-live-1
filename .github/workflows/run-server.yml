@@ -306,64 +306,79 @@ jobs:
             if ($elapsed -ge 25 -and -not $probedTcp) {
               $probedTcp = $true
               $probe = "$run\tcp-probe.txt"
-              ("=== TCP probe to 127.0.0.1:" + $env:SERVER_PORT + " at " + $elapsed + "s ===") | Out-File -FilePath $probe -Encoding utf8
-              $client = New-Object System.Net.Sockets.TcpClient
-              try {
-                $iar = $client.BeginConnect('127.0.0.1', [int]$env:SERVER_PORT, $null, $null)
-                if (-not $iar.AsyncWaitHandle.WaitOne(5000)) { throw 'connect timed out after 5s' }
-                $client.EndConnect($iar)
-                ("connect: accepted, client local port " + $client.Client.LocalEndPoint.Port) | Out-File -FilePath $probe -Append -Encoding utf8
-                $stream = $client.GetStream()
-                $stream.ReadTimeout = 3000
-                $buf = New-Object byte[] 8192
-                $serverSpokeFirst = $false
-                try {
-                  $n = $stream.Read($buf, 0, $buf.Length)
-                  if ($n -gt 0) {
-                    $serverSpokeFirst = $true
-                    ("server sent " + $n + " bytes before the client said anything: " + (($buf[0..($n-1)] | ForEach-Object { $_.ToString('x2') }) -join ' ')) | Out-File -FilePath $probe -Append -Encoding utf8
-                  } else {
-                    'server closed the connection without sending anything' | Out-File -FilePath $probe -Append -Encoding utf8
-                  }
-                } catch {
-                  'server sent nothing within 3s; it waits for the client to speak first' | Out-File -FilePath $probe -Append -Encoding utf8
-                }
+              ("=== TCP probes to 127.0.0.1:" + $env:SERVER_PORT + " at " + $elapsed + "s ===") | Out-File -FilePath $probe -Encoding utf8
 
-                if (-not $serverSpokeFirst) {
-                  # CQ_Login, command 100, from Share/Packet/Login.h and
-                  # Jolyo/NJean/Application/Packet.h: 2-byte little-endian length
-                  # (total, checksum excluded), 2-byte command, m_strIP[17],
-                  # m_strUserNo[13], m_strMemo[601], then the 2 checksum bytes
-                  # 0x10 0x10 that PacketCheckSum::TwoByteZoroOne appends.
-                  # Length 35 is what CQ_Login::Set produces for an empty memo.
-                  $pkt = New-Object byte[] 37
-                  $pkt[0] = 35; $pkt[1] = 0
-                  $pkt[2] = 100; $pkt[3] = 0
-                  $ipb = [System.Text.Encoding]::ASCII.GetBytes('127.0.0.1')
-                  [Array]::Copy($ipb, 0, $pkt, 4, $ipb.Length)
-                  $unb = [System.Text.Encoding]::ASCII.GetBytes('1')
-                  [Array]::Copy($unb, 0, $pkt, 21, $unb.Length)
-                  $pkt[34] = 0
-                  $pkt[35] = 0x10; $pkt[36] = 0x10
-                  ("sending " + $pkt.Length + " bytes: " + (($pkt | ForEach-Object { $_.ToString('x2') }) -join ' ')) | Out-File -FilePath $probe -Append -Encoding utf8
-                  $stream.Write($pkt, 0, $pkt.Length)
+              function HexOf([byte[]]$bytes) { ($bytes | ForEach-Object { $_.ToString('x2') }) -join ' ' }
+
+              function Probe([string]$label, [byte[]]$payload) {
+                $lines = @()
+                $client = New-Object System.Net.Sockets.TcpClient
+                try {
+                  $iar = $client.BeginConnect('127.0.0.1', [int]$env:SERVER_PORT, $null, $null)
+                  if (-not $iar.AsyncWaitHandle.WaitOne(5000)) { throw 'connect timed out after 5s' }
+                  $client.EndConnect($iar)
+                  $lines += ('[' + $label + '] connect: accepted, client local port ' + $client.Client.LocalEndPoint.Port)
+                  $stream = $client.GetStream()
+                  $buf = New-Object byte[] 8192
+                  $stream.ReadTimeout = 2000
+                  try {
+                    $n = $stream.Read($buf, 0, $buf.Length)
+                    if ($n -gt 0) { $lines += ('[' + $label + '] server spoke first, ' + $n + ' bytes: ' + (HexOf $buf[0..($n-1)])) }
+                    else { $lines += ('[' + $label + '] server closed without sending anything') }
+                  } catch {
+                    $lines += ('[' + $label + '] server silent for 2s; it waits for the client to speak first')
+                  }
+                  $lines += ('[' + $label + '] sending ' + $payload.Length + ' bytes: ' + (HexOf $payload))
+                  $stream.Write($payload, 0, $payload.Length)
                   $stream.Flush()
                   $stream.ReadTimeout = 5000
                   try {
                     $n2 = $stream.Read($buf, 0, $buf.Length)
-                    if ($n2 -gt 0) {
-                      ("reply, " + $n2 + " bytes: " + (($buf[0..($n2-1)] | ForEach-Object { $_.ToString('x2') }) -join ' ')) | Out-File -FilePath $probe -Append -Encoding utf8
-                    } else {
-                      'the server closed the connection without replying' | Out-File -FilePath $probe -Append -Encoding utf8
-                    }
+                    if ($n2 -gt 0) { $lines += ('[' + $label + '] reply ' + $n2 + ' bytes: ' + (HexOf $buf[0..($n2-1)])) }
+                    else { $lines += ('[' + $label + '] server closed the connection without replying') }
                   } catch {
-                    'no reply within 5s' | Out-File -FilePath $probe -Append -Encoding utf8
+                    $lines += ('[' + $label + '] no reply within 5s')
                   }
+                  $client.Close()
+                } catch {
+                  $lines += ('[' + $label + '] failed: ' + $_.Exception.Message)
                 }
-                $client.Close()
-              } catch {
-                ("connect: failed, " + $_.Exception.Message) | Out-File -FilePath $probe -Append -Encoding utf8
+                $lines | Out-File -FilePath $probe -Append -Encoding utf8
+                $lines | Write-Host
               }
+
+              # 1. CPacketPing, command 0: 2-byte length 8, command, 4-byte index,
+              #    then the two checksum bytes. If the framing is right this is the
+              #    cheapest message that should draw a PingAck back.
+              $ping = New-Object byte[] 10
+              $ping[0] = 8; $ping[1] = 0
+              $ping[2] = 0; $ping[3] = 0
+              $ping[8] = 0x10; $ping[9] = 0x10
+              Probe 'ping' $ping
+
+              # 2. CQ_Login, command 100, trimmed to 35 bytes the way CQ_Login::Set
+              #    trims an empty memo: length, command, m_strIP[17], m_strUserNo[13],
+              #    one NUL, checksum.
+              $login = New-Object byte[] 37
+              $login[0] = 35; $login[1] = 0
+              $login[2] = 100; $login[3] = 0
+              $ipb = [System.Text.Encoding]::ASCII.GetBytes('127.0.0.1')
+              [Array]::Copy($ipb, 0, $login, 4, $ipb.Length)
+              $unb = [System.Text.Encoding]::ASCII.GetBytes('1')
+              [Array]::Copy($unb, 0, $login, 21, $unb.Length)
+              $login[34] = 0
+              $login[35] = 0x10; $login[36] = 0x10
+              Probe 'login-35' $login
+
+              # 3. The same CQ_Login at its full struct size, length 635.
+              $full = New-Object byte[] 637
+              $full[0] = 0x7B; $full[1] = 0x02
+              $full[2] = 100; $full[3] = 0
+              [Array]::Copy($ipb, 0, $full, 4, $ipb.Length)
+              [Array]::Copy($unb, 0, $full, 21, $unb.Length)
+              $full[635] = 0x10; $full[636] = 0x10
+              Probe 'login-635' $full
+
               Get-Content $probe | Write-Host
             }
           }
@@ -485,6 +500,10 @@ jobs:
               Write-Host "MISSING PROCEDURES: none"
             }
             Add-FileToSummary 'Event.txt (last 40 lines)' $evPath -40
+            $dev = Select-String -Path $evPath -Pattern 'Dev|OnPacket|OnClose|State|OpenLobby|OnServer|OnLevel' | ForEach-Object { $_.Line.Trim() } | Select-Object -First 60
+            if ($dev) {
+              ("### Event.txt, connection and state lines`n`n``````" + "`n" + (($dev) -join "`n") + "`n" + "``````") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            }
           }
 
       - name: Upload console log and database evidence
