@@ -776,12 +776,16 @@ jobs:
               'click_5 = 1|ui:TBtnClanRt|600|800|clan',
               'click_6 = 1|ui:BtnLeftRect|664|2500|record screen, after the four achievement blocks',
               '',
-              '# Two pictures: the probe row 800 ms after 502, the record screen',
-              '# 4000 ms after 664 (1500 ms after the click that opens it). One path',
-              '# and two commands means the helper writes row-502.bmp and row-664.bmp.',
-              "screenshot_after_cmd = 502,664",
-              "screenshot_path = $run\row.bmp",
-              'screenshot_delay_ms = 800,4000'
+              '# One path with several commands means the helper writes one file per',
+              '# command, named after it: screen-201.bmp, screen-203.bmp, screen-600.bmp.',
+              '# One picture per screen that matters, taken after it has drawn:',
+              '# 201 the channel list (the channel row is there), 203 the room list',
+              '# (create-room is there), 600 the room screen (ready, start, clan).',
+              '# The delays are generous on purpose - the capture has to fire after',
+              '# the screen is drawn, not on the packet.',
+              'screenshot_after_cmd = 201,203,600',
+              'screenshot_delay_ms = 1500,1500,3000',
+              "screenshot_path = $run\screen.bmp"
             )
             Set-Content -Path "$run\sa-helper.ini" -Value $ini -Encoding ascii
 
@@ -948,6 +952,7 @@ jobs:
             C:\sa-run\ticket-after.txt
             C:\sa-run\signin-out.txt
             C:\sa-run\signin-err.txt
+            C:\sa-run\*.bmp
           if-no-files-found: warn
 
       - name: S17 Print the checklist with each step's outcome
