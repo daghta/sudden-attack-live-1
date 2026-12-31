@@ -321,6 +321,36 @@ jobs:
             }
           }
           Write-Host "---- game folder (top level) ----"
+
+          # ---- sa_worlds, to the bottom -------------------------------------
+          # The map question needs a file list, not an argument: which level
+          # payloads this client actually has on disk. Counted by extension,
+          # then every candidate payload named, then the biggest files, so a
+          # missing level is visible as an absence rather than argued about.
+          $worlds = Join-Path $dest 'game\sa_worlds'
+          if (Test-Path $worlds) {
+            Write-Host "---- sa_worlds, files by extension ----"
+            Get-ChildItem $worlds -Recurse -File -ErrorAction SilentlyContinue |
+              Group-Object Extension |
+              Sort-Object Count -Descending |
+              ForEach-Object { "{0,-10} {1,6} files {2,14} bytes" -f $(if ($_.Name) { $_.Name } else { '(none)' }), $_.Count, (($_.Group | Measure-Object Length -Sum).Sum) }
+            Write-Host "---- sa_worlds, every level-looking file ----"
+            Get-ChildItem $worlds -Recurse -File -ErrorAction SilentlyContinue |
+              Where-Object { $_.Extension -in '.lto','.dat','.rez','.pkg','.lta','.ltb' } |
+              Sort-Object FullName |
+              ForEach-Object { "{0,-95} {1,10}" -f ($_.FullName.Substring($worlds.Length + 1)), $_.Length }
+            Write-Host "---- sa_worlds, the 40 biggest files ----"
+            Get-ChildItem $worlds -Recurse -File -ErrorAction SilentlyContinue |
+              Sort-Object Length -Descending | Select-Object -First 40 |
+              ForEach-Object { "{0,-95} {1,10}" -f ($_.FullName.Substring($worlds.Length + 1)), $_.Length }
+            Write-Host ("sa_worlds: " + (Get-ChildItem $worlds -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count + " files, " + [math]::Round(((Get-ChildItem $worlds -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB), 1) + " MB")
+          } else { Write-Host "sa_worlds is NOT in the extracted tree" }
+
+          Write-Host "---- every .lto / .rez / .pkg anywhere under the client ----"
+          Get-ChildItem $dest -Recurse -File -Include *.lto,*.rez,*.pkg -ErrorAction SilentlyContinue |
+            Sort-Object Length -Descending |
+            ForEach-Object { "{0,-95} {1,10}" -f ($_.FullName.Substring($dest.Length + 1)), $_.Length }
+
           Get-ChildItem (Join-Path $dest 'game') -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { "{0,-28} {1}" -f $_.Name, $(if ($_.PSIsContainer) { '<dir>' } else { $_.Length }) }
 
           # ---- is the extract whole, and where is the ui layout -------------
