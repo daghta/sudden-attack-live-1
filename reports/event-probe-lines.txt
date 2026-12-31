@@ -1,17 +1,1 @@
 Dev	OnPacket : U(0) 100
-Dev	OnPacket : U(0) 202
-Dev	OnPacket : U(0) 606
-Dev	OnPacket : U(0) 608
-Dev	OnPacket : U(0) 610
-Dev	OnPacket : U(0) 400
-Dev	OnPacket : U(0) 403
-Dev	OnPacket : U(0) 401
-Dev	OnPacket : U(0) 401
-Dev	OnPacket : U(0) 612
-Dev	OnPacket : U(0) 202
-Dev	OnPacket : U(0) 610
-Dev	OnPacket : U(1) 100
-Dev	OnPacket : U(1) 202
-Dev	OnPacket : U(1) 606
-Dev	OnPacket : U(1) 400
-Dev	OnPacket : U(0) 403

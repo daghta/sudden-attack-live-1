@@ -2,32 +2,32 @@
 
 === protocol walk: one connection, the client's own order, one packet at a time ===
     port 12000, server files under C:\sa-run
-[A] connected, client local port 63226
+[A] connected, client local port 54879
 [A] after connect, before any packet, the server had sent: nothing (it waits for the client)
 [A] >>> 1. CQ_Login (100) Share/Packet/Login.h : 37 bytes : 23 00 64 00 31 32 37 2e 30 2e 30 2e 31 00 00 00 00 00 00 00 00 31 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10
-[A] <<< 1. CQ_Login (100) Share/Packet/Login.h : 314 bytes
+[A] <<< 1. CQ_Login (100) Share/Packet/Login.h : 503 bytes
       [packet] cmd 101 len 12 : 0c 00 65 00 00 00 00 00 00 00 00 00 10 10
-      [packet] cmd 106 len 162 : a2 00 6a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 54 65 73 74 55 73 65 72 00 cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd 00 14 01 0a 4c 6f 63 61 6c 54 65 73 74 00 32 36 31 32 33 31 30 30 30 30 30 31 20 20 20 20 00 00 00 10 10
+      [packet] cmd 106 len 250 : fa 00 6a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 cd cd cd 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 54 65 73 74 55 73 65 72 00 cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd 00 cd cd 14 01 0a 4c 6f 63 61 6c 54 65 73 74 00 32 36 31 32 33 31 30 30 30 30 30 31 20 20 20 20 00 10 10
       [packet] cmd 200 len 6 : 06 00 c8 00 0a 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 00 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 01 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 02 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 03 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 04 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 05 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 06 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 07 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 08 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 09 00 e8 03 00 00 10 10
+      [packet] cmd 201 len 20 : 14 00 c9 00 00 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 31 00 10 10
+      [packet] cmd 201 len 20 : 14 00 c9 00 01 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 32 00 10 10
+      [packet] cmd 201 len 20 : 14 00 c9 00 02 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 33 00 10 10
+      [packet] cmd 201 len 20 : 14 00 c9 00 03 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 34 00 10 10
+      [packet] cmd 201 len 20 : 14 00 c9 00 04 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 35 00 10 10
+      [packet] cmd 201 len 20 : 14 00 c9 00 05 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 36 00 10 10
+      [packet] cmd 201 len 20 : 14 00 c9 00 06 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 37 00 10 10
+      [packet] cmd 201 len 20 : 14 00 c9 00 07 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 38 00 10 10
+      [packet] cmd 201 len 20 : 14 00 c9 00 08 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 39 00 10 10
+      [packet] cmd 201 len 21 : 15 00 c9 00 09 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 31 30 00 10 10
       [packet] cmd 109 len 6 : 06 00 6d 00 00 00 10 10
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	13	2026-12-31 05:32:56	State	INIT	U(0)	IP(127.0.0.1)
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	13	2026-12-31 05:55:01	State	INIT	U(0)	IP(127.0.0.1)
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	OnPacket : U(0) 100
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	14	2026-12-31 05:32:56	State	LOGINING	U(0)
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : DB	15	2026-12-31 05:32:56	SP_GS_MB_LOGIN	0	1
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	14	2026-12-31 05:55:01	State	LOGINING	U(0)
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : DB	15	2026-12-31 05:55:01	SP_GS_MB_LOGIN	0	1
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 101
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	16	2026-12-31 05:32:56	State	LOGINED	U(0)
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : DB	17	2026-12-31 05:32:56	SP_GS_GM_RESULT_R	0	1
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	18	2026-12-31 05:32:56	Nick	U(0)	TestUser
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	16	2026-12-31 05:55:01	State	LOGINED	U(0)
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : DB	17	2026-12-31 05:55:01	SP_GS_GM_RESULT_R	0	1
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	18	2026-12-31 05:55:01	Nick	U(0)	TestUser
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 106
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 200
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 201
@@ -41,238 +41,26 @@
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 201
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 201
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 109
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	19	2026-12-31 05:32:56	State	READY	U(0)
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	19	2026-12-31 05:55:01	State	READY	U(0)
     [A 1. CQ_Login (100) Share/Packet/Login.h] | stdout.txt : 127.0.0.1 Login in ok
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7560	100:{ call SP_GS_MB_LOGIN(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7560	value = '127.0.0.1'\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7560	Parameter name = '@o_user_nick'
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7560	value = '-99'\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7560	value = '-99'\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7560	value = ''\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7560	value = '-99'\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7560	200:{ call SP_GS_GM_RESULT_R(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7560	value = '0'\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7560	Parameter name = '@o_h_death_cnt'
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7560	Parameter name = '@o_max_kill_cnt'
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7560	value = '-99'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	100:{ call SP_GS_MB_LOGIN(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = ''\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	Parameter name = '@o_a_bodyskin_id'
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	Parameter name = '@o_sp_rtn'
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	200:{ call SP_GS_GM_RESULT_R(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '0'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	Parameter name = '@o_draw_cnt'
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	Parameter name = '@o_max_h_kill_cnt'
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	203:{ call SP_GS_GM_ACH_CLIENT_R(?, ?, ?) }\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
 [A] >>> 2. Channel::CQ_Join (202) Service/Channel.h : 7 bytes : 05 00 ca 00 00 10 10
-[A] <<< 2. Channel::CQ_Join (202) Service/Channel.h : 12 bytes
-      [packet] cmd 203 len 10 : 0a 00 cb 00 00 00 00 00 00 00 10 10
-    [A 2. Channel::CQ_Join (202) Service/Channel.h] | Event.txt : Dev	OnPacket : U(0) 202
-    [A 2. Channel::CQ_Join (202) Service/Channel.h] | Event.txt :  <== 203
-    [A 2. Channel::CQ_Join (202) Service/Channel.h] | Event.txt : Room	20	2026-12-31 05:33:00	Add	R(0)	TestUser
-    [A 2. Channel::CQ_Join (202) Service/Channel.h] | Event.txt : Dev	21	2026-12-31 05:33:00	State	LOBBY	U(0)
-[A] >>> 3. Room::CQ_Join (606) Service/Room.h, room 0 : 25 bytes : 17 00 5e 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10
-[A] <<< 3. Room::CQ_Join (606) Service/Room.h, room 0 : 18 bytes
-      [packet] cmd 607 len 16 : 10 00 5f 02 01 00 00 00 00 00 00 00 00 00 00 00 10 10
-    [A 3. Room::CQ_Join (606) Service/Room.h, room 0] | Event.txt : Dev	OnPacket : U(0) 606
-    [A 3. Room::CQ_Join (606) Service/Room.h, room 0] | Event.txt :  <== 607
-[A] >>> 4. Room::CQ_QuickJoin (608) Room.h : 6 bytes : 04 00 60 02 10 10
-[A] <<< 4. Room::CQ_QuickJoin (608) Room.h : 18 bytes
-      [packet] cmd 609 len 16 : 10 00 61 02 01 00 00 00 00 00 00 00 00 00 00 00 10 10
-    [A 4. Room::CQ_QuickJoin (608) Room.h] | Event.txt : Dev	OnPacket : U(0) 608
-    [A 4. Room::CQ_QuickJoin (608) Room.h] | Event.txt :  <== 609
-[A] >>> 5. Room::CQ_Create (610) Room.h, RESPAWN VS8_8 : 66 bytes : 40 00 62 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 54 65 73 74 52 6f 6f 6d 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 73 13 0f 00 00 10 10
-[A] <<< 5. Room::CQ_Create (610) Room.h, RESPAWN VS8_8 : 14 bytes
-      [packet] cmd 611 len 12 : 0c 00 63 02 00 00 01 00 0a 00 00 00 10 10
-    [A 5. Room::CQ_Create (610) Room.h, RESPAWN VS8_8] | Event.txt : Dev	OnPacket : U(0) 610
-    [A 5. Room::CQ_Create (610) Room.h, RESPAWN VS8_8] | Event.txt : Room	22	2026-12-31 05:33:07	Remove	R(0)	TestUser
-    [A 5. Room::CQ_Create (610) Room.h, RESPAWN VS8_8] | Event.txt : Room	23	2026-12-31 05:33:07	Open	R(10)
-    [A 5. Room::CQ_Create (610) Room.h, RESPAWN VS8_8] | Event.txt :  <== 611
-    [A 5. Room::CQ_Create (610) Room.h, RESPAWN VS8_8] | Event.txt : Dev	24	2026-12-31 05:33:07	State	BUFFROOM	U(0)
-[A] >>> 6. Play::NN_Ready (400) as captain : 11 bytes : 09 00 90 01 00 00 00 00 01 10 10
-[A] <<< 6. Play::NN_Ready (400) as captain : NO REPLY within 2.5s (connection still open)
-    [A 6. Play::NN_Ready (400) as captain] | Event.txt : Dev	OnPacket : U(0) 400
-    [A 6. Play::NN_Ready (400) as captain] | dbg.txt : 7560	WARNNING : OnReady ²»ÄÜÓÃÓÚcaption\n
-[A] >>> 7. Play::CN_Start (403) : 6 bytes : 04 00 93 01 10 10
-[A] <<< 7. Play::CN_Start (403) : 8 bytes
-      [packet] cmd 404 len 6 : 06 00 94 01 01 00 10 10
-    [A 7. Play::CN_Start (403)] | Event.txt : Dev	OnPacket : U(0) 403
-    [A 7. Play::CN_Start (403)] | Event.txt :  <== 404
-[A] >>> 8. Play::NN_Inventory (401) open : 11 bytes : 09 00 91 01 00 00 00 00 01 10 10
-[A] <<< 8. Play::NN_Inventory (401) open : 11 bytes
-      [packet] cmd 401 len 9 : 09 00 91 01 00 00 00 00 01 10 10
-    [A 8. Play::NN_Inventory (401) open] | Event.txt : Dev	OnPacket : U(0) 401
-    [A 8. Play::NN_Inventory (401) open] | Event.txt :  <== 401
-    [A 8. Play::NN_Inventory (401) open] | Event.txt : Dev	25	2026-12-31 05:33:15	State	INVENTORY	U(0)
-[A] >>> 9. Play::NN_Inventory (401) close : 11 bytes : 09 00 91 01 00 00 00 00 00 10 10
-[A] <<< 9. Play::NN_Inventory (401) close : 25 bytes
-      [packet] cmd 401 len 9 : 09 00 91 01 00 00 00 00 00 10 10
-      [packet] cmd 412 len 12 : 0c 00 9c 01 00 00 00 73 13 0f 00 00 10 10
-    [A 9. Play::NN_Inventory (401) close] | Event.txt : Dev	OnPacket : U(0) 401
-    [A 9. Play::NN_Inventory (401) close] | Event.txt : Dev	26	2026-12-31 05:33:18	State	BUFFROOM	U(0)
-    [A 9. Play::NN_Inventory (401) close] | Event.txt :  <== 401
-    [A 9. Play::NN_Inventory (401) close] | Event.txt :  <== 412
-    [A 9. Play::NN_Inventory (401) close] | Event.txt : Dev	27	2026-12-31 05:33:18	SN_ReturnBuff	U(0)
-[A] >>> 10. Room::CQ_Away (612) : 6 bytes : 04 00 64 02 10 10
-[A] <<< 10. Room::CQ_Away (612) : 62 bytes
-      [packet] cmd 613 len 8 : 08 00 65 02 01 00 00 00 10 10
-      [packet] cmd 600 len 34 : 22 00 58 02 0a 00 01 00 73 13 0f 00 00 00 09 54 65 73 74 55 73 65 72 00 54 65 73 74 52 6f 6f 6d 00 00 10 10
-      [packet] cmd 603 len 6 : 06 00 5b 02 0a 00 10 10
-      [packet] cmd 601 len 6 : 06 00 59 02 0a 00 10 10
-    [A 10. Room::CQ_Away (612)] | Event.txt : Dev	OnPacket : U(0) 612
-    [A 10. Room::CQ_Away (612)] | Event.txt :  <== 613
-    [A 10. Room::CQ_Away (612)] | Event.txt : Room	28	2026-12-31 05:33:20	Add	R(0)	TestUser
-    [A 10. Room::CQ_Away (612)] | Event.txt :  <== 600
-    [A 10. Room::CQ_Away (612)] | Event.txt : Room	29	2026-12-31 05:33:20	Remove	R(10)	TestUser
-    [A 10. Room::CQ_Away (612)] | Event.txt :  <== 603
-    [A 10. Room::CQ_Away (612)] | Event.txt :  <== 601
-    [A 10. Room::CQ_Away (612)] | Event.txt : Room	30	2026-12-31 05:33:20	Close	R(10)
-    [A 10. Room::CQ_Away (612)] | Event.txt : Dev	31	2026-12-31 05:33:20	State	LOBBY	U(0)
-
-=== phase 2: two connections, A hosts and starts, B joins and readies ===
-player 2 seeded: 
-[A] >>> 11. (A) Channel::CQ_Join (202) channel 0 : 7 bytes : 05 00 ca 00 00 10 10
-[A] <<< 11. (A) Channel::CQ_Join (202) channel 0 : NO REPLY within 2.5s (connection still open)
-    [A 11. (A) Channel::CQ_Join (202) channel 0] | Event.txt : Dev	OnPacket : U(0) 202
-[A] >>> 12. (A) Room::CQ_Create (610) RESPAWN VS8_8 : 66 bytes : 40 00 62 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 4d 61 74 63 68 52 6f 6f 6d 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 73 13 0f 00 00 10 10
-[A] <<< 12. (A) Room::CQ_Create (610) RESPAWN VS8_8 : 14 bytes
-      [packet] cmd 611 len 12 : 0c 00 63 02 00 00 01 00 0a 00 00 00 10 10
-    [A 12. (A) Room::CQ_Create (610) RESPAWN VS8_8] | Event.txt : Dev	OnPacket : U(0) 610
-    [A 12. (A) Room::CQ_Create (610) RESPAWN VS8_8] | Event.txt : Room	32	2026-12-31 05:33:25	Remove	R(0)	TestUser
-    [A 12. (A) Room::CQ_Create (610) RESPAWN VS8_8] | Event.txt : Room	33	2026-12-31 05:33:25	Open	R(10)
-    [A 12. (A) Room::CQ_Create (610) RESPAWN VS8_8] | Event.txt :  <== 611
-    [A 12. (A) Room::CQ_Create (610) RESPAWN VS8_8] | Event.txt : Dev	34	2026-12-31 05:33:25	State	BUFFROOM	U(0)
-[B] connected, client local port 63241
-[B] >>> 13. (B) CQ_Login (100) user_no 2 : 37 bytes : 23 00 64 00 31 32 37 2e 30 2e 30 2e 31 00 00 00 00 00 00 00 00 32 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10
-[B] <<< 13. (B) CQ_Login (100) user_no 2 : 314 bytes
-      [packet] cmd 101 len 12 : 0c 00 65 00 00 00 01 00 01 00 00 00 10 10
-      [packet] cmd 106 len 162 : a2 00 6a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 68 52 6f 6f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 54 65 73 74 55 73 65 72 32 00 cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd 00 14 01 0a 4c 6f 63 61 6c 54 65 73 74 00 32 36 31 32 33 31 30 30 30 30 30 32 20 20 20 20 00 00 00 10 10
-      [packet] cmd 200 len 6 : 06 00 c8 00 0a 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 00 00 e8 03 01 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 01 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 02 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 03 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 04 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 05 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 06 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 07 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 08 00 e8 03 00 00 10 10
-      [packet] cmd 201 len 10 : 0a 00 c9 00 09 00 e8 03 00 00 10 10
-      [packet] cmd 109 len 6 : 06 00 6d 00 00 00 10 10
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt : Dev	35	2026-12-31 05:33:28	State	INIT	U(1)	IP(127.0.0.1)
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt : Dev	OnPacket : U(1) 100
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt : Dev	36	2026-12-31 05:33:28	State	LOGINING	U(1)
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt : DB	37	2026-12-31 05:33:28	SP_GS_MB_LOGIN	0	2
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 101
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt : Dev	38	2026-12-31 05:33:28	State	LOGINED	U(1)
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt : DB	39	2026-12-31 05:33:28	SP_GS_GM_RESULT_R	0	2
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt : Dev	40	2026-12-31 05:33:28	Nick	U(1)	TestUser2
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 106
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 200
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 201
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 201
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 201
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 201
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 201
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 201
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 201
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 201
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 201
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 201
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt :  <== 109
-    [B 13. (B) CQ_Login (100) user_no 2] | Event.txt : Dev	41	2026-12-31 05:33:28	State	READY	U(1)
-    [B 13. (B) CQ_Login (100) user_no 2] | stdout.txt : 127.0.0.1 Login in ok
-    [B 13. (B) CQ_Login (100) user_no 2] | dbg.txt : 7560	100:{ call SP_GS_MB_LOGIN(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-    [B 13. (B) CQ_Login (100) user_no 2] | dbg.txt : 7560	value = ''\n
-    [B 13. (B) CQ_Login (100) user_no 2] | dbg.txt : 7560	value = '-99'\n
-    [B 13. (B) CQ_Login (100) user_no 2] | dbg.txt : 7560	Parameter name
-    [B 13. (B) CQ_Login (100) user_no 2] | dbg.txt : 7560	value = '-99'\n
-    [B 13. (B) CQ_Login (100) user_no 2] | dbg.txt : 7560	200:{ call SP_GS_GM_RESULT_R(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-    [B 13. (B) CQ_Login (100) user_no 2] | dbg.txt : 7560	value = '0'\n
-    [B 13. (B) CQ_Login (100) user_no 2] | dbg.txt : 7560	Parameter name = '@o_death_cnt'
-    [B 13. (B) CQ_Login (100) user_no 2] | dbg.txt : 7560	value = '-99'\n
-    [B 13. (B) CQ_Login (100) user_no 2] | dbg.txt : 7560	value = '-99'\n
-    [B 13. (B) CQ_Login (100) user_no 2] | dbg.txt : 7560	Parameter name = '@o_max_h_kill_cnt'
-    [B 13. (B) CQ_Login (100) user_no 2] | dbg.txt : 7560	value = '-99'\n
-[B] >>> 14. (B) Channel::CQ_Join (202) channel 0 : 7 bytes : 05 00 ca 00 00 10 10
-[B] <<< 14. (B) Channel::CQ_Join (202) channel 0 : 49 bytes
-      [packet] cmd 203 len 10 : 0a 00 cb 00 00 00 01 00 00 00 10 10
-      [packet] cmd 600 len 35 : 23 00 58 02 0a 00 01 00 73 13 0f 00 00 00 09 54 65 73 74 55 73 65 72 00 4d 61 74 63 68 52 6f 6f 6d 00 00 10 10
-    [B 14. (B) Channel::CQ_Join (202) channel 0] | Event.txt : Dev	OnPacket : U(1) 202
-    [B 14. (B) Channel::CQ_Join (202) channel 0] | Event.txt :  <== 203
-    [B 14. (B) Channel::CQ_Join (202) channel 0] | Event.txt : Room	42	2026-12-31 05:33:31	Add	R(0)	TestUser2
-    [B 14. (B) Channel::CQ_Join (202) channel 0] | Event.txt :  <== 600
-    [B 14. (B) Channel::CQ_Join (202) channel 0] | Event.txt : Dev	43	2026-12-31 05:33:31	State	LOBBY	U(1)
-[B] >>> 15. (B) Room::CQ_Join (606) room 10 : 25 bytes : 17 00 5e 02 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10
-[B] <<< 15. (B) Room::CQ_Join (606) room 10 : 52 bytes
-      [packet] cmd 607 len 16 : 10 00 5f 02 00 00 0a 00 01 01 00 73 13 0f 00 00 10 10
-      [packet] cmd 602 len 6 : 06 00 5a 02 0a 00 10 10
-      [packet] cmd 500 len 24 : 18 00 f4 01 00 00 00 00 00 00 02 01 54 65 73 74 55 73 65 72 00 65 72 00 10 10
-    [B 15. (B) Room::CQ_Join (606) room 10] | Event.txt : Dev	OnPacket : U(1) 606
-    [B 15. (B) Room::CQ_Join (606) room 10] | Event.txt :  <== 607
-    [B 15. (B) Room::CQ_Join (606) room 10] | Event.txt : Room	44	2026-12-31 05:33:34	Add	R(10)	TestUser2
-    [B 15. (B) Room::CQ_Join (606) room 10] | Event.txt :  <== 602
-    [B 15. (B) Room::CQ_Join (606) room 10] | Event.txt :  <== 500
-    [B 15. (B) Room::CQ_Join (606) room 10] | Event.txt :  <== 500
-    [B 15. (B) Room::CQ_Join (606) room 10] | Event.txt : Room	45	2026-12-31 05:33:34	Remove	R(0)	TestUser2
-    [B 15. (B) Room::CQ_Join (606) room 10] | Event.txt : Dev	46	2026-12-31 05:33:34	State	BUFFROOM	U(1)
-[B] >>> 16. (B) Play::NN_Ready (400) true, the joiner readies : 11 bytes : 09 00 90 01 01 00 00 00 01 10 10
-[B] <<< 16. (B) Play::NN_Ready (400) true, the joiner readies : 11 bytes
-      [packet] cmd 400 len 9 : 09 00 90 01 01 00 00 00 01 10 10
-    [B 16. (B) Play::NN_Ready (400) true, the joiner readies] | Event.txt : Dev	OnPacket : U(1) 400
-    [B 16. (B) Play::NN_Ready (400) true, the joiner readies] | Event.txt :  <== 400
-    [B 16. (B) Play::NN_Ready (400) true, the joiner readies] | Event.txt :  <== 400
-[A] >>> 17. (A) hears B's ready : 0 bytes : (none)
-[A] <<< 17. (A) hears B's ready : 38 bytes
-      [packet] cmd 500 len 25 : 19 00 f4 01 01 00 00 00 00 01 01 00 54 65 73 74 55 73 65 72 32 00 72 00 4d 10 10
-      [packet] cmd 400 len 9 : 09 00 90 01 01 00 00 00 01 10 10
-[A] received the relayed NN_Ready (400) from B
-[A] >>> 18. (A) Play::CN_Start (403), the host starts : 6 bytes : 04 00 93 01 10 10
-[A] <<< 18. (A) Play::CN_Start (403), the host starts : 38 bytes
-      [packet] cmd 407 len 4 : 04 00 97 01 10 10
-      [packet] cmd 408 len 4 : 04 00 98 01 10 10
-      [packet] cmd 340 len 24 : 18 00 54 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10
-    [A 18. (A) Play::CN_Start (403), the host starts] | Event.txt : Dev	OnPacket : U(0) 403
-    [A 18. (A) Play::CN_Start (403), the host starts] | Event.txt : Host	47	2026-12-31 05:33:41	Start	R(10)	TestUser	127.0.0.1
-    [A 18. (A) Play::CN_Start (403), the host starts] | Event.txt : Dev	OnSignal : U(0) 405
-    [A 18. (A) Play::CN_Start (403), the host starts] | Event.txt :  <== 407
-    [A 18. (A) Play::CN_Start (403), the host starts] | Event.txt :  <== 408
-    [A 18. (A) Play::CN_Start (403), the host starts] | Event.txt : Dev	48	2026-12-31 05:33:41	State	PLAYREADY	U(0)
-    [A 18. (A) Play::CN_Start (403), the host starts] | Event.txt : Dev	OnSignal : U(1) 405
-    [A 18. (A) Play::CN_Start (403), the host starts] | Event.txt :  <== 407
-    [A 18. (A) Play::CN_Start (403), the host starts] | Event.txt : Dev	49	2026-12-31 05:33:41	State	PLAYREADY	U(1)
-    [A 18. (A) Play::CN_Start (403), the host starts] | Event.txt :  <== 340
-    [A 18. (A) Play::CN_Start (403), the host starts] | Event.txt :  <== 340
-    [A 18. (A) Play::CN_Start (403), the host starts] | Event.txt : DB	50	2026-12-31 05:33:41	SP_GS_GM_ROOM_LOG_C	0	0001	R(10)	0	8	0	20	40	15	0	0	1	127.0.0.1
-    [A 18. (A) Play::CN_Start (403), the host starts] | dbg.txt : 7560	202:{ call SP_GS_GM_ROOM_LOG_C(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-    [A 18. (A) Play::CN_Start (403), the host starts] | dbg.txt : 7560	Parameter name = '@i_join_user_count'
-    [A 18. (A) Play::CN_Start (403), the host starts] | dbg.txt : 7560	Parameter name = '@i_time_limit'
-    [A 18. (A) Play::CN_Start (403), the host starts] | dbg.txt : 7560	Parameter name = '@i_round_limit'
-    [A 18. (A) Play::CN_Start (403), the host starts] | dbg.txt : 7560	Parameter name = '@i_team_balance'
-    [A 18. (A) Play::CN_Start (403), the host starts] | dbg.txt : 7560	Parameter name = '@i_host_ip_addr'
-    [A 18. (A) Play::CN_Start (403), the host starts] | dbg.txt : 7560	value = '-99'\n
-[A] >>> 19. (A) what else arrives after start : 0 bytes : (none)
-[A] <<< 19. (A) what else arrives after start : NO REPLY within 2.5s (connection still open)
-[B] >>> 20. (B) what B receives after the start : 0 bytes : (none)
-[B] <<< 20. (B) what B receives after the start : 32 bytes
-      [packet] cmd 407 len 4 : 04 00 97 01 10 10
-      [packet] cmd 340 len 24 : 18 00 54 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10
-[B] closed
-    [after phase 2] | Event.txt : Dev	OnClose : U(1)
-    [after phase 2] | Event.txt : Room	51	2026-12-31 05:33:49	Remove	R(10)	TestUser2
-    [after phase 2] | Event.txt :  <== 501
-    [after phase 2] | Event.txt : Result	52	2026-12-31 05:33:49	Finish	R(10)	0
-    [after phase 2] | Event.txt : Dev	53	2026-12-31 05:33:49	State	FIN	U(1)
-    [after phase 2] | Event.txt : Dev	OnSignal : U(0) 307
-    [after phase 2] | Event.txt :  <== 412
-    [after phase 2] | Event.txt : Dev	54	2026-12-31 05:33:49	SN_ReturnBuff	U(0)
-    [after phase 2] | Event.txt : Dev	55	2026-12-31 05:33:49	State	BUFFROOM	U(0)
-    [after phase 2] | Event.txt : Dev	OnSignal : U(0) 621
-    [after phase 2] | Event.txt : DB	56	2026-12-31 05:33:49	SP_GS_MB_LOGOUT	0	2
-    [after phase 2] | stdout.txt : 127.0.0.1 Close
-    [after phase 2] | dbg.txt : 7560	104:{ call SP_GS_MB_LOGOUT(?, ?, ?, ?, ?, ?) }\n
-    [after phase 2] | dbg.txt : 7560	value = '0'\n
-    [after phase 2] | dbg.txt : 7560	value = '-99'\n
+!! the walk stopped on an error: Exception calling "Write" with "3" argument(s): "Unable to write data to the transport connection: An existing connection was forcibly closed by the remote host.."
 [A] closed
-    [after close] | Event.txt : Dev	OnClose : U(0)
-    [after close] | Event.txt : Room	57	2026-12-31 05:33:50	Remove	R(10)	TestUser
-    [after close] | Event.txt : Room	58	2026-12-31 05:33:50	Close	R(10)
-    [after close] | Event.txt : Dev	59	2026-12-31 05:33:50	State	FIN	U(0)
-    [after close] | Event.txt : DB	60	2026-12-31 05:33:50	SP_GS_MB_LOGOUT	0	1
-    [after close] | stdout.txt : 127.0.0.1 Close
-    [after close] | dbg.txt : 7560	104:{ call SP_GS_MB_LOGOUT(?, ?, ?, ?, ?, ?) }\n
-    [after close] | dbg.txt : 7560	value = '0'\n
-    [after close] | dbg.txt : 7560	value = '-99'\n
 === protocol walk done ===
 walk written to C:\sa-run\protocol-walk.md
