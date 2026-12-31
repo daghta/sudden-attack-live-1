@@ -276,6 +276,42 @@ public:
 		return true;
 	}
 
+	// Places a record that came from the database. The clan number and the
+	// counters belong to the database, so they are stored as read, and the
+	// id counter is kept ahead of whatever arrives.
+	RECORD *				Load( const RECORD & i_stRecord )
+	{
+		m_stByName[ i_stRecord.strName ] = i_stRecord;
+		for( size_t i = 0; i < i_stRecord.members.size(); ++i )
+		{
+			m_stClanOf[ i_stRecord.members[i].strUserNo ] = i_stRecord.strName;
+		}
+		if( i_stRecord.dwId >= m_dwNextId )
+		{
+			m_dwNextId				= i_stRecord.dwId + 1;
+		}
+		return & m_stByName[ i_stRecord.strName ];
+	}
+
+	// Adds one member row that came from the database to the clan it belongs
+	// to. The member read and the clan read are two procedures, so the rows
+	// arrive after the record does.
+	bool					AddMember( const char * i_strName, const MEMBER & i_stMember )
+	{
+		RECORD * pClan = Find( i_strName );
+		if( pClan == NULL )
+		{
+			return false;
+		}
+		if( pClan->FindMember( i_stMember.strUserNo ) != NULL )
+		{
+			return true;
+		}
+		pClan->members.push_back( i_stMember );
+		m_stClanOf[ i_stMember.strUserNo ] = pClan->strName;
+		return true;
+	}
+
 private:
 							Registry() : m_dwNextId( 1 ) {}
 
