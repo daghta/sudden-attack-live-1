@@ -65,14 +65,19 @@ Clan(%s)`, `[NETWORK] Send SetClanEffect: %d`.
 | 545 | 88 | `0x101563af` | invite notice: the client first checks the length word is 88, then result at +4, clan name at +5, inviter at +0x2e |
 | 552 | 45 | `0x10156766` | "%s has joined the clan" from the nick at +4 |
 | 571 | 4 | `0x10156d0b` | if on screen 10, `GotoScreen(1)` |
+| 585 | 86 | `0x10156823` | search result: byte at +4 (0 found, 1 not found, else error); on 0 the clan name at +0x2c, dwords at +8/+0xc/+0x10, master nick at +0x41, dwords at +0x14/+0x18/+0x1c/+0x20/+0x24/+0x28 |
+| 645 | 53 | `0x101566d0` | kick result: byte at +5 = 1 means the reader was kicked ("You have been kicked out of the clan."); otherwise the byte at +4 picks the kicker's message (0 ok, 1 not in a clan, 2 member not found, 3 not in your clan, 4 no permission, 5 cannot kick yourself, 6+ failed) and the nick is at +0xc |
+| 649 | 24 | `0x10157dc1` | clan mark result: byte at +4, four numbers at +8/+0xc/+0x10/+0x14 (back, back id, emblem, emblem id) |
+| 673 | 46 | `0x10157dd7` | clan name result: byte at +4, new name at +5; only result 0 is implemented |
+| 674 | 64 | `0x10157dcc` | clan name broadcast: old and new name, logged as "ClanNameChanged %s -> %s" |
 | 595 | 12 | `0x10155aa1` | clan effect result: byte at +4, effect id at +8 |
 | 646 | 8 | `0x10157550` | leave result: byte at +4 (0 left, 1 not in a clan, else failed), disbanded flag at +5 |
 
-Read but not implemented in this pass, because their result packets are not yet
-pinned down: 554 (clan mark result, `0x10157c1f`), 583 and 585 (search result,
-`0x101579c5` and `0x10156823`), 673 and 674 (clan name changed,
-`0x10157dd7` and `0x10157ef9`), and the kick result, whose strings are reached
-from a shared function rather than a case body.
+Read but not implemented: 554 (clan mark result, `0x10157c1f`) and 583 (search
+result row, `0x101579c5`), neither of which the server sends. 674 (the name
+change broadcast) is not sent either: the client that changed its name updates
+itself from 673, and 674's layout is a 64-byte read this pass has not confirmed
+against a real one.
 
 ## The sequence
 
@@ -108,7 +113,7 @@ the clan name, and the server answers 552 to everyone in the clan and 540 plus
 
 ## What the server does with it
 
-`Lobby::OnPacket` handles 519, 526, 539, 542, 546, 547, 571, 594 and 647. A
+`Lobby::OnPacket` handles 519, 526, 539, 542, 546, 547, 571, 584, 594, 644, 647, 648 and 672. A
 player is in that state while the channel screen is up, which is the screen the
 Clan button lives on, so every clan request arrives there. The store is
 `source/Server/GameServer/Clan.h`, in memory for this build.
@@ -118,12 +123,20 @@ Clan button lives on, so every clan request arrives there. The store is
 Works: the page opens (539 in, 539 out), fills with a clan and its members (647
 answered with 540 and 541), create (519 answered with 520 and then the page
 refilled), leave (547 answered with 646, and 542 closes the page), invite and
-accept (526, 545, 546, 552), and the effect acknowledgement (594 answered with
-595).
+accept (526, 545, 546, 552), the effect acknowledgement (594 answered with
+595), kick (644 answered with 645, and the kicked player gets 645 with the +5
+flag), clan mark (648 answered with 649), clan name change (672 answered with
+673 and a refill) and search (584 answered with 585).
 
 Does not: nothing is saved. The store is memory, so a clan disappears when the
 server restarts. `sql/18_clan.sql` has the tables and procedures, and the server
-does not call them yet. Kick (644), clan mark (648), clan name change (672) and
-search (584) are read out of the client and documented here but not implemented,
-because their result packets are not pinned down yet. The clan page is only
-handled from the channel screen, not from inside a room.
+does not call them yet.
+
+Refusals are silent for mark (648) and name change (672): their failure codes
+are switches this pass did not pin down, so a refusal sends nothing rather than
+a code that might print the wrong reason. Search (584) and kick (644) do answer
+with a reason, because their tables are known.
+
+Kick only removes the row and drops the target from the store's index. It does
+not tell the kicked player's client to close the clan page beyond that one
+packet, and it does not touch the clan chat beyond the nick the client reads.

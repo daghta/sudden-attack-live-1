@@ -403,6 +403,106 @@ struct SN_ClanEffectResult
 	unsigned int			m_dwEffect;			// 0x08  4
 };
 
+// ---------------------------------------------------------------------------
+//  585 SN_ClanSearchResult - server -> client, 86 bytes.
+//  Handler 0x10156823. The result byte at +4 (0x10156829): 0 shows the found
+//  clan, 1 shows "Clan not found.", anything else "Error searching for clan.".
+//  On 0 it calls 0x10091090 with the clan name at +0x2c, then the dwords at +8,
+//  +0xc, +0x10, then the master nick at +0x41, then the dwords at +0x14, +0x18,
+//  +0x1c, +0x20, +0x24 and +0x28 (0x101568a4-0x101568c7). Which of those dwords
+//  is the member count and which the record is not visible in the client; this
+//  server fills +0xc as the member count and +0x10 and +0x14 as wins and losses.
+// ---------------------------------------------------------------------------
+struct SN_ClanSearchResult
+: public CPacket
+{
+	enum					{ s_nCode = 585 };
+
+	unsigned char			m_byResult;			// 0x04  1   0 found, 1 not found
+	unsigned char			m_byPad[3];			// 0x05  3
+	unsigned int			m_dwClanNo;			// 0x08  4
+	unsigned int			m_dwMembers;		// 0x0c  4
+	unsigned int			m_dwWin;			// 0x10  4
+	unsigned int			m_dwLose;			// 0x14  4
+	unsigned int			m_dwUnused1;		// 0x18  4   read, never named
+	unsigned int			m_dwUnused2;		// 0x1c  4
+	unsigned int			m_dwUnused3;		// 0x20  4
+	unsigned int			m_dwUnused4;		// 0x24  4
+	unsigned int			m_dwUnused5;		// 0x28  4
+	char					m_szClan[21];		// 0x2c 21  NUL-terminated
+	char					m_szMaster[21];		// 0x41 21  NUL-terminated
+};
+
+// ---------------------------------------------------------------------------
+//  645 SN_ClanKickResult - server -> client, 53 bytes.
+//  Handler 0x101566d0 calls 0x1015d530. Two paths:
+//    +5 == 1 : the reader is the one kicked. It logs "[CLAN] You have been
+//              kicked from the clan" (0x1027c7b4) and shows "You have been
+//              kicked out of the clan." (0x1027c7e0); the nick at +0xc is used
+//              to leave the clan's chat.
+//    +5 != 1 : the reader did the kicking, and the result byte at +4 picks the
+//              message from the switch at 0x1015d870 (0x1015d7a7-0x1015d7b4):
+//              0 "[%s] has been kicked out of the clan." (nick at +0xc)
+//              1 "You are not a member of any clan."
+//              2 "Member not found."
+//              3 "This player is not in your clan."
+//              4 "You do not have permission to kick this member."
+//              5 "You cannot kick yourself."
+//              6 and above "Failed to kick the member. Please try again."
+// ---------------------------------------------------------------------------
+struct SN_ClanKickResult
+: public CPacket
+{
+	enum					{ s_nCode = 645 };
+
+	unsigned char			m_byResult;			// 0x04  1   see the table above
+	unsigned char			m_byKicked;			// 0x05  1   1 = the reader was kicked
+	unsigned char			m_byPad[6];			// 0x06  6
+	char					m_szNick[41];		// 0x0c 41  NUL-terminated
+};
+
+// ---------------------------------------------------------------------------
+//  649 SN_ClanMarkResult - server -> client, 24 bytes.
+//  Handler 0x10157dc1 calls 0x1015cf50, which logs
+//  "[NETWORK] Recv ChangeClanMark - Result(%d) Back(%d/%d) Emblem(%d/%d)"
+//  (0x1015cf83) and switches on the result byte at +4 against a four-entry
+//  table (0x1015cf93-0x1015cf9c, table 0x1015d12c). The four numbers are the
+//  dwords at +8, +0xc, +0x10 and +0x14, in the order the log prints them
+//  (0x1015cf72-0x1015cf7f).
+// ---------------------------------------------------------------------------
+struct SN_ClanMarkResult
+: public CPacket
+{
+	enum					{ s_nCode = 649 };
+
+	unsigned char			m_byResult;			// 0x04  1   0 = applied
+	unsigned char			m_byPad[3];			// 0x05  3
+	unsigned int			m_dwBack;			// 0x08  4
+	unsigned int			m_dwBackId;			// 0x0c  4
+	unsigned int			m_dwEmblem;			// 0x10  4
+	unsigned int			m_dwEmblemId;		// 0x14  4
+};
+
+// ---------------------------------------------------------------------------
+//  673 SN_ClanNameResult - server -> client, 46 bytes.
+//  Handler 0x10157dd7 logs "[NETWORK] Recv ChangeClanName - Result(%d)
+//  Clan(%s)" (0x10157de8) with the result byte at +4 and the new name at +5,
+//  then switches on the result against a seven-entry table (0x10157df8-0x10157e01,
+//  table 0x1015adf0). Result 0 shows "Success! Your clan name has been changed
+//  to [%s]." (0x10157e41); the other results show "You do not have a Change
+//  Clan Name item.", "You must be in a clan to change the clan name." or
+//  "Only the clan owner can change the clan name." in an order this server has
+//  not pinned down, so it only sends this packet on success.
+// ---------------------------------------------------------------------------
+struct SN_ClanNameResult
+: public CPacket
+{
+	enum					{ s_nCode = 673 };
+
+	unsigned char			m_byResult;			// 0x04  1   0 = changed
+	char					m_szClan[41];		// 0x05 41  NUL-terminated
+};
+
 #pragma pack(pop)
 
 } /* Clan */				} /* Service */				} /* Packet */
