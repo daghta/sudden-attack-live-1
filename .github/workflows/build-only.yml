@@ -69,6 +69,9 @@ jobs:
         shell: pwsh
         run: |
           Add-Content -Path C:\steps.log -Value "S14 start"
+          # The helper build now runs before the client work, so it cannot rely on
+          # the run directory that S13 makes: it makes it.
+          New-Item -ItemType Directory -Force $env:RUN_DIR | Out-Null
           Write-Host "about to build tools/client-run/sa-helper.cpp with cl.exe (x86) into $env:RUN_DIR"
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
