@@ -858,9 +858,14 @@ jobs:
               $seen = @{}
               # The watch has to last as long as the window does, or the socket
               # series stops before the client finishes loading.
+              # Hold the id: once the client exits, $client is null and
+              # `Get-Process -Id $client.Id` is a parameter-binding error that
+              # fails the whole step even though nothing went wrong (run
+              # 52989882484: exit code 1 from a null Id after "the client exited").
+              $clientId = $client.Id
               for ($t = 0; $t -lt [int]($secs / 5); $t++) {
                 Start-Sleep -Seconds 5
-                $client = Get-Process -Id $client.Id -ErrorAction SilentlyContinue
+                $client = Get-Process -Id $clientId -ErrorAction SilentlyContinue
                 if (-not $client) { Write-Host "the client exited at $((($t + 1) * 5))s"; break }
                 $aliveAt = $true
                 $conns = Get-NetTCPConnection -OwningProcess $client.Id -ErrorAction SilentlyContinue |
