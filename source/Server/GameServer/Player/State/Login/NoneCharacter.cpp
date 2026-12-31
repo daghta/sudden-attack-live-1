@@ -11,6 +11,7 @@
 #include "../../../../Dispatcher/ITime.h"
 #include "../../../../Share/Packet/Login.h"
 #include "../../../../Share/Packet/Builder.h"
+#include "../StateDebug.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {
@@ -59,7 +60,7 @@ NoneCharacter::OnClose( Memento * i_pMemento )
 void
 NoneCharacter::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	DEBUG_BREAK;
+	LogLateQuery( "NoneCharacter", i_pQuery );
 }
 
 inline void

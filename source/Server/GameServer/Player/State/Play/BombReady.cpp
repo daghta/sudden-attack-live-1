@@ -24,6 +24,7 @@
 #include "../../../../Share/Packet/Service/Player.h"
 #include "../../../../Share/Packet/Service/Play.h"
 #include "../../../../Share/Packet/Service/Room.h"
+#include "../StateDebug.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Play {
@@ -103,7 +104,7 @@ BombReady::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 void
 BombReady::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	DEBUG_BREAK;
+	LogLateQuery( "BombReady", i_pQuery );
 }
 
 inline void

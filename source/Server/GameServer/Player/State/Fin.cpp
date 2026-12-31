@@ -5,6 +5,7 @@
 //#include "../../IChannel.h"
 //#include "../../../Share/Packet/Login.h"
 //#include "../../../Dispatcher/IQuery.h"
+#include "StateDebug.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 
@@ -34,7 +35,7 @@ Fin::OnClose( Memento * i_pMemento )
 void
 Fin::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	DEBUG_BREAK;
+	LogLateQuery( "Fin", i_pQuery );
 }
 
 } /* State */				} /* Player */				} /* GameServer */

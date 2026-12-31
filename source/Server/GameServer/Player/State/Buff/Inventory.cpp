@@ -14,6 +14,7 @@
 #include "../../../../Share/Packet/Service/Play.h"
 #include "../../../../Share/Packet/Service/Player.h"
 #include "../../../../Share/Packet/Service/Room.h"
+#include "../StateDebug.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Buff {
@@ -88,7 +89,7 @@ Inventory::OnClose( Memento * i_pMemento )
 void
 Inventory::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	DEBUG_BREAK;
+	LogLateQuery( "Inventory", i_pQuery );
 }
 
 inline void

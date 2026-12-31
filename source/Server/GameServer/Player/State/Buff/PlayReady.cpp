@@ -22,6 +22,7 @@
 #include "../../../../Share/Packet/Service/Player.h"
 #include "../../../../Share/Packet/Service/Room.h"
 #include "../../../../Share/Packet/Service/Game.h"
+#include "../StateDebug.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Buff {
@@ -137,7 +138,7 @@ PlayReady::OnClose( Memento * i_pMemento )
 void
 PlayReady::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	DEBUG_BREAK;
+	LogLateQuery( "PlayReady", i_pQuery );
 }
 
 inline void

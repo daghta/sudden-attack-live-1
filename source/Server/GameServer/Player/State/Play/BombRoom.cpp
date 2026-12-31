@@ -34,6 +34,7 @@
 
 #include "../../../../Dispatcher/IConsole.h"
 #include "../../../../Dispatcher/ITime.h"
+#include "../StateDebug.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Play {
@@ -197,7 +198,7 @@ BombRoom::OnClose( Memento * i_pMemento )
 void
 BombRoom::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	DEBUG_BREAK;
+	LogLateQuery( "BombRoom", i_pQuery );
 }
 
 inline void

@@ -26,6 +26,7 @@
 #include "../../../../Share/Packet/Service/Clan.h"
 #include "../../../Clan.h"
 #include "../../../IPlayer.h"
+#include "../StateDebug.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {
@@ -119,7 +120,7 @@ Lobby::OnClose( Memento * i_pMemento )
 void
 Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	DEBUG_BREAK;
+	LogLateQuery( "Lobby", i_pQuery );
 }
 
 inline void

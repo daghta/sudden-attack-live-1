@@ -10,6 +10,7 @@
 #include "../../../ICaster.h"
 #include "../../../../Share/Packet/Builder.h"
 #include "../../../../Share/Packet/Service/Play.h"
+#include "../StateDebug.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Buff {
@@ -66,7 +67,7 @@ ReturnBuff::OnClose( Memento * i_pMemento )
 void
 ReturnBuff::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	DEBUG_BREAK;
+	LogLateQuery( "ReturnBuff", i_pQuery );
 }
 
 inline void

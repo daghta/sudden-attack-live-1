@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 
 #include "./Closing.h"
+#include "../StateDebug.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {
@@ -31,7 +32,7 @@ Closing::OnClose( Memento * i_pMemento )
 void
 Closing::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	// ¹«½Ã
+	LogLateQuery( "Closing", i_pQuery );
 }
 
 } /* Login */
