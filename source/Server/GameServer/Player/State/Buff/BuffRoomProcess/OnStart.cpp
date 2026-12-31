@@ -471,7 +471,7 @@ OnStart::castSuperPeer( IPlayer * i_pPlayer )
 	// what the 301 carries. It must still be a port a machine can take, so it
 	// is MatchPort when Config.ini sets it and the port next to the server's
 	// own otherwise, never the server's port itself.
-	CWORD wPort				= 0;
+	WORD wPort				= 0;
 	try
 	{
 		INT nPort			= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "MatchPort" ) ).GetCSTR() );
