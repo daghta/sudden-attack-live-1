@@ -776,11 +776,12 @@ jobs:
               'click_3 = 1|rect:455,30,75,36|0|2000|join',
               'click_4 = 6|rect:440,137,120,31|0|0|placeholder, does nothing',
               '',
-              '# One picture per screen that matters, taken after it has drawn:',
-              '# 203 the room list (create-room is there), 600 the room screen',
-              '# (ready, start, clan).',
-              'screenshot_after_cmd = 203,203,600',
-              'screenshot_delay_ms = 2500,9000,3000',
+              '# One picture per screen on the way into the room: 611 is ready,',
+              '# 408 the host mandate - by then the client is in BUFFROOM with the',
+              '# room screen up, which is where Ready and Start Game live. 600 is',
+              '# kept as a spare; it only fires for a room the client did not create.',
+              'screenshot_after_cmd = 611,408,600',
+              'screenshot_delay_ms = 2000,2500,3000',
               "screenshot_path = $run\screen.bmp"
             )
             Set-Content -Path "$run\sa-helper.ini" -Value $ini -Encoding ascii
