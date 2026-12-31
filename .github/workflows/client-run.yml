@@ -539,7 +539,25 @@ jobs:
             return ,$buf
           }
 
-          function Invoke-HandshakeProbe([string]$label) {
+          function Invoke-HandshakeProbe([string]$label, [int]$attempts = 8) {
+            # A listening port is not a ready server: it opens the socket before
+            # it has finished its start-up queries, and in run 52914382189 the
+            # first probe arrived in that gap and timed out waiting for 112.
+            # Retry, so a slow start is a slow start. Silence on every attempt is
+            # still a failure: the 111 handler always answers with 112, so a
+            # server that never answers has not refused the connection, it has
+            # stopped before the pre-auth path.
+            for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+              try { return Invoke-HandshakeProbeOnce $label }
+              catch {
+                Write-Host ("{0}: attempt {1} of {2} got nothing ({3})" -f $label, $attempt, $attempts, $_.Exception.Message)
+                if ($attempt -lt $attempts) { Start-Sleep -Seconds 10 }
+              }
+            }
+            throw "$label : the server never answered 111 after $attempts attempts. That is not a refusal - the pre-auth path did not answer at all."
+          }
+
+          function Invoke-HandshakeProbeOnce([string]$label) {
             $tcp = New-Object System.Net.Sockets.TcpClient
             $tcp.Connect($env:SERVER_IP, [int]$env:SERVER_PORT)
             $st = $tcp.GetStream()

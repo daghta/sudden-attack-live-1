@@ -46,6 +46,22 @@ instead of the file, which is why the parts exist. The Drive route is kept in S3
 behind `CLIENT_ARCHIVE_SOURCE=drive` and is not the default.
 
 
+## The no-ticket control, and what silence means
+
+S15 opens with a scripted probe, not the client: it connects to the game server,
+sends 111, reads the 112 nonce, then sends 113 with no launch ticket and expects
+the refusal result 12. It is there so a ticketless connection cannot be mistaken
+for a login later in the run.
+
+Silence is not a pass. `Init::onPreAuthRequest` always answers 111 with 112, and
+`Init::onPreAuthProof` answers 113 with a result either way - accepted, or
+refused with "Sign in again from the launcher". So a server that says nothing to
+111 has not refused the connection, it has stopped before the pre-auth path, and
+the probe fails the step. The probe retries for about 80 seconds first, because a
+listening socket is not a ready server: the port opens before the start-up
+queries finish, and run 52914382189 lost its first probe in exactly that gap.
+
+
 ## The steps
 
 | # | step | produces | consumed by |
