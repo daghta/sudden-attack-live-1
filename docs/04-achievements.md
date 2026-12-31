@@ -147,6 +147,46 @@ that lands on the record screen without a fresh transition still has values.
 right after `07_weapon_map`, because those steps apply a fixed list rather
 than a glob and a new file that is not on it would never run.
 
+## Opening the record screen in the run
+
+The proof is a photograph of the record screen with a number on it, so the run
+clicks the button that opens that screen rather than leaving it to a person.
+
+The button is the main screen's record button: rect key `BtnLeftRect`, control
+id `0x36`. The main screen's constructor creates it at `0x1008b025` to
+`0x1008b04a`:
+
+| address | value | what |
+| --- | --- | --- |
+| `0x1008b027` | `0x1026838c` | `LBtnRecordC` |
+| `0x1008b02c` | `0x10268398` | `LBtnRecordD` |
+| `0x1008b031` | `0x102683a4` | `LBtnRecordH` |
+| `0x1008b036` | `0x102683b0` | `LBtnRecordN` |
+| `0x1008b03b` | `0x102683bc` | `BtnLeftRect`, the rect key |
+| `0x1008b040` | `0x36` | the control id |
+| `0x1008b04a` | `0x10063bc0` | the button creator |
+
+The creator takes (id, rect key, N, H, D, C, flag): the last key pushed before
+the id is the rect, and the four before it are the textures. `BtnLeftRect`
+appears in code in one other place, `0x1009a9ed`, where a different screen
+builds its own button (id `0xcf`) through a different creator (`0x10063f30`);
+on the main screen the key is this button and nothing else. The id is the
+record button because the screen switch at `0x100638a1` allocates the screen
+and calls `0x100b49a0`, the `CScreenRecord` constructor, at `0x100638be`,
+storing screen index 7.
+
+Inside that screen the tab strip is three buttons built by the same
+constructor: id `0x7d2` at `0x100b588b` (`LTabRecordC/N/Rt` at `0x1026ea24`,
+`0x1026ea30`, `0x1026ea3c`), id `0x7d3` at `0x100b58e7` (`LTabTrophyC/N/Rt` at
+`0x1026ea5c`, `0x1026ea68`, `0x1026ea74`) and id `0x7d4` at `0x100b5943`
+(`LTabRewardC/N/Rt` at `0x1026ea84`, `0x1026ea90`, `0x1026ea9c`). The strip's
+rect key is the section name `ScreenRecord` (`0x1026ea4c`).
+
+Which tab draws the 21 counters is not proven. The constructor does read two of
+the four arrays (`0x100c5390` at `0x100b55c4`, `0x100c5070` at `0x100b55ed`), so
+the values are on that screen. The run clicks `BtnLeftRect` and captures; if the
+tab it opens on shows no numbers, it clicks `LTabTrophyRt` and captures again.
+
 ## What is not proven
 
 1. **Nothing has run.** The packet shapes, the lengths and the mapping are
@@ -154,10 +194,9 @@ than a glob and a new file that is not on it would never run.
    seventeen-step client run with `phase=direct`: the record screen showing a
    real value, and that value changing after a match result.
 2. **The request-to-block pairing**, as above.
-2b. **The screen itself.** The client run starts the client and relays every
-   frame, but nothing in it clicks the record button. The run can therefore
-   show the four blocks going out and the database rows behind them; a
-   screenshot of the record screen with a real number in it needs someone to
-   open that screen during the run.
+2b. **Which tab of the record screen draws the counters.** The run opens the
+   screen itself now (see above) and its constructor reads the arrays, but the
+   tab that draws the 21 rows was not traced. The run clicks `LTabTrophyRt` as
+   a fallback if the first tab is blank.
 3. **The weapon offset in 302**, which is why the six weapon achievements are
    at zero rather than approximated.
