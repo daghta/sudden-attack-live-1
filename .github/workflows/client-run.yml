@@ -451,6 +451,12 @@ jobs:
           $s = "tcp:$($env:SERVER_IP),1433"
           & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -v ServerIP=$env:SERVER_IP ServerPort=$env:SERVER_PORT -i 'run\seed_test_account.sql'
           if ($LASTEXITCODE -ne 0) { throw "seeding failed with exit code $LASTEXITCODE" }
+          # A known non-zero achievement value for the test account, so the
+          # number on the achievement screen can be read against the database
+          # instead of against zero. 40 in packet 661 slot 0 (assault kills).
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -Q "SET NOCOUNT ON; INSERT INTO dbo.player_ach_client (user_no, client_id, value) SELECT '1041', c.client_id, 40 FROM dbo.ach_client c WHERE c.packet_no = 661 AND c.slot_index = 0 AND NOT EXISTS (SELECT 1 FROM dbo.player_ach_client p WHERE p.user_no = '1041' AND p.client_id = c.client_id); SELECT user_no, client_id, value FROM dbo.player_ach_client WHERE user_no = '1041';"
+          if ($LASTEXITCODE -ne 0) { throw "seeding the achievement value failed with exit code $LASTEXITCODE" }
+
           & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -Q "SET NOCOUNT ON; SELECT ServerID, ServerName, ServerIP, ServerPort FROM dbo.ServerStatus; SELECT user_no, user_id, user_nick, login_flag FROM dbo.MB_USR;"
           Add-Content -Path C:\steps.log -Value "S11 ok"
 
