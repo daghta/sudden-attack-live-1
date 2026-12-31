@@ -253,14 +253,18 @@ inline bool					Load( const char * i_szPath )
 			continue;
 		}
 
+		stRow.bDefault		= ( pF[ 4 ][ 0 ] == 'Y' || pF[ 4 ][ 0 ] == 'y' );
+
 		stRow.nPeriod		= atoi( pF[ 3 ] );
-		if( stRow.nPeriod <= 0 || stRow.nPeriod > 365 )
+		// 0 is the only way this format can say "no period": a row that is
+		// granted rather than sold and never expires. It is allowed only on a
+		// default row, so a sale row still has to name a real period.
+		const bool			bPermanent	= ( stRow.nPeriod == 0 && stRow.bDefault != false );
+		if( bPermanent == false && ( stRow.nPeriod <= 0 || stRow.nPeriod > 365 ) )
 		{
-			AddError( nLine, "period is not between 1 and 365 days" );
+			AddError( nLine, "period is not between 1 and 365 days (0 only on a default row)" );
 			continue;
 		}
-
-		stRow.bDefault		= ( pF[ 4 ][ 0 ] == 'Y' || pF[ 4 ][ 0 ] == 'y' );
 		stRow.bOnSale		= ( pF[ 5 ][ 0 ] == 'Y' || pF[ 5 ][ 0 ] == 'y' );
 		stRow.nPrice		= atoi( pF[ 6 ] );
 		stRow.nSort			= atoi( pF[ 7 ] );
