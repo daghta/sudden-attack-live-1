@@ -514,7 +514,7 @@ jobs:
             '# The match connection: MatchPort is deliberately left unset, so the',
             '# server hands out its own Port and the client connects back to it.',
             'AutoJoinChannel = 0',
-            'AutoRoom = 1',
+            'AutoRoom = 0',
             '',
             '# The PROBE row is off: it was on for the probe run and it put a second',
             '# 502 on the wire, which made a lone join look like two players.',
@@ -813,14 +813,13 @@ jobs:
               'click_1 = 1|rect:460,437,110,25|201|1500|dismiss the notice if one is up',
               'click_2 = 1|rect:440,137,120,31|201|2500|channel row 1',
               'click_3 = 1|rect:455,30,75,36|0|2000|join',
-              'click_4 = 6|rect:440,137,120,31|0|0|placeholder, does nothing',
               '',
               '# One picture per screen on the way into the room: 611 is ready,',
               '# 408 the host mandate - by then the client is in BUFFROOM with the',
               '# room screen up, which is where Ready and Start Game live. 600 is',
               '# kept as a spare; it only fires for a room the client did not create.',
-              'screenshot_after_cmd = 611,408,600',
-              'screenshot_delay_ms = 2000,2500,3000',
+              'screenshot_after_cmd = 203,600',
+              'screenshot_delay_ms = 2500,3000',
               "screenshot_path = $run\screen.bmp"
             )
             Set-Content -Path "$run\sa-helper.ini" -Value $ini -Encoding ascii
