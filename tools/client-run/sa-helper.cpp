@@ -184,6 +184,8 @@ static DWORD g_childPid = 0;
 // desktop at the same position cannot be told apart by eye, and a picture of
 // one is a picture of the other; an offset makes each window its own.
 static int g_winX = INT_MIN, g_winY = INT_MIN;
+// Clicks go in as real input unless the ini says click_mode = post.
+static bool g_clickReal = true;
 static std::string g_clientDir;
 
 // Typing. PostMessage of WM_CHAR does nothing to this client: it takes input
@@ -512,11 +514,32 @@ static void ClickCentre(HWND hwnd, const ClickStep& s) {
     int y = (int)((long long)cy * rc.bottom / 768);
     LPARAM lp = MAKELPARAM(x, y);
 
-    PostMessageA(hwnd, WM_MOUSEMOVE, 0, lp);
-    Sleep(30);
-    PostMessageA(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, lp);
-    Sleep(60);
-    PostMessageA(hwnd, WM_LBUTTONUP, 0, lp);
+    if (g_clickReal) {
+        // This client ignores posted input for the keyboard (see the note on
+        // typing above) and its buttons behave the same way: a PostMessage
+        // press reaches the window procedure but the screen does not change.
+        // So raise this window and put the real cursor on the button. Safe now
+        // that the two clients sit at different screen positions.
+        ShowWindow(hwnd, SW_RESTORE);
+        SetForegroundWindow(hwnd);
+        SetFocus(hwnd);
+        Sleep(150);
+        POINT pt;
+        pt.x = x; pt.y = y;
+        ClientToScreen(hwnd, &pt);
+        SetCursorPos(pt.x, pt.y);
+        Sleep(60);
+        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+        Sleep(70);
+        mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+        Log("click: real input at screen (%ld,%ld) for client (%d,%d)", pt.x, pt.y, x, y);
+    } else {
+        PostMessageA(hwnd, WM_MOUSEMOVE, 0, lp);
+        Sleep(30);
+        PostMessageA(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, lp);
+        Sleep(60);
+        PostMessageA(hwnd, WM_LBUTTONUP, 0, lp);
+    }
 
     DWORD wpid = 0;
     GetWindowThreadProcessId(hwnd, &wpid);
@@ -1036,6 +1059,9 @@ int main(int argc, char** argv) {
         if (it != kv.end() && !it->second.empty()) g_winX = atoi(it->second.c_str());
         it = kv.find("window_y");
         if (it != kv.end() && !it->second.empty()) g_winY = atoi(it->second.c_str());
+        it = kv.find("click_mode");
+        if (it != kv.end() && !it->second.empty()) g_clickReal = (it->second != "post");
+        Log("click mode: %s", g_clickReal ? "real input" : "PostMessage");
         if (g_winX != INT_MIN && g_winY != INT_MIN)
             Log("window offset requested: (%d,%d)", g_winX, g_winY);
     }
