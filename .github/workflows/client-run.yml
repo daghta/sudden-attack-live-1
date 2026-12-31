@@ -39,6 +39,10 @@ on:
         description: 'both | direct | shim'
         required: false
         default: 'both'
+      swap_object_lto:
+        description: 'true = replace game\Object.lto with the 2.6 MB copy for this run'
+        required: false
+        default: 'false'
 
 permissions:
   contents: read
@@ -65,6 +69,7 @@ jobs:
       ARCHIVE_TAG: 'v1'
       EXTRACT_MODE: ${{ github.event.inputs.extract }}
       PHASE_FILTER: ${{ github.event.inputs.phase }}
+      OBJECT_SWAP: ${{ github.event.inputs.swap_object_lto }}
 
     steps:
       - name: S1 Checkout
@@ -524,6 +529,38 @@ jobs:
           Set-Content -Path "$run\Table.ini" -Value $tbl -Encoding ascii
           Get-Content "$run\Config.ini" | Write-Host
           Add-Content -Path C:\steps.log -Value "S13 ok"
+
+      - name: S13b Object.lto experiment (only when swap_object_lto is true)
+        if: ${{ github.event.inputs.swap_object_lto == 'true' }}
+        shell: pwsh
+        run: |
+          Add-Content -Path C:\steps.log -Value "S13b start"
+          $ErrorActionPreference = 'Stop'
+          $run = $env:RUN_DIR
+          $game = Join-Path $env:CLIENT_DIR 'unpack\SAREVO\game'
+          $small = Join-Path $game 'Object.lto'
+          $big = Join-Path $env:CLIENT_DIR 'unpack\SAREVO\Object.lto'
+          $record = "$run\object-lto-swap.txt"
+          function Describe($p, $label) {
+            if (-not (Test-Path $p)) { "$label MISSING: $p"; return }
+            $i = Get-Item $p
+            $h = (Get-FileHash $p -Algorithm SHA256).Hash
+            $v = $i.VersionInfo
+            "$label {0}  {1} bytes  {2:yyyy-MM-dd HH:mm:ss}  sha256 {3}  version {4}" -f $i.FullName, $i.Length, $i.LastWriteTime, $h, $(if ($v.FileVersion) { $v.FileVersion } else { '(none)' })
+          }
+          "==== Object.lto before the swap ====" | Out-File $record -Encoding utf8
+          Describe $small 'game    ' | Out-File $record -Append -Encoding utf8
+          Describe $big   'SAREVO  ' | Out-File $record -Append -Encoding utf8
+          Describe (Join-Path $env:CLIENT_DIR 'unpack\SAREVO\game\sa_weapons\Object.lto') 'weapons ' | Out-File $record -Append -Encoding utf8
+          Describe (Join-Path $env:CLIENT_DIR 'unpack\SAREVO\game\sa_tex2022\Object.lto') 'tex2022 ' | Out-File $record -Append -Encoding utf8
+          Describe (Join-Path $env:CLIENT_DIR 'unpack\SAREVO\game\sa_tex2024\Object.lto') 'tex2024 ' | Out-File $record -Append -Encoding utf8
+          Describe (Join-Path $env:CLIENT_DIR 'unpack\SAREVO\game\CShell.dll') 'CShell  ' | Out-File $record -Append -Encoding utf8
+          Copy-Item $small "$run\Object.lto.orig" -Force
+          Copy-Item $big $small -Force
+          "==== after the swap ====" | Out-File $record -Append -Encoding utf8
+          Describe $small 'game    ' | Out-File $record -Append -Encoding utf8
+          Get-Content $record | Write-Host
+          Add-Content -Path C:\steps.log -Value "S13b ok"
 
       - name: S15 Run the server and the client together
         shell: pwsh
@@ -1020,6 +1057,8 @@ jobs:
             C:\sa-run\signin-out.txt
             C:\sa-run\signin-err.txt
             C:\sa-run\*.bmp
+            C:\sa-run\object-lto-swap.txt
+            C:\sa-run\Object.lto.orig
           if-no-files-found: warn
 
       - name: S17 Print the checklist with each step's outcome
