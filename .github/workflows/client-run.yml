@@ -412,6 +412,11 @@ jobs:
             'AutoJoinChannel = 0',
             'AutoRoom = 1',
             '',
+            '# One extra lobby row called PROBE, with a distinct number in every',
+            '# unnamed field, so the user-entry picture is the mapping. This run',
+            '# is the probe run; ProbeUserFields stays off everywhere else.',
+            'ProbeUserFields = 1',
+            '',
             "RECORD_FAIL_PATH = $run\logs\",
             "CHATTING_PATH = $run\logs\"
           )
@@ -660,7 +665,19 @@ jobs:
               'local_port = 0',
               "mode = $phase",
               "run_seconds = $secs",
-              "log_path = $run\sa-helper-$phase.log"
+              "log_path = $run\sa-helper-$phase.log",
+              '# The click path. Each step waits for the server command in the third',
+              '# field, then clicks the rectangle the client ui file gives for the key.',
+              'click_1 = 6|ui:BtnSERVERRt|201|800|channel row 0',
+              'click_2 = 1|ui:BtnCreateRoomRt|203|800|create room',
+              'click_3 = 3|ui:BtnReadyRt|611|800|ready (joiner only)',
+              'click_4 = 3|ui:BtnStartGameRt|412|800|start (captain only)',
+              'click_5 = 1|ui:TBtnClanRt|600|800|clan',
+              '',
+              '# The probe picture: armed on 502 (the user row), taken 800 ms later.',
+              "screenshot_after_cmd = 502",
+              "screenshot_path = $run\probe-row.bmp",
+              'screenshot_delay_ms = 800'
             )
             Set-Content -Path "$run\sa-helper.ini" -Value $ini -Encoding ascii
 
