@@ -67,6 +67,10 @@ private:
 	void					onClanInvite( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onClanAccept( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onClanEffect( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanKick( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanMark( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanName( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanSearch( Memento * i_pMemento, PACKET * i_pPacket );
 	void					castClanInfo( Memento * i_pMemento );
 
 };
