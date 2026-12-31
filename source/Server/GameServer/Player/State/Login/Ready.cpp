@@ -295,6 +295,25 @@ RETURN:
 		nUsers ++;
 		pUser				= i_pChannel->GetLobby()->GetNextPlayer();
 	}
+
+	// Probe, off unless Config.ini sets ProbeUserFields. It adds one user entry
+	// whose unnamed fields carry sentinels, so a single run's screenshot says
+	// which field is drawn where. It is counted here like any other user, so
+	// the client's counter still reaches zero.
+	INT nProbe				= 0;
+	try
+	{
+		nProbe				= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "ProbeUserFields" ) ).GetCSTR() );
+	}
+	catch( ... )
+	{
+		nProbe				= 0;
+	}
+	if( nProbe != 0 )
+	{
+		nUsers ++;
+	}
+
 	pAck->m_nUserCount		= static_cast<short>( nUsers );
 
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
@@ -316,6 +335,34 @@ RETURN:
 		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
 
 		pUser					= i_pChannel->GetLobby()->GetNextPlayer();
+	}
+
+	if( nProbe != 0 )
+	{
+		// Sentinels a row can show and a screenshot can be read against: 11, 22,
+		// 33, 44, 55, 66, 77 in the seven dwords, 6 in the byte at +8, 7 in the
+		// byte at +0x28, and a marker string where the 11-byte string goes.
+		P::SN_EnterLobby * pProbe	= ::Packet::Builder::Build<P::SN_EnterLobby>();
+		pProbe->m_nIndex		= 0x50524f42;	// "PROB"
+		pProbe->m_byGrade		= 6;
+		pProbe->m_byTeam		= 0;
+		pProbe->m_byState		= 0;
+		pProbe->m_bCaptain		= FALSE;
+		pProbe->m_nExtra0c		= 11;
+		pProbe->m_nExtra10		= 22;
+		pProbe->m_nExtra14		= 33;
+		pProbe->m_nExtra18		= 44;
+		pProbe->m_nExtra1c		= 55;
+		pProbe->m_nExtra20		= 66;
+		pProbe->m_nExtra24		= 77;
+		pProbe->m_byExtra28		= 7;
+		pProbe->SetNick( "PROBE" );
+		const char * pstrMark	= "MARK";
+		for( int m = 0; m < 11; m++ )
+		{
+			pProbe->m_strMark52[ m ] = ( m < 4 ) ? pstrMark[ m ] : '\0';
+		}
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pProbe );
 	}
 }
 

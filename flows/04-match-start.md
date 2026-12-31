@@ -103,10 +103,29 @@ The string copies are at `0x1008ab80` (nick into +0x04) and `0x1008aba0` (the
 and called the +0x52 field an option blob; it is a short string, and it is
 copied with a string loop, so it has to be NUL-terminated.
 
-The packet is at least `0x52 + 11` = 93 bytes. What each field means is **not**
-established: the mapping above is where each value lands in the client's object,
-not what the client calls it. Naming them would need the 2009 client's own
-`AddUser` signature, which is not in this repository.
+The packet is at least `0x52 + 11` = 93 bytes. What each field means is **not** established by the binary: the mapping above is
+where each value lands in the client's object, not what the client calls it.
+Three things are known about the unnamed fields, and they are worth having:
+
+- The item is a plain struct of 0x68 bytes with **no vtable**. It is created at
+  `0x1008aaa0` and inserted into the container at `[screen+0x10a4]` by
+  `0x1005b640`. Anything that walks that container is walking plain data.
+- The five fields at `+0x50`, `+0x54`, `+0x58`, `+0x5c` and `+0x60` are
+  **initialised to 0xffffffff**, and a copy routine at `0x1008da6a` clones each
+  item keeping only index, nick, `+0x44`, `+0x48` and `+0x4c` and resetting
+  those five to -1. A field that defaults to -1 and is dropped by a copy is a
+  per-view selection (an id into something the view chooses), not a stored
+  statistic: a counter would start at 0 and would be carried across.
+- The 11 bytes at `+0x52` are a **string**, copied with the same unbounded
+  string loop as the nick (`0x1008aba0`), so it must be NUL-terminated by the
+  sender.
+
+The meanings are established by **observation, not by reading the binary**: with
+`ProbeUserFields` set, the server sends one extra 502 whose unnamed fields carry
+sentinels (11, 22, 33, 44, 55, 66, 77 in the seven dwords, 6 in the byte at +8,
+7 in the byte at +0x28, the string "MARK" at +0x52), and the helper captures the
+client window when that packet is relayed, so one run shows which number is
+drawn where. Until such a run is read, those fields are sent as zero.
 
 **Do not send a user count in 203 until this is filled in.** Zero users and no
 502 is consistent; a count with no packets is a hang.

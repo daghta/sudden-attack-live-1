@@ -394,6 +394,96 @@ static void ClickLoop(std::vector<ClickStep> steps) {
 }
 
 // ---------------------------------------------------------------------------
+// screenshot of the client window, taken when a chosen server packet arrives
+//
+// A probe whose evidence needs a second run is not worth having, so the helper
+// can capture the window itself: the relay watches for the command the server
+// uses for the row (502), and the capture runs once, a moment later, while the
+// row is on screen.
+//
+// PrintWindow with PW_RENDERFULLCONTENT is tried first because this client
+// draws with Direct3D and a plain BitBlt from the window DC usually comes back
+// black; BitBlt is the fallback. The log says which one was used and whether a
+// file was written, so a black or missing capture is visible rather than
+// mistaken for a clean result.
+// ---------------------------------------------------------------------------
+static volatile LONG g_shotCmd = 0;
+static volatile LONG g_shotWanted = 0;
+
+static bool WriteBmp(const std::string& path, HDC hdc, int w, int h) {
+    BITMAPINFO bi;
+    ZeroMemory(&bi, sizeof bi);
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = w;
+    bi.bmiHeader.biHeight = -h;             // top-down rows
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 24;
+    bi.bmiHeader.biCompression = BI_RGB;
+
+    int stride = ((w * 3 + 3) & ~3);
+    std::vector<unsigned char> bits((size_t)stride * h);
+    HBITMAP hbm = (HBITMAP)GetCurrentObject(hdc, OBJ_BITMAP);
+    if (!GetDIBits(hdc, hbm, 0, (UINT)h, bits.data(), &bi, DIB_RGB_COLORS)) return false;
+
+    BITMAPFILEHEADER fh;
+    ZeroMemory(&fh, sizeof fh);
+    fh.bfType = 0x4D42;
+    fh.bfOffBits = sizeof fh + sizeof(BITMAPINFOHEADER);
+    fh.bfSize = fh.bfOffBits + (DWORD)bits.size();
+
+    FILE* f = nullptr;
+    if (fopen_s(&f, path.c_str(), "wb") != 0 || !f) return false;
+    fwrite(&fh, sizeof fh, 1, f);
+    fwrite(&bi.bmiHeader, sizeof bi.bmiHeader, 1, f);
+    fwrite(bits.data(), 1, bits.size(), f);
+    fclose(f);
+    return true;
+}
+
+static void CaptureClientWindow(const std::string& path) {
+    HWND hwnd = FindClientWindow();
+    if (!hwnd) { Log("screenshot: the client has no window, nothing captured"); return; }
+
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    int w = rc.right, h = rc.bottom;
+    if (w <= 0 || h <= 0) { Log("screenshot: the client area is empty, nothing captured"); return; }
+
+    HDC hdcWin = GetDC(hwnd);
+    HDC hdcMem = CreateCompatibleDC(hdcWin);
+    HBITMAP hbm = CreateCompatibleBitmap(hdcWin, w, h);
+    HGDIOBJ old = SelectObject(hdcMem, hbm);
+
+    BOOL ok = PrintWindow(hwnd, hdcMem, 2);         // PW_RENDERFULLCONTENT
+    const char* how = "PrintWindow(PW_RENDERFULLCONTENT)";
+    if (!ok) {
+        ok = BitBlt(hdcMem, 0, 0, w, h, hdcWin, 0, 0, SRCCOPY);
+        how = "BitBlt";
+    }
+    bool written = WriteBmp(path, hdcMem, w, h);
+
+    SelectObject(hdcMem, old);
+    DeleteObject(hbm);
+    DeleteDC(hdcMem);
+    ReleaseDC(hwnd, hdcWin);
+
+    Log("screenshot: %s ok=%d wrote=%s %dx%d -> %s", how, ok ? 1 : 0, written ? "yes" : "NO", w, h, path.c_str());
+}
+
+static void ScreenshotLoop(int afterCmd, int delayMs, std::string path) {
+    for (int waited = 0; waited < 600000; waited += 100) {
+        if (g_shotWanted != 0) break;
+        Sleep(100);
+    }
+    if (g_shotWanted == 0) {
+        Log("screenshot: server cmd %d never arrived, nothing captured", afterCmd);
+        return;
+    }
+    Sleep((DWORD)delayMs);
+    CaptureClientWindow(path);
+}
+
+// ---------------------------------------------------------------------------
 // a listening socket that forwards everything to one upstream address
 // ---------------------------------------------------------------------------
 struct Upstream {
@@ -563,6 +653,9 @@ static void RelayConn(ConnArgs* a) {
                 if (fromServer.size() - off < total) break;
                 unsigned short cmd = (unsigned short)(fromServer[off + 2] | (fromServer[off + 3] << 8));
                 InterlockedExchange(&g_lastServerCmd, (LONG)cmd);
+                if (g_shotCmd != 0 && cmd == (unsigned short)g_shotCmd) {
+                    InterlockedExchange(&g_shotWanted, 1);
+                }
                 off += total;
             }
             if (off > 0) fromServer.erase(fromServer.begin(), fromServer.begin() + off);
@@ -646,6 +739,9 @@ int main(int argc, char** argv) {
     // default for them - it would only add a connection from the same address
     // that can consume a launch ticket meant for the other client.
     std::string instanceS = Get(kv, "instance", "");
+    std::string shotCmdS = Get(kv, "screenshot_after_cmd", "0");
+    std::string shotDelayS = Get(kv, "screenshot_delay_ms", "800");
+    std::string shotPath = Get(kv, "screenshot_path", (dir + "\\client-window.bmp").c_str());
     std::string relaySecondS = Get(kv, "relay_second_port", "1");
 
     int gamePort = atoi(gamePortS.c_str());
@@ -662,6 +758,12 @@ int main(int argc, char** argv) {
     g_instance = instanceS;
     bool relaySecond = (relaySecondS != "0");
     Log("instance: '%s', relay_second_port: %s", instanceS.c_str(), relaySecond ? "yes" : "no");
+
+    g_shotCmd = (LONG)atoi(shotCmdS.c_str());
+    if (g_shotCmd != 0) {
+        std::thread(ScreenshotLoop, (int)g_shotCmd, atoi(shotDelayS.c_str()), shotPath).detach();
+        Log("screenshot: armed for server cmd %ld, delay %s ms, -> %s", (long)g_shotCmd, shotDelayS.c_str(), shotPath.c_str());
+    }
 
     std::vector<ClickStep> clicks;
     for (int i = 1; i <= 32; ++i) {
