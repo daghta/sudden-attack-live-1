@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 
 #include "./Factory.h"
+#include "../../Dispatcher/IConsole.h"
 
 namespace GameServer {		namespace Room {
 
@@ -66,8 +67,33 @@ Factory::SetSpectatorTime( OPTION::E_MODE::ENUM i_eMode, CINT i_nSec )
 CINT
 Factory::GetSpectatorTime( OPTION::E_MODE::ENUM i_eMode )
 {
-	Assert( m_stSpectators[ i_eMode ] >= 0 );
-	return m_stSpectators[ i_eMode ];
+	INT nMode				= static_cast<INT>( i_eMode );
+
+	// The array is sized to E_MODE::__MAX__ and only RESPAWN and BOMB are ever
+	// filled (GameServer.cpp:189-190). Any other mode the client can now create
+	// would read past the member, so the index is checked rather than asserted -
+	// Assert is an INT 3 too, and the mode is a number the client chose.
+	//
+	// A mode with no time loaded returns 0x7fffffff so that the only caller
+	// (Room/Provider.cpp:410, "nSecDiff > GetSpectatorTime( mode )") can never
+	// be true: a missing rule must not turn a readying player into a spectator.
+	if( nMode < 0 || nMode >= static_cast<INT>( OPTION::E_MODE::__MAX__ ) )
+	{
+		STRING strLog;
+		strLog.Printf( "Factory : GetSpectatorTime : mode %d is outside the spectator table, returning 0x7fffffff (never a spectator)\r\n", nMode );
+		::Dispatcher::ICONSOLE()->Output( strLog );
+		return 0x7fffffff;
+	}
+
+	if( m_stSpectators[ nMode ] < 0 )
+	{
+		STRING strLog;
+		strLog.Printf( "Factory : GetSpectatorTime : mode %d has no spectator time loaded, returning 0x7fffffff (never a spectator)\r\n", nMode );
+		::Dispatcher::ICONSOLE()->Output( strLog );
+		return 0x7fffffff;
+	}
+
+	return m_stSpectators[ nMode ];
 }
 
 } /* Room */				} /* GameServer */

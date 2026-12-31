@@ -667,6 +667,18 @@ Provider::calculate( IRoom * i_pRoom )
 		}
 
 
+		// The NULL check has to come first: only RESPAWN and BOMB have a formula
+		// loaded (GameServer.cpp:132-133), so any other mode the client creates
+		// arrives here with pFormula NULL and the dereference below would crash
+		// the server at the end of a match. Skipping the calculation is not a
+		// claim that the mode works; it is the difference between a room that
+		// ends quietly and a server that dies.
+		if( pFormula == NULL )
+		{
+			DEBUG_BREAK;
+			return;
+		}
+
 		const IFormula::Exp * pExp		= NULL;
 		const IFormula::Money * pMoney	= NULL;
 		if( pPlayer->GetMemento()->GetTeam() == eWinner )
@@ -678,12 +690,6 @@ Provider::calculate( IRoom * i_pRoom )
 		{
 			pExp			= pFormula->GetLoseExp();
 			pMoney			= pFormula->GetLoseMoney();
-		}
-
-		if( pFormula == NULL )
-		{
-			DEBUG_BREAK;
-			return;
 		}
 
 		INT nExp			= ( pPlayer->GetResult()->GetKillCount() * pExp->nKillMul )

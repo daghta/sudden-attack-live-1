@@ -60,10 +60,12 @@ OnStart::Execute( Memento * i_pMemento, PACKET * i_pPacket )
 	OnStart::successProcess( i_pMemento, i_pMemento->GetRoom() );
 
 	STRING strLog;
-	strLog.Printf( "Host\t%s\t%s\tR(%d)\t%s\t%s\r\n",
+	strLog.Printf( "Host\t%s\t%s\tR(%d)\tmode %u\tmap %u\t%s\t%s\r\n",
 					::Dispatcher::ITIME()->GetTime().GetCSTR(),
 					"Start",
 					i_pMemento->GetRoom()->GetIndex(),
+					static_cast<unsigned int>( i_pMemento->GetRoom()->GetOption().GetMode() ),
+					static_cast<unsigned int>( i_pMemento->GetRoom()->GetOption().GetMapIndex() ),
 					pSuperPeer->GetMemento()->GetStock().GetNick(),
 					pSuperPeer->GetMemento()->GetClientIP().GetCSTR() );
 	::Dispatcher::ICONSOLE()->Write( strLog );

@@ -389,7 +389,12 @@ Provider::CheckWinner()
 		break;
 
 	default :
-		DEBUG_BREAK;
+		{
+			STRING strLog;
+			strLog.Printf( "Room : CheckWinner : no winner rule for mode %u\r\n",
+							static_cast<unsigned int>( m_stOption.GetMode() ) );
+			::Dispatcher::ICONSOLE()->Output( strLog );
+		}
 		this->checkRespawnWinner();
 		break;
 	}

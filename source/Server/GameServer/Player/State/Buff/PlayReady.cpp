@@ -17,6 +17,7 @@
 #include "../../../Room/IResult.h"
 #include "../../../Room/IProcess.h"
 #include "../../../ICaster.h"
+#include "../../../../Dispatcher/IConsole.h"
 #include "../../../../Share/Packet/Builder.h"
 #include "../../../../Share/Packet/Service/Play.h"
 #include "../../../../Share/Packet/Service/Player.h"
@@ -230,7 +231,12 @@ PlayReady::onPlay( Memento * i_pMemento )
 		break;
 	
 	default:
-		DEBUG_BREAK;
+		{
+			STRING strLog;
+			strLog.Printf( "PlayReady : onPlay : no play state for mode %u\r\n",
+							static_cast<unsigned int>( i_pMemento->GetRoom()->GetOption().GetMode() ) );
+			::Dispatcher::ICONSOLE()->Output( strLog );
+		}
 		break;
 	}
 

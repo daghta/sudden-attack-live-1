@@ -331,20 +331,21 @@ Lobby::onCreateRoom( Memento * i_pMemento, PACKET * i_pPacket )
 	typedef					::LogicObject::Room::Option::E_MODE
 							E_MODE;
 
-	switch( pReq->m_stOption.GetMode() )
-	{
-	case E_MODE::RESPAWN :
-	case E_MODE::BOMB :
-		break;
-
-	default :
-		{
-			R::SA_Create * pAck	= ::Packet::Builder::Build<R::SA_Create>();
-			pAck->m_byResult	= R::SA_Create::E_RESULT::FAIL;
-			ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
-		}
-		return;
-	}
+	// The mode byte is passed through, not policed. The 2009 server accepted only
+	// RESPAWN (3) and BOMB (5) and answered SA_Create FAIL to everything else,
+	// which refuses every one of the client's other modes before a room exists.
+	// What the room then does with a mode the rest of the server does not
+	// implement is not made to look implemented here: the option is stored and
+	// relayed exactly as sent, and the places that do switch on the mode say so
+	// when they meet one they do not know (BuffRoom.cpp:300, OnReady.cpp:130).
+	STRING strMode;
+	strMode.Printf( "Room\t%s\tCreate\tname '%s'\tmode %u\tmap %u\tteamMax %u\r\n",
+					::Dispatcher::ITIME()->GetTime().GetCSTR(),
+					pReq->m_strName,
+					static_cast<unsigned int>( pReq->m_stOption.GetMode() ),
+					static_cast<unsigned int>( pReq->m_stOption.GetMapIndex() ),
+					static_cast<unsigned int>( pReq->m_stOption.GetTeamMax() ) );
+	::Dispatcher::ICONSOLE()->Write( strMode );
 
 	i_pMemento->GetChannel()->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
 

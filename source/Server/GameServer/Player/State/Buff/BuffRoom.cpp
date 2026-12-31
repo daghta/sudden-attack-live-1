@@ -21,6 +21,7 @@
 #include "../../../Room/IProcess.h"
 #include "../../../Player/IResult.h"
 #include "../../../ICaster.h"
+#include "../../../../Dispatcher/IConsole.h"
 
 #include "../../../../Share/Packet/Builder.h"
 #include "../../../../Share/Packet/Service/Play.h"
@@ -351,7 +352,15 @@ BuffRoom::onPlay( Memento * i_pMemento )
 		break;
 	
 	default:
-		DEBUG_BREAK;
+		{
+			// Only RESPAWN and BOMB have a play state. For anything else say which
+			// mode arrived and stay where we are: DEBUG_BREAK is an INT 3 here and
+			// would take the whole server down instead of leaving the player put.
+			STRING strLog;
+			strLog.Printf( "BuffRoom : onPlay : no play state for mode %u\r\n",
+							static_cast<unsigned int>( i_pMemento->GetRoom()->GetOption().GetMode() ) );
+			::Dispatcher::ICONSOLE()->Output( strLog );
+		}
 		break;
 	}
 

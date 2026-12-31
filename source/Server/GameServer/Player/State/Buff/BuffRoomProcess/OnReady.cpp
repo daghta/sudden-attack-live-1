@@ -148,8 +148,14 @@ OnReady::doGame( Memento * i_pMemento )
 	}
 	else
 	{
-		::Dispatcher::ICONSOLE()->Output( STRING( "OnReady : Wrong Room Option Mode\r\n" ) );
-		DEBUG_BREAK;
+		// The 301 above carries no mode at all - host index, port, spectator flag and
+		// IP - so it has already gone out and the client can reach the host. What is
+		// missing is only the per-mode result packet, which RESPAWN and BOMB have.
+		// Log the mode and carry on; do not break into the debugger over it.
+		STRING strLog;
+		strLog.Printf( "OnReady : no result packet for mode %u\r\n",
+						static_cast<unsigned int>( i_pMemento->GetRoom()->GetOption().GetMode() ) );
+		::Dispatcher::ICONSOLE()->Output( strLog );
 	}
 
 	i_pMemento->GetPlayer()->GetResult()->Reset();
