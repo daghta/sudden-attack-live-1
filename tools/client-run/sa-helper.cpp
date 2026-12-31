@@ -670,8 +670,6 @@ static void CaptureClientWindow(const std::string& path) {
     // client renders 1024x768 here, so both scales are 1.28 and the picture is
     // the client area. If a run ever uses another size this line says whether
     // the scales diverged.
-    RECT wr;
-    GetWindowRect(hwnd, &wr);
     Log("geometry: client %dx%d, window %ldx%ld at (%ld,%ld), scale x %.4f y %.4f (800x600 design)",
         w, h, (long)(wr.right - wr.left), (long)(wr.bottom - wr.top), (long)wr.left, (long)wr.top,
         (double)w / 800.0, (double)h / 600.0);
