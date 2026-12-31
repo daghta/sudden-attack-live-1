@@ -62,6 +62,23 @@ listening socket is not a ready server: the port opens before the start-up
 queries finish, and run 52914382189 lost its first probe in exactly that gap.
 
 
+The probe sends the session trailer `10 10` after each packet, because that is
+what a real client sends: the helper's relay of the client in run 52835781840
+recorded its first bytes as `04 00 6f 00 10 10`, and the server's 112 as
+`24 00 70 00 ... 10 10`. Without the trailer the frame never completes, the
+server says nothing, and the session times out - which is exactly what run
+52915819936 showed: eight attempts, no "PreAuth 111 received" line in dbg.txt,
+and `OnTimeout` in Event.txt.
+
+## Execution order
+
+The steps run in this order, which is not their numbering: S1, S2, S6, S7 (the
+server build), S14 (the helper build), S3, S4, S5 (fetch and extract the
+client), S8-S13, S15, S16, S17. The two builds come first because neither needs
+the client, and a build failure then costs seconds instead of ten minutes. The
+numbers are kept as they are so the log, this file and earlier runs agree.
+
+
 ## The steps
 
 | # | step | produces | consumed by |

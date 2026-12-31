@@ -88,6 +88,71 @@ jobs:
           (Get-Process -Id $PID).SessionId
           Add-Content -Path C:\steps.log -Value "S2 ok"
 
+      - name: S6 Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: S7 Build Server.sln Debug x86 v143
+        shell: pwsh
+        run: |
+          Add-Content -Path C:\steps.log -Value "S6 ok"
+          Add-Content -Path C:\steps.log -Value "S7 start"
+          msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v143 /m /nologo /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "msbuild failed with $LASTEXITCODE" }
+          $exe = 'source/Server/Built/Debug/GameServer/GameServer.exe'
+          if (-not (Test-Path $exe)) { throw "GameServer.exe missing" }
+          Add-Content -Path C:\steps.log -Value "S7 ok"
+
+      - name: S14 Build the client helper
+        shell: pwsh
+        run: |
+          Add-Content -Path C:\steps.log -Value "S14 start"
+          Write-Host "about to build tools/client-run/sa-helper.cpp with cl.exe (x86) into $env:RUN_DIR"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw "vswhere found no Visual Studio with the C++ tools" }
+          Write-Host "Visual Studio: $vsPath"
+          $vcvars = Join-Path $vsPath 'VC\Auxiliary\Build\vcvarsall.bat'
+          $bat = "$env:RUN_DIR\build-helper.bat"
+          $lines = @(
+            '@echo off',
+            "call `"$vcvars`" x86 >nul",
+            'cd /d "%GITHUB_WORKSPACE%"',
+            "cl /nologo /EHsc /O2 /W3 tools\client-run\sa-helper.cpp /Fo:$env:RUN_DIR\ /Fe:$env:RUN_DIR\sa-helper.exe /link ws2_32.lib gdi32.lib user32.lib",
+            'echo CL_EXIT=%ERRORLEVEL%'
+          )
+          Set-Content -Path $bat -Value $lines -Encoding ascii
+          Write-Host "the batch this step runs:"
+          Get-Content $bat | Write-Host
+          & cmd.exe /c $bat
+          Write-Host "cmd.exe returned $LASTEXITCODE"
+
+          Write-Host "---- searching for sa-helper.exe under $env:RUN_DIR and $env:GITHUB_WORKSPACE ----"
+          $found = Get-ChildItem -Path $env:RUN_DIR, $env:GITHUB_WORKSPACE -Recurse -Filter 'sa-helper.exe' -ErrorAction SilentlyContinue
+          if (-not $found) { throw "THE HELPER DID NOT BUILD: no sa-helper.exe anywhere under $env:RUN_DIR or $env:GITHUB_WORKSPACE. cl.exe output is above." }
+          $found | ForEach-Object { Write-Host ("found: {0}  {1} bytes  {2}" -f $_.FullName, $_.Length, $_.LastWriteTime) }
+          $exe = $found | Select-Object -First 1
+          if ($exe.FullName -ne "$env:RUN_DIR\sa-helper.exe") {
+            Copy-Item $exe.FullName "$env:RUN_DIR\sa-helper.exe" -Force
+            Write-Host "copied it to $env:RUN_DIR\sa-helper.exe"
+          }
+          if (-not (Test-Path "$env:RUN_DIR\sa-helper.exe")) { throw "THE HELPER IS MISSING from $env:RUN_DIR after the build" }
+          Write-Host "helper ready at $env:RUN_DIR\sa-helper.exe ($((Get-Item "$env:RUN_DIR\sa-helper.exe").Length) bytes)"
+
+          # The sign-in service is the site's side of the chain: it checks the
+          # password and mints the launch ticket the game server consumes. It is
+          # started in S15, so its dependencies are installed here.
+          Write-Host "---- npm install for server/login ----"
+          Push-Location 'server\login'
+          try {
+            npm install --omit=dev --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw "npm install failed with $LASTEXITCODE" }
+          } finally { Pop-Location }
+          foreach ($m in 'mssql','express','express-rate-limit') {
+            if (-not (Test-Path "server\login\node_modules\$m")) { throw "THE SIGN-IN SERVICE CANNOT RUN: server\login\node_modules\$m is missing after npm install" }
+          }
+          Write-Host "sign-in service dependencies ready"
+          Add-Content -Path C:\steps.log -Value "S14 ok"
+
       - name: S3 Download the client archive (private repo parts, Drive behind a switch)
         shell: pwsh
         env:
@@ -248,20 +313,6 @@ jobs:
       # ---------------------------------------------------------------------
       # the server, exactly as run-server.yml builds and starts it
       # ---------------------------------------------------------------------
-
-      - name: S6 Set up MSBuild
-        uses: microsoft/setup-msbuild@v2
-
-      - name: S7 Build Server.sln Debug x86 v143
-        shell: pwsh
-        run: |
-          Add-Content -Path C:\steps.log -Value "S6 ok"
-          Add-Content -Path C:\steps.log -Value "S7 start"
-          msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v143 /m /nologo /v:minimal
-          if ($LASTEXITCODE -ne 0) { throw "msbuild failed with $LASTEXITCODE" }
-          $exe = 'source/Server/Built/Debug/GameServer/GameServer.exe'
-          if (-not (Test-Path $exe)) { throw "GameServer.exe missing" }
-          Add-Content -Path C:\steps.log -Value "S7 ok"
 
       - name: S8 Install SQL Server 2022 Express, TCP on 1433
         shell: pwsh
@@ -426,57 +477,6 @@ jobs:
           Get-Content "$run\Config.ini" | Write-Host
           Add-Content -Path C:\steps.log -Value "S13 ok"
 
-      - name: S14 Build the client helper
-        shell: pwsh
-        run: |
-          Add-Content -Path C:\steps.log -Value "S14 start"
-          Write-Host "about to build tools/client-run/sa-helper.cpp with cl.exe (x86) into $env:RUN_DIR"
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (-not $vsPath) { throw "vswhere found no Visual Studio with the C++ tools" }
-          Write-Host "Visual Studio: $vsPath"
-          $vcvars = Join-Path $vsPath 'VC\Auxiliary\Build\vcvarsall.bat'
-          $bat = "$env:RUN_DIR\build-helper.bat"
-          $lines = @(
-            '@echo off',
-            "call `"$vcvars`" x86 >nul",
-            'cd /d "%GITHUB_WORKSPACE%"',
-            "cl /nologo /EHsc /O2 /W3 tools\client-run\sa-helper.cpp /Fo:$env:RUN_DIR\ /Fe:$env:RUN_DIR\sa-helper.exe /link ws2_32.lib gdi32.lib user32.lib",
-            'echo CL_EXIT=%ERRORLEVEL%'
-          )
-          Set-Content -Path $bat -Value $lines -Encoding ascii
-          Write-Host "the batch this step runs:"
-          Get-Content $bat | Write-Host
-          & cmd.exe /c $bat
-          Write-Host "cmd.exe returned $LASTEXITCODE"
-
-          Write-Host "---- searching for sa-helper.exe under $env:RUN_DIR and $env:GITHUB_WORKSPACE ----"
-          $found = Get-ChildItem -Path $env:RUN_DIR, $env:GITHUB_WORKSPACE -Recurse -Filter 'sa-helper.exe' -ErrorAction SilentlyContinue
-          if (-not $found) { throw "THE HELPER DID NOT BUILD: no sa-helper.exe anywhere under $env:RUN_DIR or $env:GITHUB_WORKSPACE. cl.exe output is above." }
-          $found | ForEach-Object { Write-Host ("found: {0}  {1} bytes  {2}" -f $_.FullName, $_.Length, $_.LastWriteTime) }
-          $exe = $found | Select-Object -First 1
-          if ($exe.FullName -ne "$env:RUN_DIR\sa-helper.exe") {
-            Copy-Item $exe.FullName "$env:RUN_DIR\sa-helper.exe" -Force
-            Write-Host "copied it to $env:RUN_DIR\sa-helper.exe"
-          }
-          if (-not (Test-Path "$env:RUN_DIR\sa-helper.exe")) { throw "THE HELPER IS MISSING from $env:RUN_DIR after the build" }
-          Write-Host "helper ready at $env:RUN_DIR\sa-helper.exe ($((Get-Item "$env:RUN_DIR\sa-helper.exe").Length) bytes)"
-
-          # The sign-in service is the site's side of the chain: it checks the
-          # password and mints the launch ticket the game server consumes. It is
-          # started in S15, so its dependencies are installed here.
-          Write-Host "---- npm install for server/login ----"
-          Push-Location 'server\login'
-          try {
-            npm install --omit=dev --no-audit --no-fund
-            if ($LASTEXITCODE -ne 0) { throw "npm install failed with $LASTEXITCODE" }
-          } finally { Pop-Location }
-          foreach ($m in 'mssql','express','express-rate-limit') {
-            if (-not (Test-Path "server\login\node_modules\$m")) { throw "THE SIGN-IN SERVICE CANNOT RUN: server\login\node_modules\$m is missing after npm install" }
-          }
-          Write-Host "sign-in service dependencies ready"
-          Add-Content -Path C:\steps.log -Value "S14 ok"
-
       - name: S15 Run the server and the client together
         shell: pwsh
         run: |
@@ -563,8 +563,13 @@ jobs:
             $st = $tcp.GetStream()
             $st.ReadTimeout = 15000
 
-            # 111: word length 4, word command 111, no body (CShell 0x10155435)
-            $st.Write([byte[]](0x04,0x00,0x6F,0x00), 0, 4); $st.Flush()
+            # 111: word length 4, word command 111, no body (CShell 0x10155435),
+            # then the session trailer 10 10. The trailer is not optional: the
+            # helper's relay of a real client in run 52835781840 recorded the
+            # first client bytes as "04 00 6f 00 10 10", and without it the
+            # server reads a frame that never completes and answers nothing -
+            # which is what run 52915819936 spent eight attempts proving.
+            $st.Write([byte[]](0x04,0x00,0x6F,0x00,0x10,0x10), 0, 6); $st.Flush()
             $hdr = ReadExact $st 4
             $len1 = [BitConverter]::ToUInt16($hdr,0); $cmd1 = [BitConverter]::ToUInt16($hdr,2)
             if ($len1 -gt 4) { [void](ReadExact $st ($len1 - 4)) }
@@ -576,7 +581,9 @@ jobs:
             # as it does for the real ones.
             $p113 = New-Object byte[] 388
             $p113[0] = 0x84; $p113[1] = 0x01; $p113[2] = 0x71; $p113[3] = 0x00
-            $st.Write($p113, 0, 388); $st.Flush()
+            $st.Write($p113, 0, 388)
+            $st.Write([byte[]](0x10,0x10), 0, 2)
+            $st.Flush()
             $hdr2 = ReadExact $st 4
             $len2 = [BitConverter]::ToUInt16($hdr2,0); $cmd2 = [BitConverter]::ToUInt16($hdr2,2)
             $body2 = if ($len2 -gt 4) { ReadExact $st ($len2 - 4) } else { New-Object byte[] 0 }

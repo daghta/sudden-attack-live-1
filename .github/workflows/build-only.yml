@@ -1,0 +1,199 @@
+name: build-only
+
+# The cheap gate. Everything that failed in the client runs this morning -
+# the server build, the helper link, the database scripts - fails here in about
+# two minutes, without downloading or extracting the 5.5 GB client. When this is
+# green, dispatch client-run for the client phase itself.
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'source/**'
+      - 'sql/**'
+      - 'tools/client-run/**'
+      - '.github/workflows/build-only.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the server and the helper, then the database
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      SA_PASSWORD: 'SaTest!2026pw'
+      SERVER_IP: '127.0.0.1'
+      SERVER_PORT: '12000'
+      RUN_DIR: 'C:\sa-run'
+
+    steps:
+      - name: S1 Checkout
+        uses: actions/checkout@v4
+
+      - name: S2 Print the checklist and report the machine
+        shell: pwsh
+        run: |
+          Add-Content -Path C:\steps.log -Value "S1 ok"
+          Add-Content -Path C:\steps.log -Value "S2 start"
+          Write-Host "---- tools/client-run/STEPS.md, the checklist this run follows ----"
+          if (-not (Test-Path 'tools/client-run/STEPS.md')) { throw "tools/client-run/STEPS.md is missing: this run has no checklist to follow, so it does not start" }
+          Get-Content 'tools/client-run/STEPS.md' | Write-Host
+          Write-Host "runner: $env:IMAGE_OS / $env:RUNNER_ARCH"
+          Get-PSDrive C | Format-List Name, Used, Free | Out-String | Write-Host
+          Write-Host "7-Zip:"
+          Get-ChildItem 'C:\Program Files\7-Zip\7z.exe' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName) $($_.VersionInfo.FileVersion)" }
+          Write-Host "display adapters:"
+          Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, VideoModeDescription | Format-List | Out-String | Write-Host
+          Write-Host "session:"
+          (Get-Process -Id $PID).SessionId
+          Add-Content -Path C:\steps.log -Value "S2 ok"
+
+      - name: S6 Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: S7 Build Server.sln Debug x86 v143
+        shell: pwsh
+        run: |
+          Add-Content -Path C:\steps.log -Value "S6 ok"
+          Add-Content -Path C:\steps.log -Value "S7 start"
+          msbuild "source/Server/Server.sln" /p:Configuration=Debug /p:Platform=x86 /p:PlatformToolset=v143 /m /nologo /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "msbuild failed with $LASTEXITCODE" }
+          $exe = 'source/Server/Built/Debug/GameServer/GameServer.exe'
+          if (-not (Test-Path $exe)) { throw "GameServer.exe missing" }
+          Add-Content -Path C:\steps.log -Value "S7 ok"
+
+      - name: S14 Build the client helper
+        shell: pwsh
+        run: |
+          Add-Content -Path C:\steps.log -Value "S14 start"
+          Write-Host "about to build tools/client-run/sa-helper.cpp with cl.exe (x86) into $env:RUN_DIR"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw "vswhere found no Visual Studio with the C++ tools" }
+          Write-Host "Visual Studio: $vsPath"
+          $vcvars = Join-Path $vsPath 'VC\Auxiliary\Build\vcvarsall.bat'
+          $bat = "$env:RUN_DIR\build-helper.bat"
+          $lines = @(
+            '@echo off',
+            "call `"$vcvars`" x86 >nul",
+            'cd /d "%GITHUB_WORKSPACE%"',
+            "cl /nologo /EHsc /O2 /W3 tools\client-run\sa-helper.cpp /Fo:$env:RUN_DIR\ /Fe:$env:RUN_DIR\sa-helper.exe /link ws2_32.lib gdi32.lib user32.lib",
+            'echo CL_EXIT=%ERRORLEVEL%'
+          )
+          Set-Content -Path $bat -Value $lines -Encoding ascii
+          Write-Host "the batch this step runs:"
+          Get-Content $bat | Write-Host
+          & cmd.exe /c $bat
+          Write-Host "cmd.exe returned $LASTEXITCODE"
+
+          Write-Host "---- searching for sa-helper.exe under $env:RUN_DIR and $env:GITHUB_WORKSPACE ----"
+          $found = Get-ChildItem -Path $env:RUN_DIR, $env:GITHUB_WORKSPACE -Recurse -Filter 'sa-helper.exe' -ErrorAction SilentlyContinue
+          if (-not $found) { throw "THE HELPER DID NOT BUILD: no sa-helper.exe anywhere under $env:RUN_DIR or $env:GITHUB_WORKSPACE. cl.exe output is above." }
+          $found | ForEach-Object { Write-Host ("found: {0}  {1} bytes  {2}" -f $_.FullName, $_.Length, $_.LastWriteTime) }
+          $exe = $found | Select-Object -First 1
+          if ($exe.FullName -ne "$env:RUN_DIR\sa-helper.exe") {
+            Copy-Item $exe.FullName "$env:RUN_DIR\sa-helper.exe" -Force
+            Write-Host "copied it to $env:RUN_DIR\sa-helper.exe"
+          }
+          if (-not (Test-Path "$env:RUN_DIR\sa-helper.exe")) { throw "THE HELPER IS MISSING from $env:RUN_DIR after the build" }
+          Write-Host "helper ready at $env:RUN_DIR\sa-helper.exe ($((Get-Item "$env:RUN_DIR\sa-helper.exe").Length) bytes)"
+
+          # The sign-in service is the site's side of the chain: it checks the
+          # password and mints the launch ticket the game server consumes. It is
+          # started in S15, so its dependencies are installed here.
+          Write-Host "---- npm install for server/login ----"
+          Push-Location 'server\login'
+          try {
+            npm install --omit=dev --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw "npm install failed with $LASTEXITCODE" }
+          } finally { Pop-Location }
+          foreach ($m in 'mssql','express','express-rate-limit') {
+            if (-not (Test-Path "server\login\node_modules\$m")) { throw "THE SIGN-IN SERVICE CANNOT RUN: server\login\node_modules\$m is missing after npm install" }
+          }
+          Write-Host "sign-in service dependencies ready"
+          Add-Content -Path C:\steps.log -Value "S14 ok"
+
+      - name: S8 Install SQL Server 2022 Express, TCP on 1433
+        shell: pwsh
+        run: |
+          Add-Content -Path C:\steps.log -Value "S8 start"
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force C:\sql | Out-Null
+          $installer = 'C:\sql\SQLEXPR_x64_ENU.exe'
+          Invoke-WebRequest -Uri 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLEXPR_x64_ENU.exe' -OutFile $installer
+          $args = @(
+            '/Q','/IACCEPTSQLSERVERLICENSETERMS','/ACTION=Install','/FEATURES=SQLENGINE',
+            '/INSTANCENAME=MSSQLSERVER','/INSTANCEID=MSSQLSERVER','/SECURITYMODE=SQL',
+            "/SAPWD=$env:SA_PASSWORD",'/TCPENABLED=1','/NPENABLED=0',
+            '/SQLSVCACCOUNT="NT AUTHORITY\NETWORK SERVICE"',
+            '/SQLSYSADMINACCOUNTS="BUILTIN\Administrators"',
+            '/SQLCOLLATION=SQL_Latin1_General_CP1_CI_AS','/UPDATEENABLED=0'
+          )
+          $p = Start-Process -FilePath $installer -ArgumentList $args -Wait -PassThru -NoNewWindow
+          Write-Host "setup exit code: $($p.ExitCode)"
+          if ($p.ExitCode -notin @(0, 3010)) { throw "SQL Server setup failed with exit code $($p.ExitCode)" }
+
+          $instKey = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server' |
+                     Where-Object { $_.PSChildName -like 'MSSQL1*.MSSQLSERVER' } | Select-Object -First 1
+          if (-not $instKey) { throw "no MSSQL1x.MSSQLSERVER instance key found" }
+          $tcp = "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$($instKey.PSChildName)\MSSQLServer\SuperSocketNetLib\Tcp"
+          Set-ItemProperty -Path $tcp -Name Enabled -Value 1 -Type DWord
+          Set-ItemProperty -Path "$tcp\IPAll" -Name TcpPort -Value '1433'
+          Set-ItemProperty -Path "$tcp\IPAll" -Name TcpDynamicPorts -Value ''
+          Restart-Service MSSQLSERVER -Force
+          $listening = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 2
+            if (Get-NetTCPConnection -LocalPort 1433 -State Listen -ErrorAction SilentlyContinue) { $listening = $true; break }
+          }
+          if (-not $listening) { throw "SQL Server is not listening on 1433" }
+          Write-Host "SQL Server is listening on 1433"
+          Add-Content -Path C:\steps.log -Value "S8 ok"
+
+      - name: S9 Locate sqlcmd
+        shell: pwsh
+        run: |
+          Add-Content -Path C:\steps.log -Value "S9 start"
+          $sqlcmd = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter sqlcmd.exe -ErrorAction SilentlyContinue |
+                    Select-Object -First 1 -ExpandProperty FullName
+          if (-not $sqlcmd) { throw "sqlcmd.exe not found" }
+          "SQLCMD=$sqlcmd" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Add-Content -Path C:\steps.log -Value "S9 ok"
+
+      - name: S10 Create LOW_DB and SALOGDB and run the repo's scripts
+        shell: pwsh
+        run: |
+          Add-Content -Path C:\steps.log -Value "S10 start"
+          $ErrorActionPreference = 'Stop'
+          $s = "tcp:$($env:SERVER_IP),1433"
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('LOW_DB') IS NOT NULL BEGIN ALTER DATABASE LOW_DB SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE LOW_DB; END; IF DB_ID('SALOGDB') IS NOT NULL BEGIN ALTER DATABASE SALOGDB SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE SALOGDB; END;"
+          if ($LASTEXITCODE -ne 0) { throw "dropping the databases failed" }
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('LOW_DB') IS NULL CREATE DATABASE LOW_DB;"
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('SALOGDB') IS NULL CREATE DATABASE SALOGDB;"
+          function Invoke-Script([string]$file, [string]$db) {
+            Write-Host "==== $file -> $db"
+            & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d $db -b -r1 -f 65001 -i $file
+            if ($LASTEXITCODE -ne 0) { throw "$file failed with exit code $LASTEXITCODE" }
+          }
+          # 003 and 004 come after 09: SA_EnsureGameRow in 003 reads MB_USR, and
+          # both files are what the game server's login now depends on.
+          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','18_ach_client','08_sap_login','09_accounts_schema','10_level_seed','11_lowdb_procedures','003_launch_ticket','004_ticket_consume_by_ip') { Invoke-Script "sql\$f.sql" 'LOW_DB' }
+          foreach ($f in '12_salogdb_procedures','14_salogdb_room_log','15_salogdb_serverstatus_log') { Invoke-Script "sql\$f.sql" 'SALOGDB' }
+          Invoke-Script 'sql\13_lowdb_procedures_adapted.sql' 'LOW_DB'
+          Invoke-Script 'sql\16_mblogin_14params.sql' 'LOW_DB'
+          Write-Host "all scripts applied"
+          Add-Content -Path C:\steps.log -Value "S10 ok"
+
+      - name: S11 Seed the server row and account 1
+        shell: pwsh
+        run: |
+          Add-Content -Path C:\steps.log -Value "S11 start"
+          $ErrorActionPreference = 'Stop'
+          $s = "tcp:$($env:SERVER_IP),1433"
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -v ServerIP=$env:SERVER_IP ServerPort=$env:SERVER_PORT -i 'run\seed_test_account.sql'
+          if ($LASTEXITCODE -ne 0) { throw "seeding failed with exit code $LASTEXITCODE" }
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -Q "SET NOCOUNT ON; SELECT ServerID, ServerName, ServerIP, ServerPort FROM dbo.ServerStatus; SELECT user_no, user_id, user_nick, login_flag FROM dbo.MB_USR;"
+          Add-Content -Path C:\steps.log -Value "S11 ok"
