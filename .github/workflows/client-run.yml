@@ -754,7 +754,7 @@ jobs:
             Write-Host "######## phase $phase ########"
             if (Test-Path "$game\error.log") { Remove-Item "$game\error.log" -Force }
             $before = (Get-Content "$run\Event.txt" -ErrorAction SilentlyContinue | Measure-Object -Line).Lines
-            $secs = 110
+            $secs = 240
             if ($phase -eq 'shim') { $secs = 90 }
 
             $ini = @(
@@ -767,6 +767,7 @@ jobs:
               'local_port = 0',
               "mode = $phase",
               "run_seconds = $secs",
+              "screenshot_every_seconds = 15",
               "log_path = $run\sa-helper-$phase.log",
               '# The click path, in rectangles read off screen-201.bmp. rect:x,y,w,h',
               '# is the button box in the 1024x768 client area; the helper clicks its',
@@ -804,7 +805,9 @@ jobs:
             } else {
               Write-Host "client pid=$($client.Id) started after ${i}s"
               $seen = @{}
-              for ($t = 0; $t -lt 20; $t++) {
+              # The watch has to last as long as the window does, or the socket
+              # series stops before the client finishes loading.
+              for ($t = 0; $t -lt [int]($secs / 5); $t++) {
                 Start-Sleep -Seconds 5
                 $client = Get-Process -Id $client.Id -ErrorAction SilentlyContinue
                 if (-not $client) { Write-Host "the client exited at $((($t + 1) * 5))s"; break }
@@ -821,8 +824,11 @@ jobs:
                 # Sample while the client is alive: the post-window check can only
                 # see what survived, and a host that lives inside this process and
                 # dies with the session would look like nothing at all.
-                if ($t -eq 5) {
-                  Write-Host "==== sockets while the client is alive (t=30s, $phase) ===="
+                # Every 15 s, not once: a host that opens a socket and a client
+                # that is actually working both show up as a series and not as a
+                # snapshot, and a series also says when a socket appears.
+                if (($t % 3) -eq 2) {
+                  Write-Host "==== sockets while the client is alive (t=$((($t + 1) * 5))s, $phase) ===="
                   Write-Host ("  threads={0} cpu={1} ws={2}MB title='{3}'" -f $client.Threads.Count, $client.CPU, [math]::Round($client.WorkingSet64 / 1MB, 1), $client.MainWindowTitle)
                   Write-Host "  ---- TCP ----"
                   Get-NetTCPConnection -OwningProcess $client.Id -ErrorAction SilentlyContinue |

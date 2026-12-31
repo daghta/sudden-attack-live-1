@@ -472,6 +472,24 @@ static int WriteBmp(const std::string& path, HDC hdc, int w, int h) {
     return varied ? 1 : 2;
 }
 
+// A single picture answers "what is on screen"; a series answers "is it moving,
+// where does it stop, and does it restart", which is the question a loading
+// screen asks. screenshot_every_seconds drives this, and each file carries the
+// elapsed seconds so the order is readable without the log.
+static void CaptureClientWindow(const std::string& path);
+
+static void SeriesCapture(int everySeconds, std::string dir, DWORD startTick) {
+    for (int i = 1; ; i++) {
+        Sleep((DWORD)(everySeconds * 1000));
+        DWORD elapsed = (GetTickCount() - startTick) / 1000;
+        char name[64];
+        _snprintf_s(name, sizeof name, _TRUNCATE, "\\screen-series-%04lus.bmp", (unsigned long)elapsed);
+        std::string path = dir + name;
+        Log("screenshot: series frame %d at %lus", i, (unsigned long)elapsed);
+        CaptureClientWindow(path);
+    }
+}
+
 static void CaptureClientWindow(const std::string& path) {
     HWND hwnd = FindClientWindow();
     if (!hwnd) { Log("screenshot: the client has no window, nothing captured"); return; }
@@ -814,6 +832,7 @@ int main(int argc, char** argv) {
     std::string shotDelayS = Get(kv, "screenshot_delay_ms", "800");
     std::string shotPath = Get(kv, "screenshot_path", (dir + "\\client-window.bmp").c_str());
     std::string relaySecondS = Get(kv, "relay_second_port", "1");
+    std::string shotEveryS = Get(kv, "screenshot_every_seconds", "0");
 
     int gamePort = atoi(gamePortS.c_str());
     int localPortWanted = atoi(localPortS.c_str());
@@ -828,6 +847,11 @@ int main(int argc, char** argv) {
     Log("mode: %s", shim ? "shim (answers 111/112/113 itself)" : "direct (relay only)");
     g_instance = instanceS;
     bool relaySecond = (relaySecondS != "0");
+    int shotEvery = atoi(shotEveryS.c_str());
+    if (shotEvery > 0) {
+        Log("screenshot: series capture every %d s into %s", shotEvery, dir.c_str());
+        std::thread(SeriesCapture, shotEvery, dir, GetTickCount()).detach();
+    }
     Log("instance: '%s', relay_second_port: %s", instanceS.c_str(), relaySecond ? "yes" : "no");
 
     // screenshot_after_cmd takes a comma-separated list, so one run can capture
