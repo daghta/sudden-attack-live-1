@@ -1174,11 +1174,18 @@ jobs:
           # inventory family are not documented yet, and the only copy of the
           # binary is the one this run extracts. 3.9 MB, so it rides in the
           # artifact instead of being re-downloaded for every analysis.
-          $cshell = Join-Path $game 'CShell.dll'
-          if (Test-Path $cshell) {
-            Copy-Item $cshell "$run\CShell.dll" -Force
-            Write-Host ("CShell.dll copied: {0} bytes" -f (Get-Item "$run\CShell.dll").Length)
-          } else { Write-Host "CShell.dll not present in the extracted tree" }
+          # Two different DLLs share this name: the SAREVO root one (the
+          # launcher's, 4,669,440 bytes) and game\CShell.dll (3,973,120 bytes,
+          # md5 5467eece... - the one the packet work is read from). Copy both,
+          # named for where they came from, so no analysis starts on the wrong
+          # binary. The game one is also listed directly in the artifact, so it
+          # survives a run that dies before this point.
+          foreach ($pair in @(@("$game\CShell.dll", "$run\CShell-root.dll"), @("$game\game\CShell.dll", "$run\CShell-game.dll"))) {
+            if (Test-Path $pair[0]) {
+              Copy-Item $pair[0] $pair[1] -Force
+              Write-Host ("{0} -> {1}  {2} bytes" -f $pair[0], $pair[1], (Get-Item $pair[1]).Length)
+            } else { Write-Host ("missing: " + $pair[0]) }
+          }
 
           Write-Host "==== dbg.txt (whole file) ===="
           if (Test-Path "$run\dbg.txt") { Get-Content "$run\dbg.txt" | Write-Host }
@@ -1238,7 +1245,9 @@ jobs:
             C:\sa-run\object-lto-swap.txt
             C:\sa-run\Object.lto.orig
             C:\sa-run\SA_SCRIPTS.REZ
-            C:\sa-run\CShell.dll
+            C:\sa-run\CShell-root.dll
+            C:\sa-run\CShell-game.dll
+            C:\sa-client\unpack\SAREVO\game\CShell.dll
           if-no-files-found: warn
 
       - name: S17 Print the checklist with each step's outcome
