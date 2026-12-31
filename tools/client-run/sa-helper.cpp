@@ -165,10 +165,12 @@ struct ClickStep {
     int afterCmd = 0;
     int waitMs = 1000;
     std::string label;
+    std::string uiKey;      // when set, the rect is read from the client's own ui file by this key
 };
 
 static volatile LONG g_lastServerCmd = 0;
 static DWORD g_childPid = 0;
+static std::string g_clientDir;
 
 static ClickStep ParseClick(const std::string& v, bool& ok) {
     ClickStep s;
@@ -188,6 +190,16 @@ static ClickStep ParseClick(const std::string& v, bool& ok) {
     if (p4 != std::string::npos) s.label = v.substr(p4 + 1);
     if (s.waitMs < 0) s.waitMs = 0;
     if (s.label.empty()) s.label = "click";
+
+    // A rect field of the form ui:<KEY> is not a rect: it is the key the
+    // client itself uses for that button, and the rect is read from the
+    // client's own ui file at click time. A number we typed is worth less
+    // than a number the client shipped.
+    if (rect.compare(0, 3, "ui:") == 0) {
+        s.uiKey = rect.substr(3);
+        ok = !s.uiKey.empty();
+        return s;
+    }
 
     int vals[4] = { 0, 0, 0, 0 };
     int n = 0;
@@ -242,6 +254,68 @@ static HWND FindClientWindow() {
     ctx.area = 0;
     EnumWindows(FindClientWindowProc, (LPARAM)&ctx);
     return ctx.best;
+}
+
+// Read a button's rect out of the client's own ui files: the key is a string
+// the DLL pushes at 0x10065401 (BtnSERVERRt), 0x1008aeef (BtnCreateRoomRt),
+// 0x1009a874 (BtnReadyRt), 0x1009b57b (BtnStartGameN), 0x102677e8
+// (TBtnClanRt), and the numbers live in the client tree, not in the DLL.
+//
+// The format of those files is not known here, so this does not assume one: it
+// finds the line that carries the key, then takes the first four integers on
+// it as left, top, right, bottom, and logs the whole line so a wrong parse is
+// visible in the log rather than silent.
+static bool ResolveUiRect(const std::string& root, const std::string& key, int out[4], std::string& where) {
+    std::vector<std::string> dirs;
+    dirs.push_back(root);
+    for (size_t d = 0; d < dirs.size() && d < 4096; ++d) {
+        std::string pattern = dirs[d] + "\\*";
+        WIN32_FIND_DATAA fd;
+        HANDLE h = FindFirstFileA(pattern.c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) continue;
+        do {
+            std::string name = fd.cFileName;
+            if (name == "." || name == "..") continue;
+            std::string full = dirs[d] + "\\" + name;
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                dirs.push_back(full);
+                continue;
+            }
+            std::string lower = name;
+            for (auto& c : lower) c = (char)tolower((unsigned char)c);
+            if (lower.size() < 4 || lower.substr(lower.size() - 4) != ".txt") continue;
+
+            FILE* f = nullptr;
+            if (fopen_s(&f, full.c_str(), "rb") != 0 || !f) continue;
+            char line[2048];
+            bool hit = false;
+            while (!hit && fgets(line, sizeof line, f)) {
+                std::string ln(line);
+                if (ln.find(key) == std::string::npos) continue;
+                // first four integers on the line
+                int vals[4] = { 0, 0, 0, 0 };
+                int n = 0;
+                const char* p = ln.c_str();
+                while (*p && n < 4) {
+                    if (*p == '-' || (*p >= '0' && *p <= '9')) {
+                        char* end = nullptr;
+                        long v = strtol(p, &end, 10);
+                        if (end != p) { vals[n++] = (int)v; p = end; continue; }
+                    }
+                    ++p;
+                }
+                if (n < 4) continue;
+                out[0] = vals[0]; out[1] = vals[1]; out[2] = vals[2]; out[3] = vals[3];
+                where = full + ": " + ln;
+                while (!where.empty() && (where.back() == '\r' || where.back() == '\n')) where.pop_back();
+                hit = true;
+            }
+            fclose(f);
+            if (hit) return true;
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+    return false;
 }
 
 static void ClickCentre(HWND hwnd, const ClickStep& s) {
@@ -299,7 +373,21 @@ static void ClickLoop(std::vector<ClickStep> steps) {
             Log("click %zu/%zu: the client has no window, skipping '%s'", i + 1, steps.size(), s.label.c_str());
             continue;
         }
-        ClickCentre(hwnd, s);
+
+        ClickStep use = s;
+        if (!use.uiKey.empty()) {
+            int r[4] = { 0, 0, 0, 0 };
+            std::string where;
+            if (!ResolveUiRect(g_clientDir, use.uiKey, r, where)) {
+                Log("click %zu/%zu: the key '%s' is not in any txt file under %s, skipping '%s'",
+                    i + 1, steps.size(), use.uiKey.c_str(), g_clientDir.c_str(), use.label.c_str());
+                continue;
+            }
+            use.left = r[0]; use.top = r[1]; use.right = r[2]; use.bottom = r[3];
+            Log("click %zu/%zu: '%s' rect %d,%d,%d,%d from %s",
+                i + 1, steps.size(), use.uiKey.c_str(), use.left, use.top, use.right, use.bottom, where.c_str());
+        }
+        ClickCentre(hwnd, use);
     }
 
     Log("click list finished (%zu steps)", steps.size());
@@ -570,8 +658,13 @@ int main(int argc, char** argv) {
         ClickStep st = ParseClick(it->second, ok);
         if (!ok) { Log("ini %s is not a click step: '%s'", key, it->second.c_str()); continue; }
         clicks.push_back(st);
-        Log("click step %d: screen %d, rect %d,%d,%d,%d, after server cmd %d, wait %d ms, '%s'",
-            i, st.screen, st.left, st.top, st.right, st.bottom, st.afterCmd, st.waitMs, st.label.c_str());
+        if (!st.uiKey.empty()) {
+            Log("click step %d: screen %d, rect from ui key '%s', after server cmd %d, wait %d ms, '%s'",
+                i, st.screen, st.uiKey.c_str(), st.afterCmd, st.waitMs, st.label.c_str());
+        } else {
+            Log("click step %d: screen %d, rect %d,%d,%d,%d, after server cmd %d, wait %d ms, '%s'",
+                i, st.screen, st.left, st.top, st.right, st.bottom, st.afterCmd, st.waitMs, st.label.c_str());
+        }
     }
     Log("click list: %zu step(s)", clicks.size());
 
@@ -675,6 +768,7 @@ int main(int argc, char** argv) {
     Log("client started, pid %lu", pi.dwProcessId);
 
     g_childPid = pi.dwProcessId;
+    g_clientDir = gameDir;
     if (!clicks.empty()) {
         std::thread(ClickLoop, clicks).detach();
         Log("click list started");
