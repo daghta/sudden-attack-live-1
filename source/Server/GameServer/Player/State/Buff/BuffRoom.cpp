@@ -131,7 +131,7 @@ BuffRoom::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		// client has a separate exit for it from screen 10 (571), which is
 		// the room screen, so the clan commands are handed to the lobby's
 		// clan handling from here as well.
-		LOBBY()->OnClanPacket( i_pMemento, i_pPacket );
+		::GameServer::Player::State::Login::LOBBY()->OnClanPacket( i_pMemento, i_pPacket );
 		return TRUE;
 	}
 
