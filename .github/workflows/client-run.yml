@@ -1144,6 +1144,22 @@ jobs:
           if (Test-Path "$run\dbg.txt") { Get-Content "$run\dbg.txt" | Write-Host }
           Add-Content -Path C:\steps.log -Value "S15 ok"
 
+      - name: S15b Print the clan rows, whatever S15 did
+        if: always()
+        shell: pwsh
+        run: |
+          # The dump lives here, not inside S15, because a run that creates a
+          # clan can still fail afterwards - in run 53014037414 the client
+          # showed "Clan 'EGYPT' has been created successfully" and then died
+          # with 0xc0000005 when the clan page was reopened - and then the rows,
+          # which are the only proof of persistence, would never be printed.
+          # if: always() means the tables are read even when the client died,
+          # which is exactly when the answer matters most.
+          $ErrorActionPreference = 'Continue'
+          Write-Host "==== SA_CLAN and SA_CLAN_MEMBER in the database ===="
+          & $env:SQLCMD -S "127.0.0.1,1433" -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -W -s "|" -Q "SELECT clan_no, clan_name, leader_no, create_time FROM dbo.SA_CLAN ORDER BY clan_no; SELECT user_no, clan_no, clan_rank, win, lose, join_time FROM dbo.SA_CLAN_MEMBER ORDER BY clan_no, user_no; SELECT 'SA_CLAN rows' AS what, COUNT(*) AS n FROM dbo.SA_CLAN; SELECT 'SA_CLAN_MEMBER rows' AS what, COUNT(*) AS n FROM dbo.SA_CLAN_MEMBER;"
+          if ($LASTEXITCODE -ne 0) { Write-Host "the clan tables could not be read (exit $LASTEXITCODE)" }
+
       - name: S16 Upload the evidence
         if: always()
         uses: actions/upload-artifact@v4
