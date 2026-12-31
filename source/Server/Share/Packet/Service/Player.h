@@ -81,6 +81,16 @@ struct SN_EnterLobby
 	typedef					::LogicObject::Player::Type
 							TYPE;
 
+	// The deployed client reads the nick at +0x29, not at +0xc where the 2009
+	// struct puts it, and it reads an 11-byte blob at +0x52 after the nick
+	// (handler 0x101574d1: &+0x29 is the nick pointer, &+0x52 the blob, and the
+	// twelve arguments go to 0x1008aaa0, which builds a 0x68-byte user object).
+	//
+	// The fields the 2009 struct has keep their offsets - index at +4, grade at
+	// +8, team at +9, state at +0xa, captain at +0xb - and the bytes between
+	// them and the nick are seven dwords and a byte whose meaning is NOT
+	// established. They are carried as zero. What each one does is not guessed
+	// here: the client will draw the row from whatever they encode.
 	void					SetNick( const char * i_strNick )
 	{
 		int i;
@@ -94,15 +104,43 @@ struct SN_EnterLobby
 		}
 		m_strNick[ TYPE::s_nUserNick - 1 ] = '\0';
 
-		this->SetLength( sizeof( SN_EnterLobby ) - ( TYPE::s_nUserNick - 1 - i ) );
+		// No trimming: the blob at +0x52 sits after the nick, so the packet is
+		// always the full 0x5d bytes and the nick's tail stays zero.
+		this->SetLength( sizeof( SN_EnterLobby ) );
+
+		// The unknown fields are zeroed here so every sender gets the same
+		// packet: Build<> only sets the length and the command, so without
+		// this they would carry whatever the previous packet left in the
+		// builder's static buffer.
+		m_nExtra0c				= 0;
+		m_nExtra10				= 0;
+		m_nExtra14				= 0;
+		m_nExtra18				= 0;
+		m_nExtra1c				= 0;
+		m_nExtra20				= 0;
+		m_nExtra24				= 0;
+		m_byExtra28				= 0;
+		for( int b = 0; b < 11; b++ )
+		{
+			m_byBlob52[ b ]		= 0;
+		}
 	}
 
-	int						m_nIndex;
-	unsigned char			m_byGrade;
-	unsigned char			m_byTeam;
-	unsigned char			m_byState;
-	bool					m_bCaptain;
-	char					m_strNick[ TYPE::s_nUserNick ];
+	int						m_nIndex;			// +0x04
+	unsigned char			m_byGrade;			// +0x08
+	unsigned char			m_byTeam;			// +0x09
+	unsigned char			m_byState;			// +0x0a
+	bool					m_bCaptain;			// +0x0b
+	int						m_nExtra0c;			// +0x0c  unknown, this build only
+	int						m_nExtra10;			// +0x10  unknown
+	int						m_nExtra14;			// +0x14  unknown
+	int						m_nExtra18;			// +0x18  unknown
+	int						m_nExtra1c;			// +0x1c  unknown
+	int						m_nExtra20;			// +0x20  unknown
+	int						m_nExtra24;			// +0x24  unknown
+	unsigned char			m_byExtra28;		// +0x28  unknown
+	char					m_strNick[ TYPE::s_nUserNick ];	// +0x29
+	unsigned char			m_byBlob52[ 11 ];	// +0x52  unknown, this build only
 
 };
 

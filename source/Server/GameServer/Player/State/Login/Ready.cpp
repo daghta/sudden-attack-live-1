@@ -269,14 +269,37 @@ RETURN:
 	// counter. 601 (handler 0x10157400) is something else and is not part of
 	// the list.
 	//
-	// 502's field meanings are only partly read, so the user count is 0 and no
-	// 502 is sent. Claiming the lobby count without sending that many 502s is
-	// what would hang the client.
-	pAck->m_nUserCount		= 0;
+	// The joiner is not in the lobby yet at this point (onJoin adds the player
+	// after this call), so the count is the players already there.
+	INT nUsers				= 0;
+	IPlayer * pUser			= i_pChannel->GetLobby()->GetFirstPlayer();
+	while( pUser != NULL )
+	{
+		nUsers ++;
+		pUser				= i_pChannel->GetLobby()->GetNextPlayer();
+	}
+	pAck->m_nUserCount		= static_cast<short>( nUsers );
 
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
 
 	this->castRoomList( i_pMemento, i_pChannel );
+
+	// One 502 per user, in the same order the count was taken.
+	namespace				P = ::Packet::Service::Player;
+	pUser					= i_pChannel->GetLobby()->GetFirstPlayer();
+	while( pUser != NULL )
+	{
+		P::SN_EnterLobby * pNoti	= ::Packet::Builder::Build<P::SN_EnterLobby>();
+		pNoti->m_nIndex			= pUser->GetIndex();
+		pNoti->m_byGrade		= pUser->GetMemento()->GetStock().m_byGrade;
+		pNoti->m_byTeam			= static_cast<unsigned char>( pUser->GetMemento()->GetTeam() );
+		pNoti->m_byState		= static_cast<unsigned char>( pUser->GetState() );
+		pNoti->m_bCaptain		= ( pUser == i_pChannel->GetLobby()->GetCaptain() );
+		pNoti->SetNick( pUser->GetMemento()->GetStock().GetNick() );
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
+
+		pUser					= i_pChannel->GetLobby()->GetNextPlayer();
+	}
 }
 
 inline CBYTE
