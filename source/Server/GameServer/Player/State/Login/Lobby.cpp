@@ -19,9 +19,6 @@
 #include "../../../../Share/Packet/Service/Player.h"
 #include "../../../../Share/Packet/Service/Achievement.h"
 #include "../../Achievement/Cast.h"
-#include "../../Clan/Cast.h"
-#include "../../../Query.h"
-#include "../../../../Dispatcher/IQuery.h"
 #include "../../../../Share/Packet/Service/Room.h"
 #include "../../../../Share/Packet/Service/Channel.h"
 #include "../../../../Share/Packet/Service/Play.h"
@@ -660,251 +657,6 @@ clearClanBody( void * i_pPacket, size_t i_nSize )
 
 } /* namespace */
 
-// ---------------------------------------------------------------------------
-//  One place per clan procedure. Each handler changes the store, answers the
-//  client, and then calls one of these so the change is written down. The
-//  answer never waits for the database: a stored procedure that fails is a
-//  line in the log, not a player left looking at a frozen page.
-// ---------------------------------------------------------------------------
-typedef					::Dispatcher::IQuery
-						CLANQUERY;
-
-static bool
-requestClanInfo( Memento * i_pMemento )
-{
-	typedef				Query::Result
-						RESULT;
-
-	INT nInt			= -99;
-
-	try
-	{
-		CLANQUERY * pQuery = CLANQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_CLAN_INFO_READ );
-
-		pQuery->GetLog().Printf( "%s\r\n", i_pMemento->GetUserNo().GetCSTR() );
-
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_INFO_R" ) );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 2000 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
-
-		CLANQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
-	}
-	catch( ... )
-	{
-		return false;
-	}
-	return true;
-}
-
-static bool
-requestClanCreate( Memento * i_pMemento, const char * i_strName )
-{
-	typedef				Query::Result
-						RESULT;
-
-	INT nInt			= -99;
-	INT nClanNo			= 0;
-
-	try
-	{
-		CLANQUERY * pQuery = CLANQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_CLAN_CREATE );
-
-		pQuery->GetLog().Printf( "%s\t%s\r\n", i_pMemento->GetUserNo().GetCSTR(), i_strName );
-
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_C" ) );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_name" ), STRING( i_strName ), TRUE, 20 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_nick" ), STRING( i_pMemento->GetStock().GetNick() ), TRUE, 40 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@o_clan_no" ), nClanNo, FALSE );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
-
-		CLANQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
-	}
-	catch( ... )
-	{
-		return false;
-	}
-	return true;
-}
-
-static bool
-requestClanJoin( Memento * i_pMemento, const char * i_strName )
-{
-	typedef				Query::Result
-						RESULT;
-
-	INT nInt			= -99;
-	INT nClanNo			= 0;
-
-	try
-	{
-		CLANQUERY * pQuery = CLANQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_CLAN_JOIN );
-
-		pQuery->GetLog().Printf( "%s\t%s\r\n", i_pMemento->GetUserNo().GetCSTR(), i_strName );
-
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_JOIN" ) );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_name" ), STRING( i_strName ), TRUE, 20 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@o_clan_no" ), nClanNo, FALSE );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
-
-		CLANQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
-	}
-	catch( ... )
-	{
-		return false;
-	}
-	return true;
-}
-
-static bool
-requestClanLeave( Memento * i_pMemento )
-{
-	typedef				Query::Result
-						RESULT;
-
-	INT nInt			= -99;
-	INT nDisbanded		= 0;
-
-	try
-	{
-		CLANQUERY * pQuery = CLANQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_CLAN_LEAVE );
-
-		pQuery->GetLog().Printf( "%s\r\n", i_pMemento->GetUserNo().GetCSTR() );
-
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_LEAVE" ) );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@o_disbanded" ), nDisbanded, FALSE );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
-
-		CLANQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
-	}
-	catch( ... )
-	{
-		return false;
-	}
-	return true;
-}
-
-static bool
-requestClanKick( Memento * i_pMemento, const char * i_strTargetUserNo )
-{
-	typedef				Query::Result
-						RESULT;
-
-	INT nInt			= -99;
-
-	try
-	{
-		CLANQUERY * pQuery = CLANQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_CLAN_KICK );
-
-		pQuery->GetLog().Printf( "%s\t%s\r\n", i_pMemento->GetUserNo().GetCSTR(), i_strTargetUserNo );
-
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_KICK_U" ) );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_target_no" ), STRING( i_strTargetUserNo ), TRUE, 20 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
-
-		CLANQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
-	}
-	catch( ... )
-	{
-		return false;
-	}
-	return true;
-}
-
-static bool
-requestClanMark( Memento * i_pMemento, unsigned int i_dwBack, unsigned int i_dwBackId,
-				 unsigned int i_dwEmblem, unsigned int i_dwEmblemId )
-{
-	typedef				Query::Result
-						RESULT;
-
-	INT nInt			= -99;
-
-	try
-	{
-		CLANQUERY * pQuery = CLANQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_CLAN_MARK );
-
-		pQuery->GetLog().Printf( "%s\t%u/%u\t%u/%u\r\n", i_pMemento->GetUserNo().GetCSTR(),
-									i_dwBack, i_dwBackId, i_dwEmblem, i_dwEmblemId );
-
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_MARK_U" ) );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_back" ), static_cast< INT >( i_dwBack ), TRUE );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_back_id" ), static_cast< INT >( i_dwBackId ), TRUE );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_emblem" ), static_cast< INT >( i_dwEmblem ), TRUE );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_emblem_id" ), static_cast< INT >( i_dwEmblemId ), TRUE );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
-
-		CLANQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
-	}
-	catch( ... )
-	{
-		return false;
-	}
-	return true;
-}
-
-static bool
-requestClanName( Memento * i_pMemento, const char * i_strName )
-{
-	typedef				Query::Result
-						RESULT;
-
-	INT nInt			= -99;
-
-	try
-	{
-		CLANQUERY * pQuery = CLANQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_CLAN_NAME );
-
-		pQuery->GetLog().Printf( "%s\t%s\r\n", i_pMemento->GetUserNo().GetCSTR(), i_strName );
-
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_NAME_U" ) );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_name" ), STRING( i_strName ), TRUE, 20 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
-
-		CLANQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
-	}
-	catch( ... )
-	{
-		return false;
-	}
-	return true;
-}
-
-static bool
-requestClanSearch( Memento * i_pMemento, const char * i_strName )
-{
-	typedef				Query::Result
-						RESULT;
-
-	INT nInt			= -99;
-
-	try
-	{
-		CLANQUERY * pQuery = CLANQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_CLAN_SEARCH );
-
-		pQuery->GetLog().Printf( "%s\t%s\r\n", i_pMemento->GetUserNo().GetCSTR(), i_strName );
-
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_CLAN_SEARCH_R" ) );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@i_name" ), STRING( i_strName ), TRUE, 20 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 2000 );
-		CLANQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
-
-		CLANQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
-	}
-	catch( ... )
-	{
-		return false;
-	}
-	return true;
-}
-
 inline void
 Lobby::onClanEnterPage( Memento * i_pMemento )
 {
@@ -933,25 +685,56 @@ Lobby::onClanExitPage( Memento * i_pMemento, PACKET * i_pPacket )
 inline void
 Lobby::castClanInfo( Memento * i_pMemento )
 {
-	// One builder for the page, in Player/Clan/Cast.h: the database answer
-	// in NoneResponser::OnClan sends the same 540 and 541 rows through it,
-	// so there is only one place the page's fields are filled.
-	::GameServer::Player::Clan::CastPage( i_pMemento->GetPlayer() );
+	namespace				CL = ::Packet::Service::Clan;
+
+	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
+	Clan::RECORD *			pClan = Clan::REGISTRY()->FindByUser( strUserNo );
+
+	// 540: the clan itself. A player with no clan gets the same packet with an
+	// empty name and no members, which is what the page draws as "Not in Clan".
+	CL::SN_ClanInfo * pInfo = ::Packet::Builder::Build<CL::SN_ClanInfo>();
+	clearClanBody( pInfo, sizeof( CL::SN_ClanInfo ) );
+	if( pClan != NULL )
+	{
+		copyClanText( pInfo->m_szClan, sizeof( pInfo->m_szClan ), pClan->strName.c_str() );
+		copyClanText( pInfo->m_szOwner, sizeof( pInfo->m_szOwner ), pClan->strOwner.c_str() );
+		copyClanText( pInfo->m_szMsg, sizeof( pInfo->m_szMsg ), pClan->strMsg.c_str() );
+		pInfo->m_dwMembers		= static_cast<unsigned int>( pClan->members.size() );
+		pInfo->m_dwWin			= pClan->dwWin;
+		pInfo->m_dwLose			= pClan->dwLose;
+		pInfo->m_dwOwnerGrade	= 0;
+		pInfo->m_dwEmblemBack	= pClan->dwEmblemBack;
+		pInfo->m_dwEmblem		= pClan->dwEmblem;
+		pInfo->m_dwEmblemBackId	= pClan->dwEmblemBackId;
+		pInfo->m_dwEmblemId		= pClan->dwEmblemId;
+	}
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pInfo );
+
+	if( pClan == NULL )
+	{
+		return;
+	}
+
+	// 541, one per member, in the order they are stored: the owner first.
+	for( size_t i = 0; i < pClan->members.size(); ++i )
+	{
+		CL::SN_ClanMember * pRow = ::Packet::Builder::Build<CL::SN_ClanMember>();
+		clearClanBody( pRow, sizeof( CL::SN_ClanMember ) );
+		copyClanText( pRow->m_szNick, sizeof( pRow->m_szNick ), pClan->members[i].strNick.c_str() );
+		pRow->m_dwGrade			= pClan->members[i].dwGrade;
+		pRow->m_dwWin			= pClan->members[i].dwWin;
+		pRow->m_dwLose			= pClan->members[i].dwLose;
+		pRow->m_dwIndex			= static_cast<unsigned int>( i );
+		pRow->m_byConnected		= 1;
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pRow );
+	}
 }
 
 inline void
 Lobby::onClanMemberList( Memento * i_pMemento )
 {
-	// 647 is the page asking for its content. The page is drawn from the
-	// database's answer, not from the store alone, so a server that has just
-	// started fills it too: NoneResponser::OnClan::OnInfo sends the 540 and
-	// then asks for the member rows. If the query cannot even be issued, the
-	// store is sent as it is, because a page that opens empty is better than a
-	// page that never opens.
-	if( ! requestClanInfo( i_pMemento ) )
-	{
-		this->castClanInfo( i_pMemento );
-	}
+	// 647 is the page asking for its content.
+	this->castClanInfo( i_pMemento );
 }
 
 inline void
@@ -971,7 +754,7 @@ Lobby::onClanCreate( Memento * i_pMemento, PACKET * i_pPacket )
 	// The client checks these rules itself before it sends anything (four to
 	// sixteen characters, no spaces, one clan per player), so a request that
 	// breaks one did not come from its own create dialog and is refused.
-	if( ::GameServer::Clan::REGISTRY()->FindByUser( strUserNo ) != NULL )
+	if( Clan::REGISTRY()->FindByUser( strUserNo ) != NULL )
 	{
 		byResult			= 1;
 	}
@@ -979,22 +762,17 @@ Lobby::onClanCreate( Memento * i_pMemento, PACKET * i_pPacket )
 	{
 		byResult			= 1;
 	}
-	else if( ::GameServer::Clan::REGISTRY()->Find( strName ) != NULL )
+	else if( Clan::REGISTRY()->Find( strName ) != NULL )
 	{
 		byResult			= 1;
 	}
-	else if( ::GameServer::Clan::REGISTRY()->Create( strName, strUserNo, strNick ) == NULL )
+	else if( Clan::REGISTRY()->Create( strName, strUserNo, strNick ) == NULL )
 	{
 		byResult			= 1;
 	}
 	else
 	{
 		byResult			= 0;
-	}
-
-	if( byResult == 0 )
-	{
-		requestClanCreate( i_pMemento, strName );
 	}
 
 	CL::SN_ClanCreateResult * pAck = ::Packet::Builder::Build<CL::SN_ClanCreateResult>();
@@ -1018,7 +796,7 @@ Lobby::onClanLeave( Memento * i_pMemento, PACKET * i_pPacket )
 	CL::CQ_ClanLeave *		pReq = static_cast<CL::CQ_ClanLeave *>( i_pPacket );
 
 	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
-	::GameServer::Clan::RECORD *			pClan = ::GameServer::Clan::REGISTRY()->FindByUser( strUserNo );
+	Clan::RECORD *			pClan = Clan::REGISTRY()->FindByUser( strUserNo );
 	bool					bDisbanded = false;
 	unsigned char			byResult = 2;
 
@@ -1032,14 +810,9 @@ Lobby::onClanLeave( Memento * i_pMemento, PACKET * i_pPacket )
 		// rather than remove him from a clan he did not name.
 		byResult			= 2;
 	}
-	else if( ::GameServer::Clan::REGISTRY()->Leave( strUserNo, & bDisbanded ) )
+	else if( Clan::REGISTRY()->Leave( strUserNo, & bDisbanded ) )
 	{
 		byResult			= 0;
-	}
-
-	if( byResult == 0 )
-	{
-		requestClanLeave( i_pMemento );
 	}
 
 	CL::SN_ClanLeaveResult * pAck = ::Packet::Builder::Build<CL::SN_ClanLeaveResult>();
@@ -1056,7 +829,7 @@ Lobby::onClanInvite( Memento * i_pMemento, PACKET * i_pPacket )
 	CL::CQ_ClanInvite *		pReq = static_cast<CL::CQ_ClanInvite *>( i_pPacket );
 
 	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
-	::GameServer::Clan::RECORD *			pClan = ::GameServer::Clan::REGISTRY()->FindByUser( strUserNo );
+	Clan::RECORD *			pClan = Clan::REGISTRY()->FindByUser( strUserNo );
 	if( pClan == NULL )
 	{
 		return;		// "You must be in a clan to invite players."
@@ -1075,7 +848,7 @@ Lobby::onClanInvite( Memento * i_pMemento, PACKET * i_pPacket )
 	}
 
 	std::string strTargetNo( pTarget->GetMemento()->GetUserNo().GetCSTR() );
-	if( ::GameServer::Clan::REGISTRY()->FindByUser( strTargetNo ) != NULL )
+	if( Clan::REGISTRY()->FindByUser( strTargetNo ) != NULL )
 	{
 		return;		// "That player is already in a clan."
 	}
@@ -1101,12 +874,12 @@ Lobby::onClanAccept( Memento * i_pMemento, PACKET * i_pPacket )
 	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
 	const char *			strNick = i_pMemento->GetStock().GetNick();
 
-	if( ! ::GameServer::Clan::REGISTRY()->Join( strClan, strUserNo, strNick ) )
+	if( ! Clan::REGISTRY()->Join( strClan, strUserNo, strNick ) )
 	{
 		return;
 	}
 
-	::GameServer::Clan::RECORD *			pClan = ::GameServer::Clan::REGISTRY()->FindByUser( strUserNo );
+	Clan::RECORD *			pClan = Clan::REGISTRY()->FindByUser( strUserNo );
 	if( pClan == NULL )
 	{
 		return;
@@ -1127,8 +900,6 @@ Lobby::onClanAccept( Memento * i_pMemento, PACKET * i_pPacket )
 		copyClanText( pNotice->m_szNick, sizeof( pNotice->m_szNick ), strNick );
 		ICASTER()->Cast( pMember, pNotice );
 	}
-
-	requestClanJoin( i_pMemento, strClan );
 
 	this->castClanInfo( i_pMemento );
 }
@@ -1160,24 +931,7 @@ Lobby::onClanKick( Memento * i_pMemento, PACKET * i_pPacket )
 	copyClanText( strNick, sizeof( strNick ), pReq->m_szNick );
 
 	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
-
-	// SP_GS_CLAN_KICK_U wants the account and the packet carries the nick, so
-	// the target is looked up in the store before the row is removed.
-	std::string strTargetNo;
-	::GameServer::Clan::RECORD *			pClan = ::GameServer::Clan::REGISTRY()->FindByUser( strUserNo );
-	if( pClan != NULL )
-	{
-		for( size_t i = 0; i < pClan->members.size(); ++i )
-		{
-			if( pClan->members[i].strNick == strNick )
-			{
-				strTargetNo	= pClan->members[i].strUserNo;
-				break;
-			}
-		}
-	}
-
-	const unsigned char		byResult = ::GameServer::Clan::REGISTRY()->Kick( strUserNo, strNick );
+	const unsigned char		byResult = Clan::REGISTRY()->Kick( strUserNo, strNick );
 
 	// On 0 the member is out: the player who was kicked is told with the +5
 	// flag set, which is the branch that prints "You have been kicked out of
@@ -1205,11 +959,6 @@ Lobby::onClanKick( Memento * i_pMemento, PACKET * i_pPacket )
 	pAck->m_byKicked		= 0;
 	copyClanText( pAck->m_szNick, sizeof( pAck->m_szNick ), byResult == 0 ? strNick : "" );
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
-
-	if( byResult == 0 && ! strTargetNo.empty() )
-	{
-		requestClanKick( i_pMemento, strTargetNo.c_str() );
-	}
 }
 
 inline void
@@ -1219,14 +968,12 @@ Lobby::onClanMark( Memento * i_pMemento, PACKET * i_pPacket )
 	CL::CQ_ClanMark *		pReq = static_cast<CL::CQ_ClanMark *>( i_pPacket );
 
 	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
-	if( ! ::GameServer::Clan::REGISTRY()->SetMark( strUserNo, pReq->m_dwBack, pReq->m_dwBackId, pReq->m_dwEmblem, pReq->m_dwEmblemId ) )
+	if( ! Clan::REGISTRY()->SetMark( strUserNo, pReq->m_dwBack, pReq->m_dwBackId, pReq->m_dwEmblem, pReq->m_dwEmblemId ) )
 	{
 		// The client's four mark results (1 to 3) are not pinned down, so a
 		// refusal says nothing rather than claiming a reason it cannot know.
 		return;
 	}
-
-	requestClanMark( i_pMemento, pReq->m_dwBack, pReq->m_dwBackId, pReq->m_dwEmblem, pReq->m_dwEmblemId );
 
 	CL::SN_ClanMarkResult * pAck = ::Packet::Builder::Build<CL::SN_ClanMarkResult>();
 	clearClanBody( pAck, sizeof( CL::SN_ClanMarkResult ) );
@@ -1248,13 +995,11 @@ Lobby::onClanName( Memento * i_pMemento, PACKET * i_pPacket )
 	copyClanText( strName, sizeof( strName ), pReq->m_szName );
 
 	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
-	if( ! ::GameServer::Clan::REGISTRY()->Rename( strUserNo, strName ) )
+	if( ! Clan::REGISTRY()->Rename( strUserNo, strName ) )
 	{
 		// Same reasoning as the mark: 673's failure codes are not pinned down.
 		return;
 	}
-
-	requestClanName( i_pMemento, strName );
 
 	CL::SN_ClanNameResult * pAck = ::Packet::Builder::Build<CL::SN_ClanNameResult>();
 	clearClanBody( pAck, sizeof( CL::SN_ClanNameResult ) );
@@ -1274,17 +1019,26 @@ Lobby::onClanSearch( Memento * i_pMemento, PACKET * i_pPacket )
 	char					strName[ sizeof( pReq->m_szName ) ];
 	copyClanText( strName, sizeof( strName ), pReq->m_szName );
 
-	// The answer is the database's: NoneResponser::OnClan::OnSearch sends the
-	// 585, found or not found. If the query cannot be issued the store answers
-	// instead, so a server without a database still says something.
-	if( ! requestClanSearch( i_pMemento, strName ) )
-	{
-		::GameServer::Clan::RECORD *		pClan = ::GameServer::Clan::REGISTRY()->Find( strName );
-		::GameServer::Player::Clan::CastSearchResult( i_pMemento->GetPlayer(), pClan,
-														pClan != NULL ? static_cast< unsigned int >( pClan->members.size() ) : 0 );
-	}
-}
+	Clan::RECORD *			pClan = Clan::REGISTRY()->Find( strName );
 
+	CL::SN_ClanSearchResult * pAck = ::Packet::Builder::Build<CL::SN_ClanSearchResult>();
+	clearClanBody( pAck, sizeof( CL::SN_ClanSearchResult ) );
+	if( pClan == NULL )
+	{
+		pAck->m_byResult	= 1;		// "Clan not found."
+	}
+	else
+	{
+		pAck->m_byResult	= 0;
+		pAck->m_dwClanNo	= pClan->dwId;
+		pAck->m_dwMembers	= static_cast<unsigned int>( pClan->members.size() );
+		pAck->m_dwWin		= pClan->dwWin;
+		pAck->m_dwLose		= pClan->dwLose;
+		copyClanText( pAck->m_szClan, sizeof( pAck->m_szClan ), pClan->strName.c_str() );
+		copyClanText( pAck->m_szMaster, sizeof( pAck->m_szMaster ), pClan->strOwner.c_str() );
+	}
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+}
 
 } /* Login */
 } /* State */				} /* Player */				} /* GameServer */

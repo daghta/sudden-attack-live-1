@@ -292,85 +292,6 @@ END
 GO
 
 /* ===========================================================================
-   SP_GS_CLAN_KICK_U - the clan owner removes one member (client 644).
-   Kick is not a leave for someone else: SP_GS_CLAN_LEAVE disbands an empty
-   clan and hands the lead to the next member, and neither may happen here.
-   The clan always keeps at least the owner, so no row is ever orphaned.
-   @o_sp_rtn is 0 on success, 1 the caller is in no clan, 2 the target is not
-   in the caller's clan, 3 the caller is not the owner, 4 the target is the
-   owner. Those numbers are the server's own; the client's 645 result byte is
-   decided in Lobby, not here.
-   =========================================================================== */
-IF OBJECT_ID(N'dbo.SP_GS_CLAN_KICK_U', N'P') IS NOT NULL DROP PROCEDURE dbo.SP_GS_CLAN_KICK_U
-GO
-CREATE PROCEDURE dbo.SP_GS_CLAN_KICK_U
-    @i_user_no      VARCHAR(14),
-    @i_target_no    VARCHAR(14),
-    @o_sp_rtn       INT OUT
-AS
-BEGIN
-    SET NOCOUNT ON
-    SET XACT_ABORT ON
-    SET @o_sp_rtn = -1
-
-    DECLARE @v_clan_no   INT
-    DECLARE @v_rank      INT
-    DECLARE @v_t_clan    INT
-    DECLARE @v_t_rank    INT
-
-    BEGIN TRY
-        BEGIN TRANSACTION
-
-        SELECT @v_clan_no = clan_no, @v_rank = clan_rank
-        FROM dbo.SA_CLAN_MEMBER WITH (UPDLOCK, HOLDLOCK)
-        WHERE user_no = @i_user_no
-
-        IF @v_clan_no IS NULL
-        BEGIN
-            SET @o_sp_rtn = 1
-            ROLLBACK TRANSACTION
-            RETURN
-        END
-
-        IF @v_rank <> 0
-        BEGIN
-            SET @o_sp_rtn = 3
-            ROLLBACK TRANSACTION
-            RETURN
-        END
-
-        SELECT @v_t_clan = clan_no, @v_t_rank = clan_rank
-        FROM dbo.SA_CLAN_MEMBER WITH (UPDLOCK, HOLDLOCK)
-        WHERE user_no = @i_target_no
-
-        IF @v_t_clan IS NULL OR @v_t_clan <> @v_clan_no
-        BEGIN
-            SET @o_sp_rtn = 2
-            ROLLBACK TRANSACTION
-            RETURN
-        END
-
-        IF @v_t_rank = 0 OR @i_target_no = @i_user_no
-        BEGIN
-            SET @o_sp_rtn = 4
-            ROLLBACK TRANSACTION
-            RETURN
-        END
-
-        DELETE FROM dbo.SA_CLAN_MEMBER
-        WHERE clan_no = @v_clan_no AND user_no = @i_target_no
-
-        COMMIT TRANSACTION
-        SET @o_sp_rtn = 0
-    END TRY
-    BEGIN CATCH
-        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION
-        SET @o_sp_rtn = -1
-    END CATCH
-END
-GO
-
-/* ===========================================================================
    SP_GS_CLAN_INFO_R - the clan row 540 is built from.
    One row, fields separated by '|':
      clan_no|name|leader_no|leader_nick|notice|members|win|lose|
@@ -413,9 +334,7 @@ GO
 
 /* ===========================================================================
    SP_GS_CLAN_MEMBER_R - the rows 541 is built from, owner first.
-   One row per member: user_no|nick|rank|win|lose
-   user_no is there for the server's own index, not for the client: 541 carries
-   the nick only, but the store has to know which account a row belongs to.
+   One row per member: nick|rank|win|lose
    =========================================================================== */
 IF OBJECT_ID(N'dbo.SP_GS_CLAN_MEMBER_R', N'P') IS NOT NULL DROP PROCEDURE dbo.SP_GS_CLAN_MEMBER_R
 GO
@@ -430,7 +349,6 @@ BEGIN
     SELECT @o_sp_rtn = -1
 
     SELECT @o_result_str = @o_result_str +
-            m.user_no + '|' +
             ISNULL(u.user_nick, N'') + '|' +
             CAST(m.clan_rank AS VARCHAR) + '|' +
             CAST(m.win AS VARCHAR) + '|' +
@@ -452,9 +370,6 @@ GO
 IF OBJECT_ID(N'dbo.SP_GS_CLAN_SEARCH_R', N'P') IS NOT NULL DROP PROCEDURE dbo.SP_GS_CLAN_SEARCH_R
 GO
 CREATE PROCEDURE dbo.SP_GS_CLAN_SEARCH_R
-    @i_user_no      VARCHAR(14),        -- unused: every clan procedure takes it
-                                        -- first so the answer can be routed to
-                                        -- the player who asked
     @i_name         NVARCHAR(20),
     @o_result_str   NVARCHAR(2000) OUT,
     @o_sp_rtn       INT OUT
