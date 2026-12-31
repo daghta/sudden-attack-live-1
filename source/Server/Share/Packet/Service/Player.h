@@ -82,7 +82,7 @@ struct SN_EnterLobby
 							TYPE;
 
 	// The deployed client reads the nick at +0x29, not at +0xc where the 2009
-	// struct puts it, and it reads an 11-byte blob at +0x52 after the nick
+	// struct puts it, and a second, 11-byte string at +0x52 after the nick
 	// (handler 0x101574d1: &+0x29 is the nick pointer, &+0x52 the blob, and the
 	// twelve arguments go to 0x1008aaa0, which builds a 0x68-byte user object).
 	//
@@ -122,7 +122,7 @@ struct SN_EnterLobby
 		m_byExtra28				= 0;
 		for( int b = 0; b < 11; b++ )
 		{
-			m_byBlob52[ b ]		= 0;
+			m_strMark52[ b ]	= 0;
 		}
 	}
 
@@ -140,7 +140,7 @@ struct SN_EnterLobby
 	int						m_nExtra24;			// +0x24  unknown
 	unsigned char			m_byExtra28;		// +0x28  unknown
 	char					m_strNick[ TYPE::s_nUserNick ];	// +0x29
-	unsigned char			m_byBlob52[ 11 ];	// +0x52  unknown, this build only
+	char					m_strMark52[ 11 ];	// +0x52  a short string, this build only
 
 };
 

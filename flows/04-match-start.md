@@ -79,19 +79,29 @@ The twelve arguments, first to last (first is the last one pushed):
     +4 (dword), &+0x29 (nick string), +0xc, +0x10, &+0x52 (11-byte blob),
     +8 (byte), +0x14, +0x18, +0x1c, +0x20, +0x24, +0x28 (byte)
 
-`0x1008aaa0` allocates a 0x68-byte object and stores them like this:
+`0x1008aaa0` allocates a 0x68-byte object and stores them like this. The
+argument numbers are the order the twelve are pushed in, first to last:
 
-| argument | object offset |
-| --- | --- |
-| +4 | +0x00 (index) |
-| &+0x29 | copied as a string |
-| +0xc | +0x48 |
-| +0x10 | +0x4c |
-| &+0x52 | +0x44 |
-| +8 (byte) | +0x50 |
-| +0x14 | +0x54 |
-| +0x18 | +0x58 |
-| +0x1c, +0x20, +0x24, +0x28 | the rest of the object, `0x1008ab69` onwards |
+| argument | packet offset | object offset | how it is stored |
+| --- | --- | --- | --- |
+| 1 | +4 | +0x00 | dword (index) |
+| 2 | +0x29 | +0x04 | copied as a NUL-terminated string (the nick) |
+| 3 | +0xc | +0x48 | dword |
+| 4 | +0x10 | +0x4c | dword |
+| 5 | +0x52 | +0x2c | copied as a NUL-terminated string, 11 bytes |
+| 6 | +8 | +0x44 | byte |
+| 7 | +0x14 | +0x50 | dword |
+| 8 | +0x18 | +0x54 | dword |
+| 9 | +0x1c | +0x58 | dword |
+| 10 | +0x20 | +0x60 | dword |
+| 11 | +0x24 | +0x5c | dword |
+| 12 | +0x28 | +0x64 | byte |
+
+The string copies are at `0x1008ab80` (nick into +0x04) and `0x1008aba0` (the
+11-byte string into +0x2c). The dword and byte stores run from `0x1008ab43` to
+`0x1008ab78`. An earlier version of this table had the arguments shifted by one
+and called the +0x52 field an option blob; it is a short string, and it is
+copied with a string loop, so it has to be NUL-terminated.
 
 The packet is at least `0x52 + 11` = 93 bytes. What each field means is **not**
 established: the mapping above is where each value lands in the client's object,
