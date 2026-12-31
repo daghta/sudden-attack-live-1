@@ -168,6 +168,8 @@ struct ClickStep {
     std::string uiKey;      // when set, the rect is read from the client's own ui file by this key
     bool isType = false;    // a typing step rather than a click
     bool isEnter = false;   // a Return key press
+    bool isEscape = false;  // an Escape key press
+    bool isCapture = false; // write a picture now, named by text
     std::string text;       // what to type
 };
 
@@ -211,6 +213,30 @@ static void TypeIntoWindow(HWND hwnd, const std::string& text) {
     Log("type: sent %d of %zu characters: '%s'", sent, text.size(), text.c_str());
 }
 
+static void CaptureClientWindow(const std::string& path);
+static std::string g_captureDir;   // where an on-demand capture writes
+
+static void SendKey(HWND hwnd, WORD vk, const char* what) {
+    if (!hwnd) { Log("%s: no client window, nothing sent", what); return; }
+    ShowWindow(hwnd, SW_RESTORE);
+    DWORD fgThread = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
+    DWORD me = GetCurrentThreadId();
+    bool attached = false;
+    if (fgThread && fgThread != me) attached = (AttachThreadInput(me, fgThread, TRUE) != 0);
+    SetForegroundWindow(hwnd);
+    SetFocus(hwnd);
+    Sleep(120);
+    INPUT in[2];
+    ZeroMemory(in, sizeof in);
+    in[0].type = INPUT_KEYBOARD;
+    in[0].ki.wVk = vk;
+    in[1] = in[0];
+    in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+    UINT sent = SendInput(2, in, sizeof(INPUT));
+    if (attached) AttachThreadInput(me, fgThread, FALSE);
+    Log("%s: pressed (0x%02x), %u of 2 events accepted", what, vk, sent);
+}
+
 // Enter, as a real key event for the same reason typing is: the client reads
 // the device, not the window's message queue.
 static void PressEnter(HWND hwnd) {
@@ -244,6 +270,33 @@ static ClickStep ParseClick(const std::string& v, bool& ok) {
     size_t p3 = v.find('|', p2 + 1);
     if (p3 == std::string::npos) return s;
     size_t p4 = v.find('|', p3 + 1);
+
+    // "capture|<name>|..." writes a picture right now, so a panel that is only
+    // open for a few seconds does not depend on a 15 s tick landing inside it.
+    if (v.compare(0, 8, "capture|") == 0) {
+        s.isCapture = true;
+        s.text = v.substr(8, p2 - 8);
+        s.afterCmd = atoi(v.substr(p2 + 1, p3 - p2 - 1).c_str());
+        s.waitMs = atoi(v.substr(p3 + 1, (p4 == std::string::npos ? v.size() : p4) - p3 - 1).c_str());
+        if (p4 != std::string::npos) s.label = v.substr(p4 + 1);
+        if (s.waitMs < 0) s.waitMs = 0;
+        if (s.label.empty()) s.label = "capture";
+        if (s.text.empty()) s.text = "on-demand";
+        ok = true;
+        return s;
+    }
+
+    // "escape|..." closes whatever panel is open.
+    if (v.compare(0, 7, "escape|") == 0) {
+        s.isEscape = true;
+        s.afterCmd = atoi(v.substr(p2 + 1, p3 - p2 - 1).c_str());
+        s.waitMs = atoi(v.substr(p3 + 1, (p4 == std::string::npos ? v.size() : p4) - p3 - 1).c_str());
+        if (p4 != std::string::npos) s.label = v.substr(p4 + 1);
+        if (s.waitMs < 0) s.waitMs = 0;
+        if (s.label.empty()) s.label = "escape";
+        ok = true;
+        return s;
+    }
 
     // "enter|..." is a key press, not a click.
     if (v.compare(0, 6, "enter|") == 0) {
@@ -484,9 +537,15 @@ static void ClickLoop(std::vector<ClickStep> steps) {
             Log("click %zu/%zu: '%s' rect %d,%d,%d,%d from %s",
                 i + 1, steps.size(), use.uiKey.c_str(), use.left, use.top, use.right, use.bottom, where.c_str());
         }
-        if (use.isType)       TypeIntoWindow(hwnd, use.text);
-        else if (use.isEnter) PressEnter(hwnd);
-        else                  ClickCentre(hwnd, use);
+        if (use.isType)         TypeIntoWindow(hwnd, use.text);
+        else if (use.isEnter)   SendKey(hwnd, VK_RETURN, "enter");
+        else if (use.isEscape)  SendKey(hwnd, VK_ESCAPE, "escape");
+        else if (use.isCapture) {
+            std::string path = g_captureDir + "\\screen-" + use.text + ".bmp";
+            Log("capture: on demand -> %s", path.c_str());
+            CaptureClientWindow(path);
+        }
+        else                    ClickCentre(hwnd, use);
     }
 
     Log("click list finished (%zu steps)", steps.size());
@@ -560,8 +619,6 @@ static int WriteBmp(const std::string& path, HDC hdc, int w, int h) {
 // where does it stop, and does it restart", which is the question a loading
 // screen asks. screenshot_every_seconds drives this, and each file carries the
 // elapsed seconds so the order is readable without the log.
-static void CaptureClientWindow(const std::string& path);
-
 static void SeriesCapture(int everySeconds, std::string dir, DWORD startTick) {
     for (int i = 1; ; i++) {
         Sleep((DWORD)(everySeconds * 1000));
@@ -605,6 +662,15 @@ static void CaptureClientWindow(const std::string& path) {
     Log("capture: window %ldx%ld at (%ld,%ld), client origin (%ld,%ld), offset (%ld,%ld), client %dx%d",
         (long)(wr.right - wr.left), (long)(wr.bottom - wr.top), (long)wr.left, (long)wr.top,
         (long)origin.x, (long)origin.y, (long)(origin.x - wr.left), (long)(origin.y - wr.top), w, h);
+    // Geometry, once per capture: the design constants are 800x600 and the
+    // client renders 1024x768 here, so both scales are 1.28 and the picture is
+    // the client area. If a run ever uses another size this line says whether
+    // the scales diverged.
+    RECT wr;
+    GetWindowRect(hwnd, &wr);
+    Log("geometry: client %dx%d, window %ldx%ld at (%ld,%ld), scale x %.4f y %.4f (800x600 design)",
+        w, h, (long)(wr.right - wr.left), (long)(wr.bottom - wr.top), (long)wr.left, (long)wr.top,
+        (double)w / 800.0, (double)h / 600.0);
     BOOL screenOk = BitBlt(hdcScreenMem, 0, 0, w, h, hdcScreen, origin.x, origin.y, SRCCOPY);
     int written = screenOk ? WriteBmp(path, hdcScreenMem, w, h) : 0;
     const char* how = "BitBlt(screen region)";
@@ -966,6 +1032,7 @@ int main(int argc, char** argv) {
     g_instance = instanceS;
     bool relaySecond = (relaySecondS != "0");
     int shotEvery = atoi(shotEveryS.c_str());
+    g_captureDir = dir;
     if (shotEvery > 0) {
         Log("screenshot: series capture every %d s into %s", shotEvery, dir.c_str());
         std::thread(SeriesCapture, shotEvery, dir, GetTickCount()).detach();
