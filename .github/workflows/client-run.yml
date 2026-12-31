@@ -1221,6 +1221,56 @@ jobs:
             } else { Write-Host ("missing: " + $src) }
           }
 
+          # ---- the character sweep -------------------------------------------
+          # The owner asked where characters actually come from, so this run
+          # carries the evidence out instead of an opinion: the small script
+          # files whole, every name in the tree that could hold a character
+          # set, and the inside of every archive.
+          $charDir = Join-Path $run 'charsweep'
+          New-Item -ItemType Directory -Path $charDir -Force | Out-Null
+          $scripts = Join-Path $game 'game\SA_PS\SA_SCRIPTS'
+          foreach ($f in @('CASHITEM.TXT','PopupItems.TXT','KeyItems.TXT','SearchItems.TXT','INVENTORY.TXT','ATTACHMENTS.TXT','SKILLS.TXT')) {
+            $src = Join-Path $scripts $f
+            if (Test-Path $src) {
+              Copy-Item $src (Join-Path $charDir $f) -Force
+              $bytes = [System.IO.File]::ReadAllBytes($src)
+              $last = [Math]::Min(31, $bytes.Length - 1)
+              $head = ($bytes[0..$last] | ForEach-Object { $_.ToString('x2') }) -join ' '
+              Write-Host ("{0}  {1} bytes  first32hex {2}" -f $f, $bytes.Length, $head)
+            } else { Write-Host ("missing: " + $src) }
+          }
+          Write-Host "---- every name in the client tree that could hold a character set ----"
+          Get-ChildItem $game -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match 'char|class|skin|face|head|body|model|cosmetic|avatar|human|soldier' } |
+            Sort-Object FullName |
+            ForEach-Object { "{0,-100} {1,10}" -f ($_.FullName.Substring($game.Length + 1)), $_.Length } |
+            ForEach-Object { Write-Host $_ }
+          Write-Host "---- GameText.xml, sa_msgs.dat, and every .xml in the tree ----"
+          Get-ChildItem $game -Recurse -File -Include *.xml,*.xml.txt,sa_msgs.dat -ErrorAction SilentlyContinue |
+            Sort-Object Length -Descending | Select-Object -First 40 |
+            ForEach-Object { "{0,-100} {1,10}" -f ($_.FullName.Substring($game.Length + 1)), $_.Length } |
+            ForEach-Object { Write-Host $_ }
+          foreach ($n in @('GameText.xml','sa_msgs.dat')) {
+            $hit = Get-ChildItem $game -Recurse -File -Filter $n -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($hit) {
+              Copy-Item $hit.FullName (Join-Path $charDir $n) -Force
+              $bytes = [System.IO.File]::ReadAllBytes($hit.FullName)
+              $last = [Math]::Min(31, $bytes.Length - 1)
+              $head = ($bytes[0..$last] | ForEach-Object { $_.ToString('x2') }) -join ' '
+              Write-Host ("{0}  {1} bytes  first32hex {2}" -f $n, $bytes.Length, $head)
+            } else { Write-Host ("not found in the tree: " + $n) }
+          }
+          Write-Host "---- inside every archive: entries with a character word ----"
+          Get-ChildItem $game -Recurse -File -Filter *.rez -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host ("== " + $_.FullName + " (" + $_.Length + " bytes)")
+            & $py 'tools/client-run/rez.py' list $_.FullName 2>&1 | Select-String -Pattern 'char|class|skin|face|head|body|model|avatar|human' | Select-Object -First 60 | ForEach-Object { Write-Host ("   " + $_) }
+          }
+          Write-Host "---- char text inside the small scripts, first matches ----"
+          foreach ($f in (Get-ChildItem $charDir -File -ErrorAction SilentlyContinue)) {
+            $hits = Select-String -Path $f.FullName -Pattern 'char|class|skin|face' -AllMatches -ErrorAction SilentlyContinue | Select-Object -First 5
+            foreach ($h in $hits) { Write-Host ("{0}:{1}: {2}" -f $f.Name, $h.LineNumber, $h.Line.Trim()) }
+          }
+
           Write-Host "==== dbg.txt (whole file) ===="
           if (Test-Path "$run\dbg.txt") { Get-Content "$run\dbg.txt" | Write-Host }
           Add-Content -Path C:\steps.log -Value "S15 ok"
@@ -1286,6 +1336,7 @@ jobs:
             C:\sa-run\MISSIONTDM.TXT
             C:\sa-run\MISSIONCOOP.TXT
             C:\sa-run\COOPMISSIONS.TXT
+            C:\sa-run\charsweep\*
           if-no-files-found: warn
 
       - name: S17 Print the checklist with each step's outcome
