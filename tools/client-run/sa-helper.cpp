@@ -407,10 +407,22 @@ static void ClickLoop(std::vector<ClickStep> steps) {
 // file was written, so a black or missing capture is visible rather than
 // mistaken for a clean result.
 // ---------------------------------------------------------------------------
-static volatile LONG g_shotCmd = 0;
-static volatile LONG g_shotWanted = 0;
+// Several captures can be armed in one run - the probe row and the record
+// screen are drawn by different packets - so the arming is a small table and
+// each entry gets its own file.
+struct ShotSlot {
+    LONG cmd;
+    volatile LONG wanted;
+    int delayMs;
+    std::string path;
+};
+static ShotSlot g_shots[8];
+static int g_shotCount = 0;
 
-static bool WriteBmp(const std::string& path, HDC hdc, int w, int h) {
+// 0 = failed, 1 = written with pixels in it, 2 = written but every pixel is the
+// same, which for this client almost always means the surface was not readable
+// through the DC we used.
+static int WriteBmp(const std::string& path, HDC hdc, int w, int h) {
     BITMAPINFO bi;
     ZeroMemory(&bi, sizeof bi);
     bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -423,7 +435,12 @@ static bool WriteBmp(const std::string& path, HDC hdc, int w, int h) {
     int stride = ((w * 3 + 3) & ~3);
     std::vector<unsigned char> bits((size_t)stride * h);
     HBITMAP hbm = (HBITMAP)GetCurrentObject(hdc, OBJ_BITMAP);
-    if (!GetDIBits(hdc, hbm, 0, (UINT)h, bits.data(), &bi, DIB_RGB_COLORS)) return false;
+    if (!GetDIBits(hdc, hbm, 0, (UINT)h, bits.data(), &bi, DIB_RGB_COLORS)) return 0;
+
+    bool varied = false;
+    for (size_t i = 0; i < bits.size(); ++i) {
+        if (bits[i] != bits[0]) { varied = true; break; }
+    }
 
     BITMAPFILEHEADER fh;
     ZeroMemory(&fh, sizeof fh);
@@ -437,7 +454,7 @@ static bool WriteBmp(const std::string& path, HDC hdc, int w, int h) {
     fwrite(&bi.bmiHeader, sizeof bi.bmiHeader, 1, f);
     fwrite(bits.data(), 1, bits.size(), f);
     fclose(f);
-    return true;
+    return varied ? 1 : 2;
 }
 
 static void CaptureClientWindow(const std::string& path) {
@@ -458,29 +475,62 @@ static void CaptureClientWindow(const std::string& path) {
     const char* how = "PrintWindow(PW_RENDERFULLCONTENT)";
     if (!ok) {
         ok = BitBlt(hdcMem, 0, 0, w, h, hdcWin, 0, 0, SRCCOPY);
-        how = "BitBlt";
+        how = "BitBlt(window DC)";
     }
-    bool written = WriteBmp(path, hdcMem, w, h);
+    int written = WriteBmp(path, hdcMem, w, h);
+
+    // A Direct3D client often gives back a surface with nothing in it through
+    // either of those. If every pixel came back the same, capture the screen
+    // region the window occupies instead: one of the two will show the row.
+    if (written != 1) {
+        POINT origin;
+        origin.x = 0;
+        origin.y = 0;
+        ClientToScreen(hwnd, &origin);
+        HDC hdcScreen = GetDC(nullptr);
+        HDC hdcScreenMem = CreateCompatibleDC(hdcScreen);
+        HBITMAP hbmScreen = CreateCompatibleBitmap(hdcScreen, w, h);
+        HGDIOBJ oldScreen = SelectObject(hdcScreenMem, hbmScreen);
+        BOOL screenOk = BitBlt(hdcScreenMem, 0, 0, w, h, hdcScreen, origin.x, origin.y, SRCCOPY);
+        int written2 = screenOk ? WriteBmp(path, hdcScreenMem, w, h) : 0;
+        SelectObject(hdcScreenMem, oldScreen);
+        DeleteObject(hbmScreen);
+        DeleteDC(hdcScreenMem);
+        ReleaseDC(nullptr, hdcScreen);
+
+        Log("screenshot: %s gave %s, screen region at (%ld,%ld) gave %s",
+            how,
+            written == 0 ? "nothing" : "a blank image",
+            (long)origin.x, (long)origin.y,
+            written2 == 1 ? "an image" : (written2 == 2 ? "a blank image" : "nothing"));
+        if (written2 == 1) {
+            written = 1;
+            how = "screen region";
+        }
+    }
 
     SelectObject(hdcMem, old);
     DeleteObject(hbm);
     DeleteDC(hdcMem);
     ReleaseDC(hwnd, hdcWin);
 
-    Log("screenshot: %s ok=%d wrote=%s %dx%d -> %s", how, ok ? 1 : 0, written ? "yes" : "NO", w, h, path.c_str());
+    Log("screenshot: %s ok=%d wrote=%s %dx%d -> %s", how, ok ? 1 : 0,
+        written == 1 ? "yes" : (written == 2 ? "blank" : "NO"), w, h, path.c_str());
 }
 
-static void ScreenshotLoop(int afterCmd, int delayMs, std::string path) {
+static void ScreenshotLoop(int slotIndex) {
+    ShotSlot& slot = g_shots[slotIndex];
     for (int waited = 0; waited < 600000; waited += 100) {
-        if (g_shotWanted != 0) break;
+        if (slot.wanted != 0) break;
         Sleep(100);
     }
-    if (g_shotWanted == 0) {
-        Log("screenshot: server cmd %d never arrived, nothing captured", afterCmd);
+    if (slot.wanted == 0) {
+        Log("screenshot: server cmd %ld never arrived, nothing captured -> %s", slot.cmd, slot.path.c_str());
         return;
     }
-    Sleep((DWORD)delayMs);
-    CaptureClientWindow(path);
+    Sleep((DWORD)slot.delayMs);
+    Log("screenshot: server cmd %ld arrived, capturing %d ms later", slot.cmd, slot.delayMs);
+    CaptureClientWindow(slot.path);
 }
 
 // ---------------------------------------------------------------------------
@@ -653,8 +703,10 @@ static void RelayConn(ConnArgs* a) {
                 if (fromServer.size() - off < total) break;
                 unsigned short cmd = (unsigned short)(fromServer[off + 2] | (fromServer[off + 3] << 8));
                 InterlockedExchange(&g_lastServerCmd, (LONG)cmd);
-                if (g_shotCmd != 0 && cmd == (unsigned short)g_shotCmd) {
-                    InterlockedExchange(&g_shotWanted, 1);
+                for (int si = 0; si < g_shotCount; ++si) {
+                    if (g_shots[si].cmd == (LONG)cmd) {
+                        InterlockedExchange(&g_shots[si].wanted, 1);
+                    }
                 }
                 off += total;
             }
@@ -759,10 +811,52 @@ int main(int argc, char** argv) {
     bool relaySecond = (relaySecondS != "0");
     Log("instance: '%s', relay_second_port: %s", instanceS.c_str(), relaySecond ? "yes" : "no");
 
-    g_shotCmd = (LONG)atoi(shotCmdS.c_str());
-    if (g_shotCmd != 0) {
-        std::thread(ScreenshotLoop, (int)g_shotCmd, atoi(shotDelayS.c_str()), shotPath).detach();
-        Log("screenshot: armed for server cmd %ld, delay %s ms, -> %s", (long)g_shotCmd, shotDelayS.c_str(), shotPath.c_str());
+    // screenshot_after_cmd takes a comma-separated list, so one run can capture
+    // the probe row (502) and the record screen (661) without a second run.
+    // With more than one command the file name gets -<cmd> before its extension.
+    {
+        std::vector<int> cmds;
+        std::vector<int> delays;
+        {
+            std::string list = shotCmdS;
+            size_t start = 0;
+            while (start <= list.size()) {
+                size_t comma = list.find(',', start);
+                std::string part = list.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+                int v = atoi(part.c_str());
+                if (v > 0 && (int)cmds.size() < 8) cmds.push_back(v);
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
+            // screenshot_delay_ms may be one value for all of them or one per
+            // command: the probe row needs a short settle, a screen that a click
+            // has to open needs a long one.
+            std::string list2 = shotDelayS;
+            start = 0;
+            while (start <= list2.size()) {
+                size_t comma = list2.find(',', start);
+                std::string part = list2.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+                delays.push_back(atoi(part.c_str()));
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
+        }
+        for (size_t i = 0; i < cmds.size(); ++i) {
+            std::string path = shotPath;
+            if (cmds.size() > 1) {
+                size_t dot = path.find_last_of('.');
+                char suffix[32];
+                snprintf(suffix, sizeof suffix, "-%d", cmds[i]);
+                path = (dot == std::string::npos) ? (path + suffix) : (path.substr(0, dot) + suffix + path.substr(dot));
+            }
+            g_shots[g_shotCount].cmd = (LONG)cmds[i];
+            g_shots[g_shotCount].wanted = 0;
+            g_shots[g_shotCount].delayMs = (delays.size() == cmds.size()) ? delays[i] : delays[0];
+            g_shots[g_shotCount].path = path;
+            std::thread(ScreenshotLoop, g_shotCount).detach();
+            Log("screenshot: armed for server cmd %d, delay %d ms, -> %s", cmds[i], g_shots[g_shotCount].delayMs, path.c_str());
+            g_shotCount++;
+        }
     }
 
     std::vector<ClickStep> clicks;
