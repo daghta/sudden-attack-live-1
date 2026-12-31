@@ -683,6 +683,13 @@ static void RelayConn(ConnArgs* a) {
                         s2c += (long long)f.size();
                     } else {
                         Log("conn %d: client -> server cmd %u, %zu bytes (relayed)", idx, cmd, total);
+                        // 409 is the host's port report. Dump it so the port the
+                        // client claims can be read out of the log rather than
+                        // guessed, and checked against what is listening.
+                        if (cmd == 409) {
+                            Log("conn %d: 409 host report, %zu bytes: %s", idx, total,
+                                HexDump(frame, total, (size_t)total).c_str());
+                        }
                         SendAll(upSock, frame, total);
                     }
                     off += total;
