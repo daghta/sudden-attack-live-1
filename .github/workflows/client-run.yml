@@ -907,7 +907,7 @@ jobs:
                   Write-Host ("  t={0}s alive={1} responding={2} cpu={3} ws={4}MB title='{5}'" -f (($t + 1) * 5), $true, $client.Responding, $client.CPU, [math]::Round($client.WorkingSet64 / 1MB, 1), $client.MainWindowTitle)
                 }
               }
-              $client = Get-Process -Id $client.Id -ErrorAction SilentlyContinue
+              $client = Get-Process -Id $clientId -ErrorAction SilentlyContinue
               if ($client) {
                 Write-Host "---- modules ----"
                 try {
