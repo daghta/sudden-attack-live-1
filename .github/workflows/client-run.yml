@@ -57,6 +57,12 @@ jobs:
       RAR_NAME: 'SAREVO-GameFull.rar'
       RAR_URL: 'https://drive.usercontent.google.com/download?id=1Vz5n_XqBKwIQcLZRLc1r8xxpl_alSEG0&export=download&confirm=t'
       RAR_BYTES: '5533282022'
+      # Where the archive comes from: 'repo' reads the three parts of the
+      # private archive release, 'drive' keeps the owner's Drive link.
+      # Drive serves runners an HTML quota page, so 'repo' is the default.
+      CLIENT_ARCHIVE_SOURCE: 'repo'
+      ARCHIVE_REPO: 'daghta/sa-client-archive'
+      ARCHIVE_TAG: 'v1'
       EXTRACT_MODE: ${{ github.event.inputs.extract }}
       PHASE_FILTER: ${{ github.event.inputs.phase }}
 
@@ -82,25 +88,76 @@ jobs:
           (Get-Process -Id $PID).SessionId
           Add-Content -Path C:\steps.log -Value "S2 ok"
 
-      - name: S3 Download the client archive from the owner's Drive link
+      - name: S3 Download the client archive (private repo parts, Drive behind a switch)
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.ARCHIVE_TOKEN }}
         run: |
           Add-Content -Path C:\steps.log -Value "S3 start"
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force $env:CLIENT_DIR | Out-Null
           $out = Join-Path $env:CLIENT_DIR $env:RAR_NAME
           $want = [int64]$env:RAR_BYTES
-          for ($attempt = 1; $attempt -le 3; $attempt++) {
-            Write-Host "attempt $attempt : $env:RAR_URL"
-            & curl.exe -L --retry 2 --retry-delay 5 --max-time 1800 -o $out $env:RAR_URL
-            if (Test-Path $out) {
-              $have = (Get-Item $out).Length
-              Write-Host "have $have bytes of $want"
-              if ($have -eq $want) { break }
+          $source = if ($env:CLIENT_ARCHIVE_SOURCE) { $env:CLIENT_ARCHIVE_SOURCE } else { 'repo' }
+          Write-Host "archive source: $source"
+
+          if ($source -eq 'drive') {
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              Write-Host "attempt $attempt : $env:RAR_URL"
+              & curl.exe -L --retry 2 --retry-delay 5 --max-time 1800 -o $out $env:RAR_URL
+              if (Test-Path $out) {
+                $have = (Get-Item $out).Length
+                Write-Host "have $have bytes of $want"
+                if ($have -eq $want) { break }
+              }
+              Start-Sleep -Seconds 5
             }
-            Start-Sleep -Seconds 5
+            if (-not (Test-Path $out)) { throw "the archive was not downloaded" }
           }
-          if (-not (Test-Path $out)) { throw "the archive was not downloaded" }
+          else {
+            # The archive is 5533282022 bytes, too big for one release asset, so
+            # it lives in daghta/sa-client-archive as three parts. Sizes and
+            # hashes are in tools/client-run/STEPS.md; a mismatch here fails the
+            # step rather than handing a truncated client to the extraction.
+            $parts = @(
+              @{ name = 'part.00'; bytes = 1844427341; sha = '7d47c5d6b98e09d51d74f2bd81a3de781ef84fbd2f8693f7b2c9f985dc7bfed6' },
+              @{ name = 'part.01'; bytes = 1844427341; sha = '3474ab5ad8ca281326a36222b04cba82d0bacf93e8ead52b805a1c2f3c7f2876' },
+              @{ name = 'part.02'; bytes = 1844427340; sha = 'd5113d2efd95c42327a3db75f8cbfbb69bf84e8c361c7844e70a148f59d77c3a' }
+            )
+            $sum = 0
+            foreach ($p in $parts) { $sum += $p.bytes }
+            if ($sum -ne $want) { throw "the part sizes add up to $sum, not $want" }
+            if (-not $env:GH_TOKEN) { throw "ARCHIVE_TOKEN is not set: the private archive release cannot be read" }
+
+            $stage = Join-Path $env:CLIENT_DIR 'parts'
+            New-Item -ItemType Directory -Force $stage | Out-Null
+            foreach ($p in $parts) {
+              $dest = Join-Path $stage $p.name
+              Write-Host "fetching $($p.name) from $env:ARCHIVE_REPO@$env:ARCHIVE_TAG"
+              & gh release download $env:ARCHIVE_TAG -R $env:ARCHIVE_REPO -p $p.name -D $stage --clobber
+              if ($LASTEXITCODE -ne 0) { throw "gh release download failed for $($p.name) with exit $LASTEXITCODE" }
+              if (-not (Test-Path $dest)) { throw "$($p.name) did not arrive" }
+              $len = (Get-Item $dest).Length
+              Write-Host "$($p.name): $len bytes (expected $($p.bytes))"
+              if ($len -ne $p.bytes) { throw "$($p.name) is $len bytes, expected $($p.bytes)" }
+              $sha = (Get-FileHash $dest -Algorithm SHA256).Hash.ToLower()
+              Write-Host "$($p.name) sha256 $sha"
+              if ($sha -ne $p.sha) { throw "$($p.name) sha256 is $sha, expected $($p.sha)" }
+            }
+
+            Write-Host "joining the parts in order"
+            $jfs = [System.IO.File]::Create($out)
+            try {
+              foreach ($p in $parts) {
+                $in = [System.IO.File]::OpenRead((Join-Path $stage $p.name))
+                try { $in.CopyTo($jfs) } finally { $in.Dispose() }
+              }
+            }
+            finally { $jfs.Dispose() }
+            Remove-Item -Recurse -Force $stage
+            Write-Host "joined archive is $((Get-Item $out).Length) bytes"
+          }
+
           $len = (Get-Item $out).Length
           if ($len -ne $want) {
             $head = [System.IO.File]::ReadAllBytes($out)[0..15]
@@ -110,7 +167,11 @@ jobs:
           $magic = New-Object byte[] 8
           [void]$fs.Read($magic, 0, 8)
           $fs.Dispose()
-          Write-Host ("magic: " + (($magic | ForEach-Object { $_.ToString('x2') }) -join ' '))
+          $hex = ($magic | ForEach-Object { $_.ToString('x2') }) -join ' '
+          Write-Host "magic: $hex"
+          if ($hex -ne '52 61 72 21 1a 07 01 00') { throw "the archive is not RAR5: magic $hex" }
+          $whole = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower()
+          Write-Host "joined archive sha256 $whole"
           "RAR_PATH=$out" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Add-Content -Path C:\steps.log -Value "S3 ok"
 

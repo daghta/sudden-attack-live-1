@@ -24,13 +24,35 @@ so the chain can be checked without reading the workflow.
 4. **A missing file must stop the run with a sentence that says so.** It must
    never look like a failed connection or a silent client.
 
+## The client archive, in parts
+
+The archive is 5,533,282,022 bytes, which is more than one release asset may
+hold, so it lives in the private repository `daghta/sa-client-archive`, release
+`v1`, as three parts. S3 fetches them with `ARCHIVE_TOKEN`, checks each part's
+size and SHA-256 against this table, joins them in order, then checks the joined
+size and the RAR5 magic before S4 ever sees it. Any mismatch fails the step; a
+truncated join is never extracted.
+
+| part | bytes | sha256 |
+| --- | --- | --- |
+| part.00 | 1844427341 | 7d47c5d6b98e09d51d74f2bd81a3de781ef84fbd2f8693f7b2c9f985dc7bfed6 |
+| part.01 | 1844427341 | 3474ab5ad8ca281326a36222b04cba82d0bacf93e8ead52b805a1c2f3c7f2876 |
+| part.02 | 1844427340 | d5113d2efd95c42327a3db75f8cbfbb69bf84e8c361c7844e70a148f59d77c3a |
+| joined | 5533282022 | first 8 bytes `52 61 72 21 1a 07 01 00` (RAR5) |
+
+The source of the archive is the owner's Drive file id
+`1Vz5n_XqBKwIQcLZRLc1r8xxpl_alSEG0`. Drive serves this runner an HTML quota page
+instead of the file, which is why the parts exist. The Drive route is kept in S3
+behind `CLIENT_ARCHIVE_SOURCE=drive` and is not the default.
+
+
 ## The steps
 
 | # | step | produces | consumed by |
 | --- | --- | --- | --- |
 | S1 | Checkout the repository | the checkout at `D:\a\sudden-attack-live-1\sudden-attack-live-1` | S7, S10, S11, S13, S14 |
 | S2 | Print this checklist, then report the machine | the checklist in the log; disk free, 7-Zip version, video adapters, session id | nobody (evidence) |
-| S3 | Download the client archive from the owner's Drive link | `C:\sa-client\SAREVO-GameFull.rar`, exact size 5533282022, first 8 bytes printed; `RAR_PATH` | S4 |
+| S3 | Download the client archive: three parts from the private repo release `daghta/sa-client-archive@v1`, joined in order (the owner's Drive link stays behind `CLIENT_ARCHIVE_SOURCE=drive`) | `C:\sa-client\SAREVO-GameFull.rar`, exact size 5533282022, RAR5 magic printed; `RAR_PATH` | S4 |
 | S4 | Extract the client | `C:\sa-client\unpack\SAREVO\...` via 7-Zip; per-folder sizes and total printed; `EXTRACT_MODE_USED` | S5, S15 |
 | S5 | Record what the client tree looks like, then free the archive | SAREVO root listing, md5 of both `SuddenAttackFinal.exe` and both `CShell.dll`; the archive deleted | nobody (evidence) |
 | S6 | Set up MSBuild | MSBuild on PATH | S7 |
