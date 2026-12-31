@@ -196,11 +196,16 @@ static ClickStep ParseClick(const std::string& v, bool& ok) {
     if (s.waitMs < 0) s.waitMs = 0;
     if (s.label.empty()) s.label = "click";
 
-    // A rect field of the form ui:<KEY> is not a rect: it is the key the
-    // client itself uses for that button, and the rect is read from the
-    // client's own ui file at click time. A number we typed is worth less
-    // than a number the client shipped.
-    if (rect.compare(0, 3, "ui:") == 0) {
+    // Two forms for the rect field:
+    //   rect:<left>,<top>,<right>,<bottom>   plain numbers, client coordinates
+    //   ui:<KEY>                             a key the client itself uses, looked
+    //                                        up in its own ui files at click time
+    // The client window is a fixed 1024x768, so numbers read out of the client's
+    // own data are stable; they are the form to use when the ui files are not
+    // on disk to be read.
+    if (rect.compare(0, 5, "rect:") == 0) {
+        rect = rect.substr(5);
+    } else if (rect.compare(0, 3, "ui:") == 0) {
         s.uiKey = rect.substr(3);
         ok = !s.uiKey.empty();
         return s;
