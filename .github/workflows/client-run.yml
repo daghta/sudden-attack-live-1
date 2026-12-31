@@ -595,6 +595,11 @@ jobs:
             Add-Content -Path "$run\Shop.ini" -Value ("`r`n# TEST ROW - experiment only, not the catalogue`r`n" + $row) -Encoding ascii
             Write-Host "---- the last lines of this run's Shop.ini ----"
             Get-Content "$run\Shop.ini" -Tail 4 | Write-Host
+            # The server refuses a non-weapon row on purpose. This switch, which
+            # only this run sets, lets the row through so the client's own tab
+            # rules can be observed instead of guessed.
+            "SA_SHOP_TEST_ANY=1" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            Write-Host "SA_SHOP_TEST_ANY=1 for this run: the server will send the test row as written" 
           }
           Get-Content "$run\Config.ini" | Write-Host
           Add-Content -Path C:\steps.log -Value "S13 ok"

@@ -112,6 +112,11 @@ static Row					s_aRows[ s_nMaxRows ];
 static int					s_nRowCount		= 0;
 static int					s_nDropped		= 0;
 static bool					s_bLoaded		= false;
+// Experiment switch: with SA_SHOP_TEST_ANY=1 in the environment, a row may name
+// any class1, any class2 and any item index, and it is sent as written. That is
+// how the client's own tab rules get tested without guessing a value into the
+// shipped catalogue. Unset, behaviour is exactly as before.
+static bool					s_bAnyRow		= false;
 static char					s_szLoadError[ s_nMaxErrorLen ] = { 0 };
 static char					s_szErrors[ s_nMaxErrors ][ s_nMaxErrorLen ];
 static int					s_nErrorCount	= 0;
@@ -144,6 +149,9 @@ inline bool					AlreadySold( int i_nIndex, int i_nPeriod )
 inline bool					Load( const char * i_szPath )
 {
 	FILE *					pFile		= fopen( i_szPath, "rt" );
+
+	const char *			szAny		= getenv( "SA_SHOP_TEST_ANY" );
+	s_bAnyRow							= ( szAny != NULL && szAny[ 0 ] == '1' );
 
 	s_nRowCount							= 0;
 	s_nDropped							= 0;
@@ -222,14 +230,14 @@ inline bool					Load( const char * i_szPath )
 		memset( & stRow, 0, sizeof( stRow ) );
 
 		char				cClass1 = pF[ 0 ][ 0 ];
-		if( cClass1 != 'w' && cClass1 != 'W' )
+		if( s_bAnyRow == false && cClass1 != 'w' && cClass1 != 'W' )
 		{
 			AddError( nLine, "class1 is not w (only weapons are sold in step 1)" );
 			continue;
 		}
-		stRow.cClass1		= 'w';
+		stRow.cClass1		= ( s_bAnyRow != false ) ? cClass1 : 'w';
 
-		if( strlen( pF[ 1 ] ) != 2 || IsKnownClass2( pF[ 1 ] ) == false )
+		if( s_bAnyRow == false && ( strlen( pF[ 1 ] ) != 2 || IsKnownClass2( pF[ 1 ] ) == false ) )
 		{
 			AddError( nLine, "class2 is not one of PW SW KN ET" );
 			continue;
@@ -239,7 +247,7 @@ inline bool					Load( const char * i_szPath )
 		stRow.szClass2[ 2 ]	= '\0';
 
 		stRow.nItemIndex	= atoi( pF[ 2 ] );
-		if( IsKnownIndex( stRow.nItemIndex ) == false )
+		if( s_bAnyRow == false && IsKnownIndex( stRow.nItemIndex ) == false )
 		{
 			AddError( nLine, "item index is not in the weapon map (sql/07_weapon_map.sql)" );
 			continue;
@@ -267,6 +275,13 @@ inline bool					Load( const char * i_szPath )
 		{
 			AddError( nLine, "duplicate row: same item and period already in the list" );
 			continue;
+		}
+
+		if( s_bAnyRow != false )
+		{
+			printf( "Shop test row line %d sent as written: class1=%c class2=%s index=%d period=%d price=%d\n",
+					nLine, stRow.cClass1, stRow.szClass2, stRow.nItemIndex, stRow.nPeriod, stRow.nPrice );
+			fflush( stdout );
 		}
 
 		s_aRows[ s_nRowCount++ ] = stRow;
