@@ -50,10 +50,20 @@ table to the case body at `0x101574d1`; 601 resolves to `0x10157400`, which is a
 different, single-argument call. An earlier note in this repo said 601 carried
 the user entry and that was wrong.
 
-So the two counts must equal the number of 600 and 601 packets that follow,
+So the two counts must equal the number of 600 and 502 packets that follow,
 exactly. One short and the list never opens. One extra and the counter goes
-negative. A server that reports the lobby user count and then sends no 601 is
+negative. A server that reports the lobby user count and then sends no 502 is
 worse than one that reports zero.
+
+**The rule, for every change to the join path: the two numbers in 203 are a
+promise about the packets that follow and nothing else. Never send a user count
+without that many 502s behind it, and never send a room count without that many
+600s. A count with no packets is a hang, and a hang is worse than a wrong
+screen: a wrong screen gets seen and fixed, a hang looks like a broken client
+and costs a run to diagnose. The counts are also the only thing that can make
+the client build the list, so a lobby that is genuinely empty is the one case
+worth thinking about twice: it passes the counters with nothing to decrement
+them, and the client is left holding a promise that nothing ever answers.**
 
 ## 600, one room
 
