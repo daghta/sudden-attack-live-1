@@ -254,14 +254,20 @@ RETURN:
 
 	// 203 is a promise, not a summary. The client stores this room count at
 	// [client+0x1298] and the user count at [client+0x1294], decrements the
-	// first once per 600 (0x101573e1) and the second once per 601, and only
-	// opens the list when both are zero (0x101521e0). So the two numbers here
-	// must equal the packets that follow, exactly: one short and the list
-	// never opens, one extra and the counter goes negative.
+	// first once per 600 (0x101573e1) and the second once per 502
+	// (0x10157510, the case body that starts at 0x101574d1), and only opens
+	// the list when both are zero (0x101521e0). So the two numbers here must
+	// equal the packets that follow, exactly: one short and the list never
+	// opens, one extra and the counter goes negative.
 	//
-	// 601 is not implemented yet - its layout is only partly read - so the
-	// user count is 0 and no 601 is sent. Claiming the lobby count without
-	// sending that many 601s is what would hang the client.
+	// The user entry is 502, not 601: the dispatch table resolves 502 to the
+	// block at 0x101574d1, and that block is the one that decrements the user
+	// counter. 601 (handler 0x10157400) is something else and is not part of
+	// the list.
+	//
+	// 502's field meanings are only partly read, so the user count is 0 and no
+	// 502 is sent. Claiming the lobby count without sending that many 502s is
+	// what would hang the client.
 	pAck->m_nUserCount		= 0;
 
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );

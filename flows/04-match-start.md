@@ -1,0 +1,191 @@
+# Flow 04 - the room, ready, and the match start
+
+Read from the deployed client: `SAREVO/game/CShell.dll`, 3,973,120 bytes, md5
+`5467eece716992ec2b609c45b88ea035`, image base `0x10000000`. The full `.text`
+was disassembled and indexed by address, so every address below is a real
+instruction in that binary, not an inference from the 2009 sources.
+
+This flow picks up where `flows/02-channels.md` and `flows/03-rooms.md` stop:
+the room list is up, the player is in a channel, and the next thing that has to
+happen is a room, a ready, and a match.
+
+## How a command is resolved
+
+Two dispatch tables, both read mechanically:
+
+- 101..301: byte table `0x1015a7b8` indexed by `cmd - 101`, then the dword at
+  `0x1015a784 + group * 4`.
+- 302..1002: byte table `0x1015ab10` indexed by `cmd - 302`, then the dword at
+  `0x1015a848 + group * 4`.
+
+Three commands never reach a table: the dispatcher compares them inline at
+`0x1015555e` and jumps. 301 is one of them, which is why a table walk does not
+find it and why it was missed for so long.
+
+## The sequence that ends in a match
+
+| # | who | packet | size | evidence |
+| --- | --- | --- | --- | --- |
+| 1 | server | **203** | 10 | handler `0x1015e820`: result +4, room count word +6, user count word +8 |
+| 2 | server | **600** x roomCount, **502** x userCount | 4+2+1+11+1+1+nick+name | 600 handler `0x1015730a`; 502 is the user entry, see below |
+| 3 | client | **606 / 610 / 608** | 24 / 70 / 4 | room join, create, quick join |
+| 4 | server | **607** | 4+1+2+1+1+11 | handler `0x1015eab0`, requires state 1, success sets state 3 |
+| 5 | client | **400** | 12 | ready; handler `0x10158160` requires state 3 |
+| 6 | client | **403** | 4 | the captain starts the room (`CN_Start`) |
+| 7 | server | **408** | 4+2+2+addr | handler `0x101582ba`, the host mandate |
+| 8 | client | **409** | 8 | the host reports the port it is listening on |
+| 9 | server | **301** | 4+4+1+1+2+addr | handler `0x10160ad0`, the match address |
+| 10 | client | new TCP connection to the 301 address and port | | `0x100a2e20` -> connect |
+
+## 203 is a promise, not a summary
+
+The client stores the room count at `[client+0x1298]` (`0x1015e958`) and the
+user count at `[client+0x1294]` (`0x1015e962`), decrements the first once per
+600 (`0x101573e1`) and the second once per **502** (`0x10157510`), and only runs
+the "list complete" path at `0x101521e0` when both are zero
+(`0x101521e3`, `0x101521f0`).
+
+**The user entry is 502, not 601.** Command 502 resolves through the dispatch
+table to the case body at `0x101574d1`; 601 resolves to `0x10157400`, which is a
+different, single-argument call. An earlier note in this repo said 601 carried
+the user entry and that was wrong.
+
+So the two counts must equal the number of 600 and 601 packets that follow,
+exactly. One short and the list never opens. One extra and the counter goes
+negative. A server that reports the lobby user count and then sends no 601 is
+worse than one that reports zero.
+
+## 600, one room
+
+`+4` word room index, `+6` byte players in the room, `+7` the 11-byte option,
+`+0x12` byte the host's net loss, `+0x13` byte nick length, `+0x14` the nick
+followed by the room name, neither NUL-terminated, ending at
+`+0x14 + byte[+0x13]` for the nick and at the packet length for the name.
+
+The 2009 `Room.h` struct already has this field order. The only thing that made
+it wrong was the option: 6 bytes in 2009, **11** in this build.
+
+## 502, the user entry
+
+Command 502's case body is at `0x101574d1`. It requires state 1
+(`0x101574d1`..`0x101574d9`), passes twelve arguments to `0x1008aaa0`, then
+decrements the user counter (`0x10157510`) and runs the list-complete check
+(`0x10157525`). When the client is not in state 1 the counter is decremented
+anyway and nothing is inserted, which is why a 502 sent at the wrong moment
+loses an entry rather than stalling.
+
+The twelve arguments, first to last (first is the last one pushed):
+
+    +4 (dword), &+0x29 (nick string), +0xc, +0x10, &+0x52 (11-byte blob),
+    +8 (byte), +0x14, +0x18, +0x1c, +0x20, +0x24, +0x28 (byte)
+
+`0x1008aaa0` allocates a 0x68-byte object and stores them like this:
+
+| argument | object offset |
+| --- | --- |
+| +4 | +0x00 (index) |
+| &+0x29 | copied as a string |
+| +0xc | +0x48 |
+| +0x10 | +0x4c |
+| &+0x52 | +0x44 |
+| +8 (byte) | +0x50 |
+| +0x14 | +0x54 |
+| +0x18 | +0x58 |
+| +0x1c, +0x20, +0x24, +0x28 | the rest of the object, `0x1008ab69` onwards |
+
+The packet is at least `0x52 + 11` = 93 bytes. What each field means is **not**
+established: the mapping above is where each value lands in the client's object,
+not what the client calls it. Naming them would need the 2009 client's own
+`AddUser` signature, which is not in this repository.
+
+**Do not send a user count in 203 until this is filled in.** Zero users and no
+502 is consistent; a count with no packets is a hang.
+
+## 400, ready
+
+Handler `0x10158160` requires state 3, then calls `0x100a2280` with the dword
+at `+4` and the byte at `+8`. `0x100a2280` sets that player's ready state in
+the room list (`0x100a22bc` onwards). So `+4` is the player index and `+8` the
+flag, which is the 2009 `NN_Ready` exactly.
+
+The 2009 server refuses a ready from the captain on purpose (`OnReady::Execute`)
+and the owner's rule says the same thing: only the joiner readies, the creator
+starts. Keep that.
+
+## 403, the start
+
+`CN_Start`, 4 bytes, sent by the captain. The 2009 `OnStart::Execute` validates
+that the sender is the captain and that the room is not already playing, then
+refuses a one-player start with result `ALONE`. Both are correct and stay.
+
+## 408, the host mandate
+
+Handler `0x101582ba`. It reads a **word at +4** and a **NUL-terminated address
+at +8**, logs `[NETWORK] MandateHost` (`0x1027c1a0`), and passes both to
+`0x100a3080`, which logs `[START HOST-NEW]` plus game type, map index, kill
+limit, round limit and time limit, and then continues into the match path.
+
+The 2009 `SN_Host` is an empty struct, and in the 2009 server the send was
+commented out entirely (`OnStart::castSuperPeer`). That is why no match ever
+started: the client was never told where to go.
+
+When the client is not in state 3 the same handler takes a different branch
+(`0x1015833b`): it stashes the address and port on the client and logs
+`[NETWORK] MandateHost`, to be used when the room is entered.
+
+## 301, the match address
+
+This is the packet that was missing from every earlier flow, because it is not
+in either dispatch table. The dispatcher compares the command inline:
+
+    cmp eax, 0x12d      ; 301
+    je  0x10155a78      ; push edi; call 0x10160ad0
+
+Handler `0x10160ad0`:
+
+- requires state 3 (`0x10160ae2`), and returns silently when the client is
+  already joining or playing (`0x10160afb`, `0x10160b04`);
+- reads spectator byte at `+8`, port word at `+0xa`, IP string at `+0xc`;
+- logs `[NETWORK] StartGame IP(%s) Port(%d) Spectator(%d)` (`0x1027c220`);
+- calls `0x100a2e20` with the address and port, which is the join path.
+
+`+4` and `+6` are never read. The 2009 `Game::SN_Play` is
+`{int host index, bool spectator, unsigned short port, char ip[17]}` - field for
+field what this handler reads, so it needs no change.
+
+## The second connection is a connection to the server, not a host
+
+Both 408 and 301 end in the same place: `0x100a3080` calls `0x100a2e20`, and
+`0x100a2e20` connects. There is no bind anywhere on either path; the only
+bind/listen in the DLL is the generic socket helper at `0x10238b60` /
+`0x10238ca8`, which neither path reaches.
+
+So the client **connects** to whatever address the server names. It does not
+open a listening port and it does not host. The address therefore has to be one
+that listens: the game server itself. The 2009 design, where the host client
+reported a port in 409 and the server passed that port on, cannot work with this
+client unless something on the host machine is listening on that port.
+
+A single-client match is therefore the client opening a second connection to the
+server's own address and port, and the server has to accept it as a match
+session rather than as a second login.
+
+## What the server must do, concretely
+
+    on 573:        200, then one 201 per channel, in that order
+    on 202:        203 { 0, roomCount, 0 }
+                   roomCount x 600
+    on 606/610:    607 { result, roomIndex, playerCount, team, option }
+    on 400:        relay to the room (captain refused)
+    on 403:        if one player -> 404 ALONE; else 408 to the host
+    on 409:        remember the port, then 301 to every ready player
+    on 301:        the client connects to the address in the packet
+
+## Gaps
+
+1. 601's field meanings. Offsets are known, the mapping is not.
+2. What the client sends first on the match connection. Not read yet.
+3. Whether the server can tell a match connection from a session connection
+   before the client says anything.
+4. 569 and 571 are a separate screen switch (569 is server-to-client, screen 10,
+   sent only in answer to 571). Not part of this flow.

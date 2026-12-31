@@ -460,21 +460,27 @@ OnStart::castSuperPeer( IPlayer * i_pPlayer )
 	// The address is the one the server sees the host on, not the one the
 	// client claims: a claimed address is what made a match work only when
 	// every player was on one network.
-	// The port is the one the host reported in 409 when it has reported one,
-	// and MatchPort from Config.ini otherwise.
-	CWORD wPort				= i_pPlayer->GetMemento()->GetPort();
-	if( wPort == 0 )
+	// The port has to be one something listens on, because this client does
+	// not bind what 408 gives it: the 408 path ends in a connect
+	// (0x100a3080 -> 0x100a2e20 -> 0x100be9e0). MatchPort if Config.ini sets
+	// it, the server's own Port otherwise.
+	CWORD wPort				= 0;
+	try
 	{
-		INT nPort			= 0;
-		try
+		INT nPort			= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "MatchPort" ) ).GetCSTR() );
+		if( nPort <= 0 )
 		{
-			nPort			= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "MatchPort" ) ).GetCSTR() );
+			nPort			= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "Port" ) ).GetCSTR() );
 		}
-		catch( ... )
+		if( nPort <= 0 )
 		{
-			nPort			= 0;
+			nPort			= 12000;
 		}
 		wPort				= static_cast<CWORD>( nPort );
+	}
+	catch( ... )
+	{
+		wPort				= 12000;
 	}
 
 	SN_HOST * pNoti			= ::Packet::Builder::Build<SN_HOST>();
