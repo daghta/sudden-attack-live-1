@@ -223,8 +223,13 @@ static ClickStep ParseClick(const std::string& v, bool& ok) {
         start = comma + 1;
     }
     if (n != 4) return s;
-    s.left = vals[0]; s.top = vals[1]; s.right = vals[2]; s.bottom = vals[3];
-    ok = (s.right > s.left && s.bottom > s.top);
+    // The four numbers are x,y,w,h - the form the patch that added this documents
+    // and the form read off a screenshot. Treating the third and fourth as right
+    // and bottom rejected every line: rect:460,437,110,25 has 110 < 460, so the
+    // helper logged "is not a click step" for all four and ran none (run 52935965926).
+    s.left = vals[0]; s.top = vals[1];
+    s.right = vals[0] + vals[2]; s.bottom = vals[1] + vals[3];
+    ok = (vals[2] > 0 && vals[3] > 0);
     return s;
 }
 
