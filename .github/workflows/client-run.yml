@@ -61,7 +61,7 @@ jobs:
       # private archive release, 'drive' keeps the owner's Drive link.
       # Drive serves runners an HTML quota page, so 'repo' is the default.
       CLIENT_ARCHIVE_SOURCE: 'repo'
-      ARCHIVE_REPO: 'daghta/sa-client-archive'
+      ARCHIVE_REPO: 'daghta/sarevo-client'
       ARCHIVE_TAG: 'v1'
       EXTRACT_MODE: ${{ github.event.inputs.extract }}
       PHASE_FILTER: ${{ github.event.inputs.phase }}

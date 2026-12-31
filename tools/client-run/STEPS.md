@@ -27,7 +27,7 @@ so the chain can be checked without reading the workflow.
 ## The client archive, in parts
 
 The archive is 5,533,282,022 bytes, which is more than one release asset may
-hold, so it lives in the private repository `daghta/sa-client-archive`, release
+hold, so it lives in the private repository `daghta/sarevo-client`, release
 `v1`, as three parts. S3 fetches them with `ARCHIVE_TOKEN`, checks each part's
 size and SHA-256 against this table, joins them in order, then checks the joined
 size and the RAR5 magic before S4 ever sees it. Any mismatch fails the step; a
@@ -52,7 +52,7 @@ behind `CLIENT_ARCHIVE_SOURCE=drive` and is not the default.
 | --- | --- | --- | --- |
 | S1 | Checkout the repository | the checkout at `D:\a\sudden-attack-live-1\sudden-attack-live-1` | S7, S10, S11, S13, S14 |
 | S2 | Print this checklist, then report the machine | the checklist in the log; disk free, 7-Zip version, video adapters, session id | nobody (evidence) |
-| S3 | Download the client archive: three parts from the private repo release `daghta/sa-client-archive@v1`, joined in order (the owner's Drive link stays behind `CLIENT_ARCHIVE_SOURCE=drive`) | `C:\sa-client\SAREVO-GameFull.rar`, exact size 5533282022, RAR5 magic printed; `RAR_PATH` | S4 |
+| S3 | Download the client archive: three parts from the private repo release `daghta/sarevo-client@v1`, joined in order (the owner's Drive link stays behind `CLIENT_ARCHIVE_SOURCE=drive`) | `C:\sa-client\SAREVO-GameFull.rar`, exact size 5533282022, RAR5 magic printed; `RAR_PATH` | S4 |
 | S4 | Extract the client | `C:\sa-client\unpack\SAREVO\...` via 7-Zip; per-folder sizes and total printed; `EXTRACT_MODE_USED` | S5, S15 |
 | S5 | Record what the client tree looks like, then free the archive | SAREVO root listing, md5 of both `SuddenAttackFinal.exe` and both `CShell.dll`; the archive deleted | nobody (evidence) |
 | S6 | Set up MSBuild | MSBuild on PATH | S7 |
