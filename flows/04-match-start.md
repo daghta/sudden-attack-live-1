@@ -172,6 +172,41 @@ When the client is not in state 3 the same handler takes a different branch
 (`0x1015833b`): it stashes the address and port on the client and logs
 `[NETWORK] MandateHost`, to be used when the room is entered.
 
+## After 408: the host start, and the two indices that are not the same number
+
+408 lands in `CScreenRoom::StartHost` (`sa/ScreenRoom.cpp:1116`), which prints
+`[START HOST-NEW]` and the dashed line and then calls `HandleLaunch`
+(`ScreenRoom.cpp:1966`). HandleLaunch has exactly two ways to return false:
+
+    if (!g_pClientMultiplayerMgr->SetupServerHost()) return LTFALSE;
+    if (!LaunchGame()) return LTFALSE;
+
+- `SetupServerHost` (`ClientMultiplayerMgr.cpp:302`) has one false return,
+  `if (!UpdateNetClientData()) return false;`, and `UpdateNetClientData`
+  (line 1157) is an assignment and `return true`. It cannot fail.
+- `LaunchGame` (line 2000) is `if (!g_pMissionMgr->StartGameNew(m_RoomOption.nMapIndex)) return LTFALSE;`
+  and `StartGameNew` (`MissionMgr.cpp:114`) fails when `GetLevelFromMission`
+  returns NULL (no mission at that index) or when the level name is empty or
+  will not load.
+
+So a 409 with result 1 (FAIL) is always the mission lookup or the world, never
+the local server setup. `CS_StartHostReply` (`Network.cpp:757`) sends
+`m_byResult = bStarted ? SUCCESS(0) : FAIL(1)` and `m_nPort = GetHostPort()`,
+so **0 in the 409 means the host started and 1 means it did not** - the
+opposite of the obvious reading. The client also logs
+`[NETWORK] Send StartHostReply  Started(%d)`.
+
+**The preview and the load use two different indices.** The room screen fills
+its map list in mission order, skipping empty missions, each entry carrying
+`dwMapIndex = mission` (`ScreenRoom.cpp:265-290`). The list selection is set
+from the room option (`ScreenRoom.cpp:1785`,
+`SetSelectIndex(m_RoomOption.nMapIndex)`), the preview asks for
+`GetMission(GetSelectIndex())` (line 1971), and the load asks for
+`StartGameNew(m_RoomOption.nMapIndex)`. With a table that has no gaps those
+are the same number, but they are two lookups and they can disagree. A
+screenshot showing a map proves the *preview* lookup worked; it says nothing
+about which index the load used, so it is not evidence that the match loaded.
+
 ## 301, the match address
 
 This is the packet that was missing from every earlier flow, because it is not
