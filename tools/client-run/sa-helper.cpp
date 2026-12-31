@@ -180,6 +180,10 @@ static volatile LONG g_lastServerCmd = 0;
 // so 'last' was always 109 and click 1 never fired (run 52923682999).
 static volatile LONG g_seenServerCmd[65536];
 static DWORD g_childPid = 0;
+// Optional placement for this client's window, from the ini. Two clients on one
+// desktop at the same position cannot be told apart by eye, and a picture of
+// one is a picture of the other; an offset makes each window its own.
+static int g_winX = INT_MIN, g_winY = INT_MIN;
 static std::string g_clientDir;
 
 // Typing. PostMessage of WM_CHAR does nothing to this client: it takes input
@@ -422,6 +426,16 @@ static HWND FindClientWindow() {
     ctx.best = nullptr;
     ctx.area = 0;
     EnumWindows(FindClientWindowProc, (LPARAM)&ctx);
+    if (ctx.best && g_winX != INT_MIN && g_winY != INT_MIN) {
+        RECT wr;
+        if (GetWindowRect(ctx.best, &wr)) {
+            int w = wr.right - wr.left, h = wr.bottom - wr.top;
+            if (wr.left != g_winX || wr.top != g_winY) {
+                SetWindowPos(ctx.best, HWND_TOP, g_winX, g_winY, w, h, SWP_NOACTIVATE);
+                Log("window moved to (%d,%d) size %dx%d", g_winX, g_winY, w, h);
+            }
+        }
+    }
     return ctx.best;
 }
 
@@ -504,9 +518,12 @@ static void ClickCentre(HWND hwnd, const ClickStep& s) {
     Sleep(60);
     PostMessageA(hwnd, WM_LBUTTONUP, 0, lp);
 
-    Log("click: [screen %d] %s at (%d,%d) of %ldx%ld, rect %d,%d,%d,%d",
+    DWORD wpid = 0;
+    GetWindowThreadProcessId(hwnd, &wpid);
+    Log("click: [screen %d] %s at (%d,%d) of %ldx%ld, rect %d,%d,%d,%d, hwnd %p pid %lu (helper pid %lu)",
         s.screen, s.label.c_str(), x, y, rc.right, rc.bottom,
-        s.left, s.top, s.right, s.bottom);
+        s.left, s.top, s.right, s.bottom,
+        (void*)hwnd, (unsigned long)wpid, (unsigned long)GetCurrentProcessId());
 }
 
 static void ClickLoop(std::vector<ClickStep> steps) {
@@ -1014,6 +1031,14 @@ int main(int argc, char** argv) {
     Log("=== sa-helper starting ===");
     Log("exe dir: %s", dir.c_str());
     Log("ini: %s (%zu keys)", iniPath.c_str(), kv.size());
+    {
+        auto it = kv.find("window_x");
+        if (it != kv.end() && !it->second.empty()) g_winX = atoi(it->second.c_str());
+        it = kv.find("window_y");
+        if (it != kv.end() && !it->second.empty()) g_winY = atoi(it->second.c_str());
+        if (g_winX != INT_MIN && g_winY != INT_MIN)
+            Log("window offset requested: (%d,%d)", g_winX, g_winY);
+    }
 
     std::string gameExe = Get(kv, "game_exe", "");
     std::string gameDir = Get(kv, "game_dir", "");
