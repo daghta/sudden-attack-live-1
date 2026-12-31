@@ -421,7 +421,7 @@ IF OBJECT_ID(N'dbo.SP_GS_CLAN_MEMBER_R', N'P') IS NOT NULL DROP PROCEDURE dbo.SP
 GO
 CREATE PROCEDURE dbo.SP_GS_CLAN_MEMBER_R
     @i_user_no      VARCHAR(14),
-    @o_result_str   NVARCHAR(8000) OUT,
+    @o_result_str   NVARCHAR(4000) OUT,
     @o_sp_rtn       INT OUT
 AS
 BEGIN
