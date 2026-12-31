@@ -1,47 +1,41 @@
 [dbgwin] listening
-7032	\r\n
-7032	\r\n
-7032	DB Connect Success\r\n
-7032	127.0.0.1	12000\r\n
-7032	300:{ call SP_GS_GM_ServerStatus_R(?, ?, ?, ?, ?) }\n
-7032	value = ''\n
-7032	value = '-99'\n
-7032	OnServer Start\r\n
-7032	\r\n
-7032	301:{ call SP_GS_GM_LEVEL_R(?, ?) }\n
-7032	value = '-99'\n
-7032	OnLevel Success\r\n
-7032	TABLE 0, 0 = 0\r\n
-7032	TABLE 1, 1 = ???\r\n
-7032	TABLE 2, 1 = ??\r\n
-7032	TABLE 2, 4 = 0.009\r\n
-7032	TABLE 3, 3 = 18000\r\n
-7032	TABLE 4, 2 = 18001\r\n
-7032	TABLE 5, 1 = ??\r\n
-7032	TABLE 5, 4 = 0.045\r\n
-7032	TABLE 6, 3 = 75000\r\n
-7032	TABLE 7, 1 = ??\r\n
-7032	TABLE 8, 0 = 8\r\n
-7032	TABLE 9, 0 = 9\r\n
-7032	TABLE 9, 3 = 425000\r\n
-7032	TABLE 10, 2 = 425001\r\n
-7032	TABLE 11, 1 = ??\r\n
-7032	TABLE 19, 4 = 100.000\r\n
-7032	303:{ call SP_GS_GM_RANK_R(?, ?) }\n
-7032	value = '-99'\n
-7032	100:{ call SP_GS_MB_LOGIN(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-7032	value = ''\n
-7032	Parameter name = '@o_a_bodyskin_id'
-7032	value = '-99'\n
-7032	value = '-99'\n
-7032	Parameter name = '@o_sp_rtn'
-7032	value = '-99'\n
-7032	200:{ call SP_GS_GM_RESULT_R(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-7032	value = '0'\n
-7032	value = '-99'\n
-7032	Parameter name = '@o_draw_cnt'
-7032	Parameter name = '@o_max_h_kill_cnt'
-7032	value = '-99'\n
-7032	value = '-99'\n
-7032	203:{ call SP_GS_GM_ACH_CLIENT_R(?, ?, ?) }\n
-7032	value = '-99'\n
+6380	\r\n
+6380	\r\n
+6380	DB Connect Success\r\n
+6380	127.0.0.1	12000\r\n
+6380	300:{ call SP_GS_GM_ServerStatus_R(?, ?, ?, ?, ?) }\n
+6380	value = ''\n
+6380	value = '-99'\n
+6380	OnServer Start\r\n
+6380	\r\n
+6380	301:{ call SP_GS_GM_LEVEL_R(?, ?) }\n
+6380	value = '-99'\n
+6380	OnLevel Success\r\n
+6380	TABLE 0, 0 = 0\r\n
+6380	TABLE 2, 3 = 9000\r\n
+6380	TABLE 4, 0 = 4\r\n
+6380	TABLE 5, 1 = ??\r\n
+6380	TABLE 7, 0 = 7\r\n
+6380	TABLE 8, 2 = 135001\r\n
+6380	TABLE 9, 4 = 0.425\r\n
+6380	TABLE 11, 1 = ??\r\n
+6380	TABLE 12, 2 = 1275001\r\n
+6380	TABLE 13, 3 = 3575000\r\n
+6380	TABLE 15, 0 = 15\r\n
+6380	TABLE 16, 1 = ??\r\n
+6380	TABLE 17, 2 = 12075001\r\n
+6380	TABLE 18, 4 = 27.075\r\n
+6380	TABLE 19, 4 = 100.000\r\n
+6380	303:{ call SP_GS_GM_RANK_R(?, ?) }\n
+6380	value = '-99'\n
+6380	100:{ call SP_GS_MB_LOGIN(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
+6380	value = '-99'\n
+6380	value = '-99'\n
+6380	value = '-99'\n
+6380	200:{ call SP_GS_GM_RESULT_R(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
+6380	value = '-99'\n
+6380	Parameter name = '@o_draw_cnt'
+6380	Parameter name = '@o_user_rank'
+6380	value = '-99'\n
+6380	203:{ call SP_GS_GM_ACH_CLIENT_R(?, ?, ?) }\n
+6380	value = '-99'\n

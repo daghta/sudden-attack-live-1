@@ -2,32 +2,19 @@
 
 === protocol walk: one connection, the client's own order, one packet at a time ===
     port 12000, server files under C:\sa-run
-[A] connected, client local port 54879
+[A] connected, client local port 51840
 [A] after connect, before any packet, the server had sent: nothing (it waits for the client)
 [A] >>> 1. CQ_Login (100) Share/Packet/Login.h : 37 bytes : 23 00 64 00 31 32 37 2e 30 2e 30 2e 31 00 00 00 00 00 00 00 00 31 00 00 00 00 00 00 00 00 00 00 00 00 00 10 10
-[A] <<< 1. CQ_Login (100) Share/Packet/Login.h : 503 bytes
+[A] <<< 1. CQ_Login (100) Share/Packet/Login.h : 14 bytes
       [packet] cmd 101 len 12 : 0c 00 65 00 00 00 00 00 00 00 00 00 10 10
-      [packet] cmd 106 len 250 : fa 00 6a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 cd cd cd 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 54 65 73 74 55 73 65 72 00 cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd cd 00 cd cd 14 01 0a 4c 6f 63 61 6c 54 65 73 74 00 32 36 31 32 33 31 30 30 30 30 30 31 20 20 20 20 00 10 10
-      [packet] cmd 200 len 6 : 06 00 c8 00 0a 00 10 10
-      [packet] cmd 201 len 20 : 14 00 c9 00 00 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 31 00 10 10
-      [packet] cmd 201 len 20 : 14 00 c9 00 01 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 32 00 10 10
-      [packet] cmd 201 len 20 : 14 00 c9 00 02 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 33 00 10 10
-      [packet] cmd 201 len 20 : 14 00 c9 00 03 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 34 00 10 10
-      [packet] cmd 201 len 20 : 14 00 c9 00 04 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 35 00 10 10
-      [packet] cmd 201 len 20 : 14 00 c9 00 05 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 36 00 10 10
-      [packet] cmd 201 len 20 : 14 00 c9 00 06 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 37 00 10 10
-      [packet] cmd 201 len 20 : 14 00 c9 00 07 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 38 00 10 10
-      [packet] cmd 201 len 20 : 14 00 c9 00 08 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 39 00 10 10
-      [packet] cmd 201 len 21 : 15 00 c9 00 09 00 e8 03 00 00 43 68 61 6e 6e 65 6c 20 31 30 00 10 10
-      [packet] cmd 109 len 6 : 06 00 6d 00 00 00 10 10
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	13	2026-12-31 05:55:01	State	INIT	U(0)	IP(127.0.0.1)
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	13	2026-12-31 06:08:01	State	INIT	U(0)	IP(127.0.0.1)
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	OnPacket : U(0) 100
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	14	2026-12-31 05:55:01	State	LOGINING	U(0)
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : DB	15	2026-12-31 05:55:01	SP_GS_MB_LOGIN	0	1
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	14	2026-12-31 06:08:01	State	LOGINING	U(0)
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : DB	15	2026-12-31 06:08:01	SP_GS_MB_LOGIN	0	1
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 101
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	16	2026-12-31 05:55:01	State	LOGINED	U(0)
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : DB	17	2026-12-31 05:55:01	SP_GS_GM_RESULT_R	0	1
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	18	2026-12-31 05:55:01	Nick	U(0)	TestUser
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	16	2026-12-31 06:08:01	State	LOGINED	U(0)
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : DB	17	2026-12-31 06:08:01	SP_GS_GM_RESULT_R	0	1
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	18	2026-12-31 06:08:01	Nick	U(0)	TestUser
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 106
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 200
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 201
@@ -41,24 +28,19 @@
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 201
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 201
     [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt :  <== 109
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	19	2026-12-31 05:55:01	State	READY	U(0)
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | Event.txt : Dev	19	2026-12-31 06:08:01	State	READY	U(0)
     [A 1. CQ_Login (100) Share/Packet/Login.h] | stdout.txt : 127.0.0.1 Login in ok
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	100:{ call SP_GS_MB_LOGIN(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = ''\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	Parameter name = '@o_a_bodyskin_id'
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	Parameter name = '@o_sp_rtn'
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	200:{ call SP_GS_GM_RESULT_R(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '0'\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	Parameter name = '@o_draw_cnt'
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	Parameter name = '@o_max_h_kill_cnt'
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	203:{ call SP_GS_GM_ACH_CLIENT_R(?, ?, ?) }\n
-    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 7032	value = '-99'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 6380	100:{ call SP_GS_MB_LOGIN(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 6380	value = '-99'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 6380	value = '-99'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 6380	value = '-99'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 6380	200:{ call SP_GS_GM_RESULT_R(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 6380	value = '-99'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 6380	Parameter name = '@o_draw_cnt'
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 6380	Parameter name = '@o_user_rank'
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 6380	value = '-99'\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 6380	203:{ call SP_GS_GM_ACH_CLIENT_R(?, ?, ?) }\n
+    [A 1. CQ_Login (100) Share/Packet/Login.h] | dbg.txt : 6380	value = '-99'\n
 [A] >>> 2. Channel::CQ_Join (202) Service/Channel.h : 7 bytes : 05 00 ca 00 00 10 10
 !! the walk stopped on an error: Exception calling "Write" with "3" argument(s): "Unable to write data to the transport connection: An existing connection was forcibly closed by the remote host.."
 [A] closed
