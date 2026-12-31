@@ -330,6 +330,25 @@ jobs:
             Write-Host "---- no Layout.txt in any archive under the tree; listing them ----"
             & $py 'tools/client-run/rez.py' list $dest 2>&1 | ForEach-Object { Write-Host $_ }
           }
+          # Layout.txt may simply be a file on disk under SA_SCRIPTS, in which
+          # case none of the archive reading matters. Look for it by name first,
+          # then show the folder that would hold it.
+          Write-Host "---- Layout.txt anywhere on disk ----"
+          $hits = Get-ChildItem $dest -Recurse -File -Filter 'Layout.txt' -ErrorAction SilentlyContinue
+          if (-not $hits) { Write-Host "no file named Layout.txt anywhere in the tree" }
+          foreach ($h in $hits) {
+            Write-Host ("found {0} ({1} bytes)" -f $h.FullName, $h.Length)
+            Get-Content $h.FullName -TotalCount 60 | ForEach-Object { Write-Host ("   " + $_) }
+          }
+          foreach ($d in @('game\SA_PS\SA_SCRIPTS', 'SA_SCRIPTS')) {
+            $p2 = Join-Path $dest $d
+            if (Test-Path $p2) {
+              Write-Host "---- $d, first 40 entries ----"
+              Get-ChildItem $p2 -ErrorAction SilentlyContinue | Select-Object -First 40 |
+                ForEach-Object { "{0,-44} {1,10}" -f $_.Name, $(if ($_.PSIsContainer) { '<dir>' } else { $_.Length }) }
+            }
+          }
+
           Write-Host "---- every .rez, with sizes ----"
           Get-ChildItem $dest -Recurse -Filter *.rez -ErrorAction SilentlyContinue |
             ForEach-Object { "{0,-52} {1,12}" -f $_.FullName.Replace($dest, ''), $_.Length }
