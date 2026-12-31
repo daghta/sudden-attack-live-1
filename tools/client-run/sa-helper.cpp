@@ -138,6 +138,174 @@ static std::string ExeDir() {
 }
 
 // ---------------------------------------------------------------------------
+// input injection
+//
+// The clicks are data, not code: one ini line per click, so the channel row,
+// the room row, ready, start and the Clan button are five entries in one list
+// and not five code paths.
+//
+//   click_1 = <screen>|<left>,<top>,<right>,<bottom>|<after_cmd>|<wait_ms>|<label>
+//
+// <screen>     the client screen the step belongs to. Logged, not enforced.
+// <rect>       the button's rect in the client's 1024x768 space. Take it from
+//              the client's own ui file (for example TBtnClanRt) rather than
+//              typing a number, so it matches the build on the runner.
+// <after_cmd>  the server command that must have been relayed before the click
+//              is allowed. This is the wait: the screen is up when the packet
+//              that draws it has arrived, not when a fixed sleep has passed.
+//              0 means click straight away.
+// <wait_ms>    settle time after that packet, before the click.
+//
+// The click is a PostMessage to the client's own window at the rect's centre,
+// scaled from 1024x768 to the client area it actually has.
+// ---------------------------------------------------------------------------
+struct ClickStep {
+    int screen = 1;
+    int left = 0, top = 0, right = 0, bottom = 0;
+    int afterCmd = 0;
+    int waitMs = 1000;
+    std::string label;
+};
+
+static volatile LONG g_lastServerCmd = 0;
+static DWORD g_childPid = 0;
+
+static ClickStep ParseClick(const std::string& v, bool& ok) {
+    ClickStep s;
+    ok = false;
+    size_t p1 = v.find('|');
+    if (p1 == std::string::npos) return s;
+    size_t p2 = v.find('|', p1 + 1);
+    if (p2 == std::string::npos) return s;
+    size_t p3 = v.find('|', p2 + 1);
+    if (p3 == std::string::npos) return s;
+    size_t p4 = v.find('|', p3 + 1);
+
+    s.screen = atoi(v.substr(0, p1).c_str());
+    std::string rect = v.substr(p1 + 1, p2 - p1 - 1);
+    s.afterCmd = atoi(v.substr(p2 + 1, p3 - p2 - 1).c_str());
+    s.waitMs = atoi(v.substr(p3 + 1, (p4 == std::string::npos ? v.size() : p4) - p3 - 1).c_str());
+    if (p4 != std::string::npos) s.label = v.substr(p4 + 1);
+    if (s.waitMs < 0) s.waitMs = 0;
+    if (s.label.empty()) s.label = "click";
+
+    int vals[4] = { 0, 0, 0, 0 };
+    int n = 0;
+    size_t start = 0;
+    for (int i = 0; i < 4; ++i) {
+        size_t comma = rect.find(',', start);
+        std::string part = rect.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        vals[i] = atoi(part.c_str());
+        ++n;
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    if (n != 4) return s;
+    s.left = vals[0]; s.top = vals[1]; s.right = vals[2]; s.bottom = vals[3];
+    ok = (s.right > s.left && s.bottom > s.top);
+    return s;
+}
+
+struct FindCtx {
+    HWND best;
+    long area;
+};
+
+static BOOL CALLBACK FindClientWindowProc(HWND hwnd, LPARAM lp) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid != g_childPid) return TRUE;
+
+    char title[256] = { 0 };
+    GetWindowTextA(hwnd, title, sizeof title - 1);
+    char cls[128] = { 0 };
+    GetClassNameA(hwnd, cls, sizeof cls - 1);
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+
+    Log("window: class '%s' title '%s' visible %d client %ldx%ld",
+        cls, title, IsWindowVisible(hwnd) ? 1 : 0, rc.right, rc.bottom);
+
+    if (IsWindowVisible(hwnd) && rc.right >= 320 && rc.bottom >= 240) {
+        FindCtx* ctx = (FindCtx*)lp;
+        if ((long)rc.right * rc.bottom > ctx->area) {
+            ctx->area = (long)rc.right * rc.bottom;
+            ctx->best = hwnd;
+        }
+    }
+    return TRUE;
+}
+
+static HWND FindClientWindow() {
+    FindCtx ctx;
+    ctx.best = nullptr;
+    ctx.area = 0;
+    EnumWindows(FindClientWindowProc, (LPARAM)&ctx);
+    return ctx.best;
+}
+
+static void ClickCentre(HWND hwnd, const ClickStep& s) {
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    if (rc.right <= 0 || rc.bottom <= 0) return;
+
+    int cx = (s.left + s.right) / 2;
+    int cy = (s.top + s.bottom) / 2;
+    int x = (int)((long long)cx * rc.right / 1024);
+    int y = (int)((long long)cy * rc.bottom / 768);
+    LPARAM lp = MAKELPARAM(x, y);
+
+    PostMessageA(hwnd, WM_MOUSEMOVE, 0, lp);
+    Sleep(30);
+    PostMessageA(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, lp);
+    Sleep(60);
+    PostMessageA(hwnd, WM_LBUTTONUP, 0, lp);
+
+    Log("click: [screen %d] %s at (%d,%d) of %ldx%ld, rect %d,%d,%d,%d",
+        s.screen, s.label.c_str(), x, y, rc.right, rc.bottom,
+        s.left, s.top, s.right, s.bottom);
+}
+
+static void ClickLoop(std::vector<ClickStep> steps) {
+    // The client has no window for the first seconds; wait for one instead of
+    // clicking into nothing.
+    for (int waited = 0; waited < 60000; waited += 250) {
+        if (FindClientWindow() != nullptr) break;
+        Sleep(250);
+    }
+
+    for (size_t i = 0; i < steps.size(); ++i) {
+        const ClickStep& s = steps[i];
+
+        if (s.afterCmd != 0) {
+            int waited = 0;
+            while (waited < 60000 && (int)g_lastServerCmd != s.afterCmd) {
+                Sleep(100);
+                waited += 100;
+            }
+            if ((int)g_lastServerCmd != s.afterCmd) {
+                Log("click %zu/%zu: gave up waiting for server cmd %d (last was %ld), skipping '%s'",
+                    i + 1, steps.size(), s.afterCmd, (long)g_lastServerCmd, s.label.c_str());
+                continue;
+            }
+            Log("click %zu/%zu: server cmd %d arrived, waiting %d ms for the screen",
+                i + 1, steps.size(), s.afterCmd, s.waitMs);
+        }
+
+        Sleep((DWORD)s.waitMs);
+
+        HWND hwnd = FindClientWindow();
+        if (!hwnd) {
+            Log("click %zu/%zu: the client has no window, skipping '%s'", i + 1, steps.size(), s.label.c_str());
+            continue;
+        }
+        ClickCentre(hwnd, s);
+    }
+
+    Log("click list finished (%zu steps)", steps.size());
+}
+
+// ---------------------------------------------------------------------------
 // a listening socket that forwards everything to one upstream address
 // ---------------------------------------------------------------------------
 struct Upstream {
@@ -215,6 +383,7 @@ static void RelayConn(ConnArgs* a) {
     Log("conn %d: relay open to %s:%d", idx, a->up.host.c_str(), a->up.port);
 
     std::vector<unsigned char> toServer;   // buffered client bytes not yet handled (shim mode)
+    std::vector<unsigned char> fromServer; // buffered server bytes, walked for their command only
     long long c2s = 0, s2c = 0;
     bool loggedFirstC2S = false, loggedFirstS2C = false;
 
@@ -293,6 +462,22 @@ static void RelayConn(ConnArgs* a) {
                 Log("conn %d: first server bytes: %s", idx, HexDump(buf, (size_t)n, 96).c_str());
             }
             SendAll(a->client, buf, (size_t)n);
+
+            // Walk the frames the server sent so a click can wait for the
+            // packet that draws its screen instead of for a fixed sleep.
+            // The relayed bytes are untouched; this only reads the header.
+            fromServer.insert(fromServer.end(), buf, buf + n);
+            size_t off = 0;
+            while (fromServer.size() - off >= 4) {
+                unsigned short len = (unsigned short)(fromServer[off] | (fromServer[off + 1] << 8));
+                if (len > 8192) { fromServer.clear(); break; }   // not a frame header
+                size_t total = (size_t)len + 2;
+                if (fromServer.size() - off < total) break;
+                unsigned short cmd = (unsigned short)(fromServer[off + 2] | (fromServer[off + 3] << 8));
+                InterlockedExchange(&g_lastServerCmd, (LONG)cmd);
+                off += total;
+            }
+            if (off > 0) fromServer.erase(fromServer.begin(), fromServer.begin() + off);
         }
     }
 
@@ -374,6 +559,21 @@ int main(int argc, char** argv) {
     Log("user_no: %s", userNo.c_str());
     Log("token length: %zu", userToken.size());
     Log("mode: %s", shim ? "shim (answers 111/112/113 itself)" : "direct (relay only)");
+
+    std::vector<ClickStep> clicks;
+    for (int i = 1; i <= 32; ++i) {
+        char key[32];
+        snprintf(key, sizeof key, "click_%d", i);
+        auto it = kv.find(key);
+        if (it == kv.end()) continue;
+        bool ok = false;
+        ClickStep st = ParseClick(it->second, ok);
+        if (!ok) { Log("ini %s is not a click step: '%s'", key, it->second.c_str()); continue; }
+        clicks.push_back(st);
+        Log("click step %d: screen %d, rect %d,%d,%d,%d, after server cmd %d, wait %d ms, '%s'",
+            i, st.screen, st.left, st.top, st.right, st.bottom, st.afterCmd, st.waitMs, st.label.c_str());
+    }
+    Log("click list: %zu step(s)", clicks.size());
 
     if (gameExe.empty()) { Log("FATAL: game_exe is not set in %s", iniPath.c_str()); return 2; }
     if (gameDir.empty()) { gameDir = dir; }
@@ -473,6 +673,12 @@ int main(int argc, char** argv) {
 
     if (!started) { Log("FATAL: the client did not start"); return 3; }
     Log("client started, pid %lu", pi.dwProcessId);
+
+    g_childPid = pi.dwProcessId;
+    if (!clicks.empty()) {
+        std::thread(ClickLoop, clicks).detach();
+        Log("click list started");
+    }
 
     DWORD waited = WaitForSingleObject(pi.hProcess, (DWORD)runSeconds * 1000);
     if (waited == WAIT_TIMEOUT) {
