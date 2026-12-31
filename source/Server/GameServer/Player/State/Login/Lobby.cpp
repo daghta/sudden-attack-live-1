@@ -27,9 +27,11 @@
 #include "../../../../Share/Packet/Service/Play.h"
 #include "../../../../Share/Packet/Service/Game.h"
 #include "../../../../Share/Packet/Service/Clan.h"
+#include "../../../../Share/Packet/Service/Item.h"
 #include "../../../Clan.h"
 #include "../../../IPlayer.h"
 #include "../StateDebug.h"
+#include "./ShopList.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {
@@ -51,6 +53,7 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 	namespace				C = ::Packet::Service::Channel;
 	namespace				P = ::Packet::Service::Player;
 	namespace				CL = ::Packet::Service::Clan;
+	namespace				I = ::Packet::Service::Item;
 	switch( i_pPacket->GetCommand() )
 	{
 	case C::CN_Away::s_nCode :
@@ -89,9 +92,25 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		this->onInfo( i_pMemento, i_pPacket );
 		break;
 
+	// The shop. 700 opens it and 704 closes it; both are also routed from
+	// Ready and BuffRoom through OnItemPacket, because the shop button is on
+	// more than one screen.
+	case I::CN_EnterShop::s_nCode :
+		this->onEnterShop( i_pMemento );
+		break;
+
+	case I::CN_ExitShop::s_nCode :
+		this->onExitShop( i_pMemento, i_pPacket );
+		break;
+
 	default :
 		// The record screen's requests can arrive here too: see
 		// OnAchievementPacket.
+		if( this->OnItemPacket( i_pMemento, i_pPacket ) == TRUE )
+		{
+			return TRUE;
+		}
+
 		if( this->OnAchievementPacket( i_pMemento, i_pPacket ) == TRUE )
 		{
 			return TRUE;
@@ -1286,6 +1305,158 @@ Lobby::onClanSearch( Memento * i_pMemento, PACKET * i_pPacket )
 	}
 }
 
+
+
+// ---------------------------------------------------------------------------
+//  The shop.
+//
+//  Read from SAREVO/game/CShell.dll, md5 5467eece716992ec2b609c45b88ea035:
+//  the client asks with 700, is allowed in by 702, and takes the catalogue as
+//  587 (the count), one 588 per row, then 589. It applies the list only at 589
+//  and only when the number of records matches the count it was given, so the
+//  count and the rows are built from one array here and both numbers are
+//  logged.
+// ---------------------------------------------------------------------------
+CBOOL
+Lobby::OnItemPacket( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				I = ::Packet::Service::Item;
+
+	switch( i_pPacket->GetCommand() )
+	{
+	case I::CN_EnterShop::s_nCode :
+		this->onEnterShop( i_pMemento );
+		return TRUE;
+
+	case I::CN_ExitShop::s_nCode :
+		this->onExitShop( i_pMemento, i_pPacket );
+		return TRUE;
+
+	default :
+		break;
+	}
+
+	return FALSE;
+}
+
+void
+Lobby::onEnterShop( Memento * i_pMemento )
+{
+	namespace				I = ::Packet::Service::Item;
+
+	ShopList::EnsureLoaded();
+
+	// 702 first. Without it the client never leaves the main screen, whatever
+	// the catalogue says.
+	I::SN_EnterShop *		pEnter = ::Packet::Builder::Build< I::SN_EnterShop >();
+	pEnter->m_byPad[ 0 ]	= 0;
+	pEnter->m_byPad[ 1 ]	= 0;
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pEnter );
+
+	const int				nRows = ShopList::GetRowCount();
+
+	// The count in 587 is the number of 588 records that follow. Both come
+	// from the same array, so they agree by construction; the assertion and
+	// the log line are there so a run can read the two numbers side by side
+	// instead of inferring them.
+	I::SN_ShopCount *		pCount = ::Packet::Builder::Build< I::SN_ShopCount >();
+	pCount->m_nCount		= nRows;
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pCount );
+
+	int						nSent = 0;
+
+	for( int i = 0; i < nRows; i++ )
+	{
+		const ShopList::Row *	pRow = ShopList::GetRow( i );
+		if( pRow == NULL )
+		{
+			continue;
+		}
+
+		I::SN_ShopItem *	pItem = ::Packet::Builder::Build< I::SN_ShopItem >();
+		pItem->m_byClass1		= static_cast< unsigned char >( pRow->cClass1 );
+		pItem->m_byClass2A		= static_cast< unsigned char >( pRow->szClass2[ 0 ] );
+		pItem->m_byClass2B		= static_cast< unsigned char >( pRow->szClass2[ 1 ] );
+		pItem->m_byPad7			= 0;
+		pItem->m_nItemIndex		= pRow->nItemIndex;
+		pItem->m_nPeriod		= pRow->nPeriod;
+		pItem->m_byDefault		= pRow->bDefault ? 1 : 0;
+		pItem->m_byOnSale		= pRow->bOnSale ? 1 : 0;
+		pItem->m_byPad12[ 0 ]	= 0;
+		pItem->m_byPad12[ 1 ]	= 0;
+		pItem->m_nPrice			= pRow->nPrice;
+		pItem->m_nSort			= pRow->nSort;
+		pItem->m_nUnknown1C		= 0;
+		pItem->m_nUnknown20		= 0;
+
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pItem );
+		nSent++;
+	}
+
+	const bool				bMatch = ( nSent == nRows );
+
+	// 589 is what makes the client apply the list. It goes out only when the
+	// count and the records agree: a mismatched stream applies nothing, which
+	// looks exactly like a server that said nothing at all.
+	if( bMatch == true )
+	{
+		I::SN_ShopEnd *		pEnd = ::Packet::Builder::Build< I::SN_ShopEnd >();
+		pEnd->m_byPad[ 0 ]	= 0;
+		pEnd->m_byPad[ 1 ]	= 0;
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pEnd );
+	}
+
+	aSsErT( bMatch );
+
+	STRING					strLog;
+	strLog.Printf( "Shop\tenter user=%s path=%s declared=%d sent=%d end=%d dropped=%d error=%s\r\n",
+				   i_pMemento->GetUserNo().GetCSTR(),
+				   ShopList::GetPath(),
+				   nRows, nSent, bMatch ? 1 : 0,
+				   ShopList::GetDroppedCount(),
+				   ShopList::GetLoadError()[ 0 ] != '\0' ? ShopList::GetLoadError() : "none" );
+	::Dispatcher::ICONSOLE()->Write( strLog );
+
+	for( int i = 0; i < ShopList::GetErrorCount(); i++ )
+	{
+		STRING				strDrop;
+		strDrop.Printf( "Shop\tdrop %s\r\n", ShopList::GetError( i ) );
+		::Dispatcher::ICONSOLE()->Write( strDrop );
+	}
+}
+
+void
+Lobby::onExitShop( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				I = ::Packet::Service::Item;
+
+	I::CN_ExitShop *		pReq = static_cast< I::CN_ExitShop * >( i_pPacket );
+	::LogicObject::Player::Result * pResult = i_pMemento->GetPlayer()->GetResult()->GetTotalResult();
+
+	// The client stays on the shop screen until this arrives, whatever its
+	// result, so it goes out even when the catalogue was empty. Cash stays 0:
+	// this server has no cash balance yet.
+	I::SN_ExitShop *		pAck = ::Packet::Builder::Build< I::SN_ExitShop >();
+	pAck->m_byResult		= static_cast< unsigned char >( I::SN_ExitShop::SUCCESS );
+	pAck->m_byPad4[ 0 ]		= 0;
+	pAck->m_byPad4[ 1 ]		= 0;
+	pAck->m_byPad4[ 2 ]		= 0;
+	pAck->m_llMoney			= pResult->m_llMoney;
+	pAck->m_llCash			= 0;
+	pAck->m_byReturnScreen	= pReq->m_byReturnScreen;
+	pAck->m_byPad19[ 0 ]	= 0;
+	pAck->m_byPad19[ 1 ]	= 0;
+	pAck->m_byPad19[ 2 ]	= 0;
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+
+	STRING					strLog;
+	strLog.Printf( "Shop\texit user=%s result=%d money=%I64d return=%d\r\n",
+				   i_pMemento->GetUserNo().GetCSTR(),
+				   static_cast< int >( pAck->m_byResult ),
+				   pResult->m_llMoney,
+				   static_cast< int >( pReq->m_byReturnScreen ) );
+	::Dispatcher::ICONSOLE()->Write( strLog );
+}
 
 } /* Login */
 } /* State */				} /* Player */				} /* GameServer */

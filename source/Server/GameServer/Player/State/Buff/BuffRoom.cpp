@@ -138,6 +138,9 @@ BuffRoom::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		// screen transitions, and the room screen is where the player is when
 		// they open it from a room, so they are answered from here too.
 		::GameServer::Player::State::Login::LOBBY()->OnAchievementPacket( i_pMemento, i_pPacket );
+		// The shop can be opened from inside a room as well; the client's 700
+		// says whether it came from training, not which screen it was on.
+		::GameServer::Player::State::Login::LOBBY()->OnItemPacket( i_pMemento, i_pPacket );
 		return TRUE;
 	}
 

@@ -66,6 +66,9 @@ Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		// The record screen's requests are answered from the same place for
 		// the same reason: the screen they came from is not this state.
 		LOBBY()->OnAchievementPacket( i_pMemento, i_pPacket );
+		// The shop button is on this screen too (700 arrives from the room
+		// list), so the shop is answered from here as well.
+		LOBBY()->OnItemPacket( i_pMemento, i_pPacket );
 		break;
 	}
 

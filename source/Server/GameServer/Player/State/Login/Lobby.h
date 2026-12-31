@@ -39,6 +39,12 @@ public:
 	// default branch here the same way it hands the clan commands.
 	// Returns TRUE when the command was one of the four.
 	CBOOL					OnAchievementPacket( Memento * i_pMemento, PACKET * i_pPacket );
+	// The shop (700 enter, 704 exit) is opened from the lobby, from the room
+	// list and from inside a room: the client's own 700 says whether it came
+	// from training, not which screen it was on, so the same handling is
+	// reachable from every state that has a default branch. Returns TRUE when
+	// the command was a shop command.
+	CBOOL					OnItemPacket( Memento * i_pMemento, PACKET * i_pPacket );
 
 private:
 	typedef					::LogicObject::Player::Type::E_TEAM
@@ -56,6 +62,12 @@ private:
 	void					onInfo( Memento * i_pMemento, PACKET * i_pPacket );
 
 	void					onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket );
+
+	// The shop. 700 answers with 702, then the catalogue as 587 + one 588 per
+	// row + 589; 704 answers with the exit result. See
+	// Share/Packet/Service/Item.h and flows/05-shop.md.
+	void					onEnterShop( Memento * i_pMemento );
+	void					onExitShop( Memento * i_pMemento, PACKET * i_pPacket );
 
 	// The clan page. The client opens it with 539 and fills it from 540 and the
 	// 541 rows; the rest are the buttons on that page. See Share/Packet/Service/Clan.h and flows/04-clan.md.

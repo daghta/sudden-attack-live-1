@@ -538,6 +538,12 @@ jobs:
           [System.IO.File]::WriteAllLines("$run\Config.ini", $config, [System.Text.Encoding]::ASCII)
           $tbl = Get-Content 'run\Table.ini'
           Set-Content -Path "$run\Table.ini" -Value $tbl -Encoding ascii
+          # The shop catalogue, read by the server from the folder it runs in.
+          # A missing file is not fatal: the server logs "Shop enter ... error=cannot open"
+          # and the client shows its empty shop, which is what a run without a
+          # catalogue should look like.
+          $shop = Get-Content 'run\Shop.ini'
+          Set-Content -Path "$run\Shop.ini" -Value $shop -Encoding ascii
           Get-Content "$run\Config.ini" | Write-Host
           Add-Content -Path C:\steps.log -Value "S13 ok"
 
@@ -1041,8 +1047,14 @@ jobs:
             Write-Host "GameServer exited with code $($srv.ExitCode)"
           }
           Start-Sleep -Seconds 2
+          # Column names come from sql/18_clan.sql, not from the 2009 names:
+          # SA_CLAN.create_time (not created_at), SA_CLAN_MEMBER.clan_rank and
+          # join_time (not clan_grade / joined_at). The first version of this
+          # dump used the old names and printed "Invalid column name" instead of
+          # rows, which read like an empty table. -W trims, -s "|" keeps one row
+          # per line so the rows can be quoted verbatim.
           Write-Host "==== SA_CLAN and SA_CLAN_MEMBER in the database ===="
-          & $env:SQLCMD -S "127.0.0.1,1433" -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -Q "SELECT clan_no, clan_name, leader_no, created_at FROM dbo.SA_CLAN ORDER BY clan_no; SELECT clan_no, user_no, clan_grade, joined_at FROM dbo.SA_CLAN_MEMBER ORDER BY clan_no, user_no;"
+          & $env:SQLCMD -S "127.0.0.1,1433" -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -W -s "|" -Q "SELECT clan_no, clan_name, leader_no, create_time FROM dbo.SA_CLAN ORDER BY clan_no; SELECT user_no, clan_no, clan_rank, win, lose, join_time FROM dbo.SA_CLAN_MEMBER ORDER BY clan_no, user_no; SELECT 'SA_CLAN rows' AS what, COUNT(*) AS n FROM dbo.SA_CLAN; SELECT 'SA_CLAN_MEMBER rows' AS what, COUNT(*) AS n FROM dbo.SA_CLAN_MEMBER;"
           if ($LASTEXITCODE -ne 0) { Write-Host "the clan tables could not be read (exit $LASTEXITCODE)" }
 
           Write-Host "==== Event.txt (whole file) ===="

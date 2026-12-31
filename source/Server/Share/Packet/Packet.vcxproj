@@ -168,6 +168,7 @@
     <ClInclude Include="Service\Achievement.h" />
     <ClInclude Include="Service\Channel.h" />
     <ClInclude Include="Service\Game.h" />
+    <ClInclude Include="Service\Item.h" />
     <ClInclude Include="Service\Play.h" />
     <ClInclude Include="Service\Player.h" />
     <ClInclude Include="Service\Room.h" />
