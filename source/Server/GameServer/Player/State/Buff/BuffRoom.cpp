@@ -127,6 +127,11 @@ BuffRoom::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		break;
 
 	default:
+		// The clan page can be open while the player is in a room: the
+		// client has a separate exit for it from screen 10 (571), which is
+		// the room screen, so the clan commands are handed to the lobby's
+		// clan handling from here as well.
+		LOBBY()->OnClanPacket( i_pMemento, i_pPacket );
 		return TRUE;
 	}
 
