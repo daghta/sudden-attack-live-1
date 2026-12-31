@@ -43,6 +43,10 @@ on:
         description: 'optional click lines, one per line, e.g. "1|rect:440,137,120,31|201|2500|channel row 1"'
         required: false
         default: ''
+      clicks_b:
+        description: 'optional click lines for a SECOND client (one per line). Supplying any line starts a second client as SITE_USER_NO_2 with instance label b; leave empty and the run is exactly what it was before.'
+        required: false
+        default: ''
       swap_object_lto:
         description: 'true = replace game\Object.lto with the 2.6 MB copy for this run'
         required: false
@@ -75,6 +79,7 @@ jobs:
       PHASE_FILTER: ${{ github.event.inputs.phase }}
       OBJECT_SWAP: ${{ github.event.inputs.swap_object_lto }}
       CLICK_OVERRIDE: ${{ github.event.inputs.clicks }}
+      CLICK_OVERRIDE_B: ${{ github.event.inputs.clicks_b }}
 
     steps:
       - name: S1 Checkout
@@ -875,6 +880,69 @@ jobs:
               # fails the whole step even though nothing went wrong (run
               # 52989882484: exit code 1 from a null Id after "the client exited").
               $clientId = $client.Id
+
+              # A second client, opt-in: only when the caller supplied clicks_b.
+              # Two clients are needed for anything that has to be STARTED rather
+              # than created - the client refuses Start with one player in the
+              # room ("You Are Alone In The Room"), and a match that never starts
+              # cannot prove a mode, the counters, or the second connection the
+              # match opens. The helper already carries the plumbing: an instance
+              # label per helper so the two logs can be read together, and
+              # relay_second_port, which is 0 for the second client so its relay
+              # does not open a second connection from this same address and eat
+              # the other client's launch ticket.
+              #
+              # The second client gets its own ini, its own log and its own
+              # screen-b*.bmp captures, so nothing it does can overwrite client A.
+              $clientBId = 0
+              if ($env:CLICK_OVERRIDE_B) {
+                Write-Host "######## second client (clicks_b supplied) ########"
+                $userB = $env:SITE_USER_NO_2
+                if (-not $userB) { $userB = '1042' }
+                $iniB = @(
+                  "game_exe = $game\SuddenAttackFinal.exe",
+                  "game_dir = $game",
+                  "game_host = $($env:SERVER_IP)",
+                  "game_port = $($env:SERVER_PORT)",
+                  "user_no = $userB",
+                  'user_token = 0123456789abcdef0123',
+                  'local_port = 0',
+                  'mode = direct',
+                  "run_seconds = $secs",
+                  'screenshot_every_seconds = 15',
+                  'instance = b',
+                  'relay_second_port = 0',
+                  "log_path = $run\sa-helper-b.log",
+                  $(if ($env:CLICK_OVERRIDE_B) {
+                      $i = 0
+                      $env:CLICK_OVERRIDE_B -split "`n" | Where-Object { $_.Trim() } | ForEach-Object {
+                        $i++
+                        "click_$i = " + $_.Trim()
+                      }
+                    }),
+                  '',
+                  'screenshot_after_cmd = 203,600',
+                  'screenshot_delay_ms = 2500,3000',
+                  "screenshot_path = $run\screen-b.bmp"
+                )
+                Set-Content -Path "$run\sa-helper-b.ini" -Value $iniB -Encoding ascii
+                $hb = Start-Process -FilePath $helper -WorkingDirectory $run `
+                        -RedirectStandardOutput "$run\helper-b-out.txt" -RedirectStandardError "$run\helper-b-err.txt" `
+                        -PassThru -NoNewWindow
+                Write-Host "helper B pid=$($hb.Id) user_no=$userB"
+                for ($i = 0; $i -lt 40; $i++) {
+                  Start-Sleep -Seconds 1
+                  $cb = Get-Process -Name 'SuddenAttackFinal' -ErrorAction SilentlyContinue |
+                        Where-Object { $_.Id -ne $clientId } | Select-Object -First 1
+                  if ($cb) { $clientBId = $cb.Id; break }
+                }
+                if ($clientBId -eq 0) {
+                  Write-Host "no second SuddenAttackFinal process appeared within 40s - the second client did not start, so nothing in this run says anything about a two-client match"
+                } else {
+                  Write-Host "client B pid=$clientBId started after ${i}s (user_no $userB)"
+                }
+              }
+
               for ($t = 0; $t -lt [int]($secs / 5); $t++) {
                 Start-Sleep -Seconds 5
                 $client = Get-Process -Id $clientId -ErrorAction SilentlyContinue
@@ -1089,6 +1157,10 @@ jobs:
             C:\sa-run\helper-shim-out.txt
             C:\sa-run\helper-shim-err.txt
             C:\sa-run\sa-helper.ini
+            C:\sa-run\sa-helper-b.ini
+            C:\sa-run\sa-helper-b.log
+            C:\sa-run\helper-b-out.txt
+            C:\sa-run\helper-b-err.txt
             C:\sa-run\client-error-direct.log
             C:\sa-run\client-error-shim.log
             C:\sa-run\client-modules-direct.txt
