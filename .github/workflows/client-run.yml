@@ -441,7 +441,7 @@ jobs:
           }
           # 003 and 004 come after 09: SA_EnsureGameRow in 003 reads MB_USR, and
           # both files are what the game server's login now depends on.
-          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','18_ach_client','18_clan','19_item_owned','08_sap_login','09_accounts_schema','10_level_seed','11_lowdb_procedures','003_launch_ticket','004_ticket_consume_by_ip') { Invoke-Script "sql\$f.sql" 'LOW_DB' }
+          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','18_ach_client','18_clan','08_sap_login','09_accounts_schema','19_item_owned','10_level_seed','11_lowdb_procedures','003_launch_ticket','004_ticket_consume_by_ip') { Invoke-Script "sql\$f.sql" 'LOW_DB' }
           foreach ($f in '12_salogdb_procedures','14_salogdb_room_log','15_salogdb_serverstatus_log') { Invoke-Script "sql\$f.sql" 'SALOGDB' }
           Invoke-Script 'sql\13_lowdb_procedures_adapted.sql' 'LOW_DB'
           Invoke-Script 'sql\16_mblogin_14params.sql' 'LOW_DB'
