@@ -1273,6 +1273,35 @@ jobs:
             Write-Host ("   entries matching a character word: " + $rezHits.Count)
             foreach ($h in ($rezHits | Select-Object -First 60)) { Write-Host ("   " + $h) }
           }
+          # The buyable character set: the client only ships art for ids it can
+          # draw, so the icon folders are the id list. Print every one, and the
+          # character asset folders, so the ids can be matched against the name
+          # table afterwards.
+          Write-Host "---- CASHITEM art: every file the client ships ----"
+          $cash = Join-Path $game 'game\sa_interface\MENU\TEXTURES\CASHITEM'
+          if (Test-Path $cash) {
+            $cashFiles = @(Get-ChildItem $cash -Recurse -File -ErrorAction SilentlyContinue)
+            Write-Host ("CASHITEM files: " + $cashFiles.Count)
+            foreach ($f in $cashFiles) { Write-Host ("{0,-100} {1,10}" -f ($f.FullName.Substring($game.Length + 1)), $f.Length) }
+          } else { Write-Host "no CASHITEM folder under sa_interface\MENU\TEXTURES" }
+          Write-Host "---- sa_characters: the folders the client ships ----"
+          $chars = Join-Path $game 'game\sa_characters'
+          if (Test-Path $chars) {
+            $top = @(Get-ChildItem $chars -Directory -ErrorAction SilentlyContinue)
+            Write-Host ("sa_characters top-level folders: " + $top.Count + " -> " + (($top | Select-Object -ExpandProperty Name) -join ','))
+            $cv = Join-Path $chars 'CUSTOMVOICE'
+            if (Test-Path $cv) {
+              $nums = @(Get-ChildItem $cv -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+              Write-Host ("CUSTOMVOICE ids: " + $nums.Count + " -> " + ($nums -join ','))
+            }
+            $charDirs = @(Get-ChildItem $chars -Directory -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d+$' } | Select-Object -ExpandProperty Name -Unique)
+            Write-Host ("numeric folders anywhere under sa_characters: " + $charDirs.Count + " -> " + ($charDirs -join ','))
+          } else { Write-Host "no sa_characters folder" }
+          Write-Host "---- interface art whose name mentions a character or a slot ----"
+          $iface = @(Get-ChildItem (Join-Path $game 'game') -Recurse -File -Include *.dtx,*.DTX -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'char|select|portrait|skin|slot' -and $_.FullName -notmatch 'sa_worlds' })
+          Write-Host ("matches: " + $iface.Count)
+          foreach ($f in ($iface | Select-Object -First 250)) { Write-Host ("{0,-100} {1,10}" -f ($f.FullName.Substring($game.Length + 1)), $f.Length) }
+
           Write-Host "---- char text inside the small scripts, first matches ----"
           foreach ($f in (Get-ChildItem $charDir -File -ErrorAction SilentlyContinue)) {
             $hits = Select-String -Path $f.FullName -Pattern 'char|class|skin|face' -AllMatches -ErrorAction SilentlyContinue | Select-Object -First 5
