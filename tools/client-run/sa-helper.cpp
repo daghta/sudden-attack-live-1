@@ -343,8 +343,16 @@ static ClickStep ParseClick(const std::string& v, bool& ok) {
     // The client window is a fixed 1024x768, so numbers read out of the client's
     // own data are stable; they are the form to use when the ui files are not
     // on disk to be read.
+    bool corners = false;
     if (rect.compare(0, 5, "rect:") == 0) {
         rect = rect.substr(5);
+    } else if (rect.compare(0, 4, "box:") == 0) {
+        // box:x1,y1,x2,y2 - the form the client's own layout file uses. rect:
+        // takes x,y,w,h, and feeding corner pairs to it made every box too big
+        // and every click land somewhere else (run 52980260923: Shop's
+        // 95,27,185,59 became 95,27..280,86 and clicked at (187,56)).
+        rect = rect.substr(4);
+        corners = true;
     } else if (rect.compare(0, 3, "ui:") == 0) {
         s.uiKey = rect.substr(3);
         ok = !s.uiKey.empty();
@@ -367,6 +375,12 @@ static ClickStep ParseClick(const std::string& v, bool& ok) {
     // and the form read off a screenshot. Treating the third and fourth as right
     // and bottom rejected every line: rect:460,437,110,25 has 110 < 460, so the
     // helper logged "is not a click step" for all four and ran none (run 52935965926).
+    if (corners) {
+        s.left = vals[0]; s.top = vals[1];
+        s.right = vals[2]; s.bottom = vals[3];
+        ok = (s.right > s.left && s.bottom > s.top);
+        return s;
+    }
     s.left = vals[0]; s.top = vals[1];
     s.right = vals[0] + vals[2]; s.bottom = vals[1] + vals[3];
     ok = (vals[2] > 0 && vals[3] > 0);
