@@ -17,6 +17,7 @@
 #include "../../../../Dispatcher/IConsole.h"
 #include "../../../../Share/Packet/Service/Achievement.h"
 #include "../../Achievement/Cast.h"
+#include "../StateDebug.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {
@@ -99,10 +100,7 @@ Ready::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 	// exit code -2147483645 (0x80000003, STATUS_BREAKPOINT) about a second after
 	// READY, which closed the client's socket and made it show "The connection to
 	// the main server has been lost" (run 52932880678). Log it and keep the session.
-	STRING strLog;
-	strLog.Printf( "Dev\tReady OnResponse: query %d arrived after READY, ignored\r\n",
-				   (int)i_pQuery->GetCode() );
-	::Dispatcher::ICONSOLE()->Output( strLog );
+	LogQueryInWrongState( "Ready" );
 }
 
 inline void

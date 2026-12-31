@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../../Dispatcher/IConsole.h"
+
 // A query answer can arrive after the player has moved to a state that never
 // asks anything, and the answer is then nobody's. Every OnResponse that used to
 // be a bare DEBUG_BREAK now logs and returns instead: a debug break is right for
