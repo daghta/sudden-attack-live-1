@@ -489,11 +489,10 @@ OnStart::castSuperPeer( IPlayer * i_pPlayer )
 	// What the 408 actually tells the client to bind and connect to. If the
 	// client is being handed our own port, that is the whole answer and it
 	// shows in one line instead of being inferred from a netstat.
-	STRING strHostIP		= i_pPlayer->GetMemento()->GetClientIP();
 	STRING strSent;
 	strSent.Printf( "Dev\t408 host mandate to U(%d): address %s port %d\r\n",
 					(int)i_pPlayer->GetIndex(),
-					strHostIP.GetCSTR(),
+					i_pPlayer->GetMemento()->GetClientIP().GetCSTR(),
 					(int)wPort );
 	::Dispatcher::ICONSOLE()->Output( strSent );
 	ICASTER()->Cast( i_pPlayer, pNoti );
