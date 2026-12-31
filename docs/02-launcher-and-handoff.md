@@ -406,3 +406,49 @@ The launcher's rule is one line: **no ticket, no pipe, no client process.**
 4. Message ids `0x1a`, `0xb3`, `0x0a`, `0xb4`, `0xb5` are the client's own localised strings;
    their text has not been resolved yet, which is why refusals use result 12 and our own
    text instead.
+
+---
+
+## 7. What the game server does today
+
+Sections 2.3, 3 and 4 describe the design the launcher will complete. What is in
+the server now is the smallest piece of it that gives a player their own account,
+and it is worth being exact about which piece that is.
+
+| | |
+| --- | --- |
+| `111` | answered with `112`, as in section 1.2 |
+| `113` | the identity of the connection is decided here, before anything else |
+| identity | the newest unconsumed launch ticket the site issued for the address this server sees on the socket, inside 120 seconds |
+| no ticket | `101` with result 12 and `Sign in again from the launcher.`, then the connection is closed |
+| where the account comes from | `SA_ConsumeLaunchTicketByIp`, one statement, answering `rtn` 0 and `user_no` |
+| what the client sends | nothing that decides it: the 384 bytes of 113 are never decrypted, and the user number in the pipe block is not read |
+
+The `RVPA` frame in section 3.4 is **not** in use: nothing sends it, because the
+launcher does not exist yet. When it does, the frame replaces the address as the
+thing that carries the ticket, and `SA_ConsumeLaunchTicket` (by token hash, in
+`003_launch_ticket.sql`) replaces the by-address procedure. The two can coexist:
+a connection that presents a frame is authenticated by it, and one that does not
+is refused rather than guessed at.
+
+### What the by-address route costs
+
+Two players behind one router, or on one mobile carrier's NAT, share an address.
+Inside the window the second player to connect can be handed the first player's
+ticket, which means the first player's account. The order is `created_at DESC`,
+so the newest ticket wins and the older one goes to whoever asks first.
+
+What it would take to close: the ticket has to travel on the connection the
+client itself will use, which is the launcher's relay and the one-line `RVPA`
+frame - a connection the launcher owns, before any client byte. That needs the
+launcher. A shorter window narrows the race and does not remove it, and a
+per-account lock does not help, because the two players are different accounts.
+
+### One number to settle
+
+The site's ticket lifetime is 180 seconds (`TICKET_TTL` in `server/login`), and
+the server's window is 120 (`s_nTicketWindowSeconds` in `Player/State/Login/Init.h`).
+`expires_at` already bounds a ticket at 180 seconds, so the tighter 120 is a
+second bound with no security job of its own: it only makes a ticket unusable in
+its last minute. Either the window follows the TTL, or the TTL follows the
+window. One line, in one place.

@@ -12,6 +12,9 @@ struct Session
 		REQ_NICK,
 		REQ_CHARACTER,
 		NOT_LOGOUT,
+		// The launch ticket for the address a connection comes from. Asked for
+		// once, on 113, before the session has an account.
+		REQ_TICKET,
 
 	}; /* ENUM */			}; /* E_CODE */
 };

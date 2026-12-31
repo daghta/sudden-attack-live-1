@@ -114,6 +114,49 @@ struct SN_PreAuthNonce
 	unsigned char			m_byNonce[ 32 ];
 };
 
+// The 101 the server sends when it will not log the connection in.
+//
+// The client reads the result byte at +4 and, for result 12 only, shows the
+// NUL-terminated text at +0xc and returns to the login screen (CShell
+// 0x1015f30b, 0x1015f32b). The text must not contain the word the client
+// tests for at 0x1027b850, which takes its ban path instead.
+//
+// Layout, which is the same header the client already reads for a successful
+// 101: word length, word command, result at +4, three bytes of padding, a
+// dword at +8 (unused here), the text at +0xc.
+struct SN_LoginRefused
+:	public					CPacket
+{
+	enum					{ s_nCode		= s_nLoginCode + 1,
+							  s_nResult		= 12,
+							  s_nTextMax	= 120, };
+
+	void					Set( const char * i_strText )
+	{
+		int i;
+		for( i = 0; i < s_nTextMax - 1; i++ )
+		{
+			m_strText[ i ]	= i_strText[ i ];
+			if( m_strText[ i ] == '\0' )
+			{
+				break;
+			}
+		}
+		m_strText[ s_nTextMax - 1 ] = '\0';
+
+		m_byResult		= (unsigned char)s_nResult;
+		m_nIndex		= 0;
+
+		// i is the index of the terminator, so the body is the text plus it.
+		this->SetLength( 0x0c + i + 1 );
+	}
+
+	unsigned char			m_byResult;
+	unsigned char			m_byReserved[ 3 ];
+	int						m_nIndex;
+	char					m_strText[ s_nTextMax ];
+};
+
 struct SA_Login
 :	public					CPacket
 {

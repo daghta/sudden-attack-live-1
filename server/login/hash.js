@@ -18,10 +18,22 @@ function derive(password, salt, iter) {
   return crypto.pbkdf2Sync(digest(password), salt, iter || ITER, KEY_BYTES, 'sha256');
 }
 
+// The database stores both values as text: pw_salt VARCHAR(64) is the salt as
+// its own text (which is what derive() has always done with a string), and
+// pw_hash VARCHAR(200) is the hex of the 32 bytes it produced. A Buffer is
+// accepted too, which is what the smoke test passes.
+function hashBytes(h) {
+  if (Buffer.isBuffer(h)) return h;
+  if (typeof h === 'string' && /^[0-9a-fA-F]{64}$/.test(h)) return Buffer.from(h, 'hex');
+  return null;
+}
+
 function verify(password, salt, hash, iter) {
+  const want = hashBytes(hash);
+  if (!want) return false;
   const got = derive(password, salt, iter || ITER);
-  if (!got || !hash || got.length !== hash.length) return false;
-  return crypto.timingSafeEqual(got, hash);
+  if (!got || got.length !== want.length) return false;
+  return crypto.timingSafeEqual(got, want);
 }
 
 module.exports = { ALGO, ITER, SALT_BYTES, KEY_BYTES, digest, derive, verify };

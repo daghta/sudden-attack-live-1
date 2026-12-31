@@ -31,3 +31,50 @@ GO
 SELECT ServerID, ServerName, ServerIP, ServerPort, UserNum FROM dbo.ServerStatus;
 SELECT user_no, user_id, login_flag, ServerID FROM dbo.MB_USR;
 GO
+
+-- ---------------------------------------------------------------------------
+--  The account the launch-ticket proof signs in as.
+--
+--  It is deliberately NOT user 1. Until now the server logged every client in
+--  as whatever Config.ini said (PreAuthUserNo = 1), so a run that ends up as 1
+--  proves nothing about identity. This account is 1041, it exists only in
+--  SA_USERS and its game rows, and the only way a session can become 1041 is a
+--  launch ticket the sign-in service minted for it.
+--
+--  The password hash is what server/login/hash.js computes:
+--    input = sha256(password)            pbkdf2-sha256, 210000 iterations, 32 bytes
+--    salt  = the salt text as its own bytes
+--  with
+--    account  pilot@sa.test
+--    password Sa-Ticket-2026
+--    salt     a1b2c3d4e5f60718293a4b5c6d7e8f90
+--    hash     5b308e4dd709754a51c7744826d5b53ed82215b0ce78e6afa894e8971fb19629
+-- ---------------------------------------------------------------------------
+IF NOT EXISTS (SELECT 1 FROM dbo.SA_USERS WHERE user_no = 1041)
+BEGIN
+    SET IDENTITY_INSERT dbo.SA_USERS ON;
+    INSERT INTO dbo.SA_USERS (user_no, account, pw_salt, pw_iter, pw_hash, banned, email_verified)
+    VALUES (1041, N'pilot@sa.test', 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 210000,
+            '5b308e4dd709754a51c7744826d5b53ed82215b0ce78e6afa894e8971fb19629', 0, 1);
+    SET IDENTITY_INSERT dbo.SA_USERS OFF;
+END;
+GO
+
+-- login_flag 0: SP_GS_MB_LOGIN refuses a row that is still flagged as logged in,
+-- and startup calls SP_GS_MB_LOGOUT_ALL, which clears the flag for every row.
+IF NOT EXISTS (SELECT 1 FROM dbo.MB_USR WHERE user_no = '1041')
+INSERT INTO dbo.MB_USR (user_no, user_id, user_pwd, user_nick, user_sex, user_type, login_flag, login_time, logout_time, ipt_time, ipt_ip_addr, user_name, user_age, ServerID, bad_player_log)
+VALUES ('1041', N'pilot@sa.test', N'x', N'Pilot1041', 'M', 0, 0, NULL, NULL, GETDATE(), '$(ServerIP)', N'Pilot', 20, '0001', NULL);
+GO
+
+-- A character with real model ids. SP_GS_MB_LOGIN answers 2 ("no character")
+-- when either team's model is -1, which is what SA_EnsureGameRow would leave
+-- behind, so the row has to be here before the site mints the ticket.
+IF NOT EXISTS (SELECT 1 FROM dbo.GM_CHARACTER WHERE user_no = '1041')
+INSERT INTO dbo.GM_CHARACTER (user_no, a_model_id, a_headskin_id, a_bodyskin_id, b_model_id, b_headskin_id, b_bodyskin_id, ipt_time, upt_time)
+VALUES ('1041', 0, 0, 0, 0, 0, 0, GETDATE(), GETDATE());
+GO
+
+SELECT user_no, account, banned, email_verified FROM dbo.SA_USERS;
+SELECT user_no, user_id, user_nick, login_flag FROM dbo.MB_USR;
+GO
