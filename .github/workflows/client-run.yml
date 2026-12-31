@@ -546,6 +546,7 @@ jobs:
             throw "THE HELPER IS MISSING: there is no sa-helper.exe in $run and none in the build output, so the client was never started. This is not a client or server result."
           }
           Write-Host "helper: $helper ($((Get-Item $helper).Length) bytes)"
+          $windowStart = Get-Date
 
           # The runner tears down a step's whole process tree when the step ends.
           # The first run proved it: the server was listening when its own step
@@ -836,6 +837,29 @@ jobs:
 
             Wait-Process -Id $h.Id -Timeout ($secs + 120) -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 2
+
+            # Did the client's own host come up? It is told it is the host by 408,
+            # answers 409 with a port, and then a hosting client starts a local
+            # server and connects to it. If nothing listens and nothing connected,
+            # the host failed and the loading screen is the symptom, not the bug.
+            Write-Host "==== local host check ($phase) ===="
+            $clients = Get-Process -Name 'SuddenAttackFinal' -ErrorAction SilentlyContinue
+            foreach ($cp in $clients) {
+              Write-Host ("client pid {0} responding={1} start={2:HH:mm:ss} threads={3}" -f $cp.Id, $cp.Responding, $cp.StartTime, $cp.Threads.Count)
+              Write-Host "---- listening sockets owned by the client ----"
+              Get-NetTCPConnection -OwningProcess $cp.Id -ErrorAction SilentlyContinue |
+                Sort-Object State, LocalPort |
+                ForEach-Object { "   {0,-11} {1}:{2} -> {3}:{4}" -f $_.State, $_.LocalAddress, $_.LocalPort, $_.RemoteAddress, $_.RemotePort }
+              Write-Host "---- netstat, connections owned by the client ----"
+              netstat -ano | Select-String -Pattern ("\s" + $cp.Id + "$") | ForEach-Object { Write-Host $_ }
+            }
+            Write-Host "---- listeners and connections on the game and match ports ----"
+            netstat -ano | Select-String -Pattern ':1200[0-9]\s' | ForEach-Object { Write-Host $_ }
+            Write-Host "---- processes started during this window ----"
+            Get-Process -ErrorAction SilentlyContinue |
+              Where-Object { $_.StartTime -gt $windowStart } |
+              Sort-Object StartTime |
+              ForEach-Object { "{0,-28} {1,7} {2:HH:mm:ss}" -f $_.ProcessName, $_.Id, $_.StartTime }
             Write-Host "==== helper log ($phase) ===="
             if (Test-Path "$run\sa-helper-$phase.log") { Get-Content "$run\sa-helper-$phase.log" | Write-Host }
 

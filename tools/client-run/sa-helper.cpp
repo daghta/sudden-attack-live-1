@@ -481,55 +481,51 @@ static void CaptureClientWindow(const std::string& path) {
     int w = rc.right, h = rc.bottom;
     if (w <= 0 || h <= 0) { Log("screenshot: the client area is empty, nothing captured"); return; }
 
-    HDC hdcWin = GetDC(hwnd);
-    HDC hdcMem = CreateCompatibleDC(hdcWin);
-    HBITMAP hbm = CreateCompatibleBitmap(hdcWin, w, h);
-    HGDIOBJ old = SelectObject(hdcMem, hbm);
+    // Screen region FIRST. PrintWindow on this client blocks for about nineteen
+    // seconds before it returns, so every capture used to be a picture of a moment
+    // twenty seconds after the packet that armed it (run 52941711103: two captures
+    // armed 2.0 s and 2.5 s apart both landed at 09:53:25). A prompt picture that
+    // is sometimes black is worth more than a clear one that is always late.
+    DWORD t0 = GetTickCount();
+    POINT origin;
+    origin.x = 0;
+    origin.y = 0;
+    ClientToScreen(hwnd, &origin);
+    HDC hdcScreen = GetDC(nullptr);
+    HDC hdcScreenMem = CreateCompatibleDC(hdcScreen);
+    HBITMAP hbmScreen = CreateCompatibleBitmap(hdcScreen, w, h);
+    HGDIOBJ oldScreen = SelectObject(hdcScreenMem, hbmScreen);
+    BOOL screenOk = BitBlt(hdcScreenMem, 0, 0, w, h, hdcScreen, origin.x, origin.y, SRCCOPY);
+    int written = screenOk ? WriteBmp(path, hdcScreenMem, w, h) : 0;
+    const char* how = "BitBlt(screen region)";
+    DWORD elapsed = GetTickCount() - t0;
+    SelectObject(hdcScreenMem, oldScreen);
+    DeleteObject(hbmScreen);
+    DeleteDC(hdcScreenMem);
+    ReleaseDC(nullptr, hdcScreen);
 
-    BOOL ok = PrintWindow(hwnd, hdcMem, 2);         // PW_RENDERFULLCONTENT
-    const char* how = "PrintWindow(PW_RENDERFULLCONTENT)";
-    if (!ok) {
-        ok = BitBlt(hdcMem, 0, 0, w, h, hdcWin, 0, 0, SRCCOPY);
-        how = "BitBlt(window DC)";
-    }
-    int written = WriteBmp(path, hdcMem, w, h);
-
-    // A Direct3D client often gives back a surface with nothing in it through
-    // either of those. If every pixel came back the same, capture the screen
-    // region the window occupies instead: one of the two will show the row.
+    BOOL ok = (written == 1) ? TRUE : FALSE;
     if (written != 1) {
-        POINT origin;
-        origin.x = 0;
-        origin.y = 0;
-        ClientToScreen(hwnd, &origin);
-        HDC hdcScreen = GetDC(nullptr);
-        HDC hdcScreenMem = CreateCompatibleDC(hdcScreen);
-        HBITMAP hbmScreen = CreateCompatibleBitmap(hdcScreen, w, h);
-        HGDIOBJ oldScreen = SelectObject(hdcScreenMem, hbmScreen);
-        BOOL screenOk = BitBlt(hdcScreenMem, 0, 0, w, h, hdcScreen, origin.x, origin.y, SRCCOPY);
-        int written2 = screenOk ? WriteBmp(path, hdcScreenMem, w, h) : 0;
-        SelectObject(hdcScreenMem, oldScreen);
-        DeleteObject(hbmScreen);
-        DeleteDC(hdcScreenMem);
-        ReleaseDC(nullptr, hdcScreen);
-
-        Log("screenshot: %s gave %s, screen region at (%ld,%ld) gave %s",
-            how,
-            written == 0 ? "nothing" : "a blank image",
-            (long)origin.x, (long)origin.y,
-            written2 == 1 ? "an image" : (written2 == 2 ? "a blank image" : "nothing"));
-        if (written2 == 1) {
-            written = 1;
-            how = "screen region";
+        DWORD t1 = GetTickCount();
+        HDC hdcWin = GetDC(hwnd);
+        HDC hdcMem = CreateCompatibleDC(hdcWin);
+        HBITMAP hbm = CreateCompatibleBitmap(hdcWin, w, h);
+        HGDIOBJ old = SelectObject(hdcMem, hbm);
+        ok = PrintWindow(hwnd, hdcMem, 2);          // PW_RENDERFULLCONTENT
+        how = "PrintWindow(PW_RENDERFULLCONTENT)";
+        if (!ok) {
+            ok = BitBlt(hdcMem, 0, 0, w, h, hdcWin, 0, 0, SRCCOPY);
+            how = "BitBlt(window DC)";
         }
+        written = WriteBmp(path, hdcMem, w, h);
+        elapsed = GetTickCount() - t1;
+        SelectObject(hdcMem, old);
+        DeleteObject(hbm);
+        DeleteDC(hdcMem);
+        ReleaseDC(hwnd, hdcWin);
     }
 
-    SelectObject(hdcMem, old);
-    DeleteObject(hbm);
-    DeleteDC(hdcMem);
-    ReleaseDC(hwnd, hdcWin);
-
-    Log("screenshot: %s ok=%d wrote=%s %dx%d -> %s", how, ok ? 1 : 0,
+    Log("screenshot: %s took %lu ms, wrote=%s %dx%d -> %s", how, (unsigned long)elapsed,
         written == 1 ? "yes" : (written == 2 ? "blank" : "NO"), w, h, path.c_str());
 }
 
