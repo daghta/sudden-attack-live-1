@@ -172,24 +172,28 @@ Lobby::TestCreateRoom( Memento * i_pMemento )
 void
 Lobby::TestStartMatch( Memento * i_pMemento )
 {
-	namespace				G = ::Packet::Service::Game;
 	namespace				P = ::Packet::Service::Play;
 
-	// The match address and port, the same pair 408 and 301 carry when a real
-	// room starts.
+	// 408 only, and the 2009 client is why. 408 is SN_Host, which the client
+	// handles in CNetwork::SC_StartHost (clientshellshared/Network.cpp:2101) by
+	// calling g_pScreenRoom->StartHost(): the host starts a local server and
+	// plays on it. 301 is SN_Play, handled by SC_StartGame (Network.cpp:2130)
+	// with StartGameAsClient(ip, port, spectator): a joiner connecting to that
+	// host. A one-player room has no joiner, so the player gets the host
+	// mandate and nothing else.
 	//
-	// The deployed client does not bind the port it is given: 408 and 301 both
-	// end in a connect (0x100a3080 -> 0x100a2e20 -> 0x100be9e0, the same path
-	// the session socket uses). So the address has to be somewhere that
-	// listens, and the only listener this side of the relay is the server
-	// itself. MatchPort overrides; otherwise the server's own Port.
+	// The port in 408 is a hint. The 2009 host reports the port it actually
+	// took in 409 (CS_StartHostReply, Network.cpp:757-766, m_nPort =
+	// g_pLTClient->GetHostPort()), and that is the port the server must use in
+	// the 301 it sends to everyone else. So this fills the field with a free
+	// port next to the server and lets 409 settle the real one.
 	INT nPort				= 0;
 	try
 	{
 		nPort				= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "MatchPort" ) ).GetCSTR() );
 		if( nPort <= 0 )
 		{
-			nPort			= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "Port" ) ).GetCSTR() );
+			nPort			= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "Port" ) ).GetCSTR() ) + 1;
 		}
 	}
 	catch( ... )
@@ -198,21 +202,13 @@ Lobby::TestStartMatch( Memento * i_pMemento )
 	}
 	if( nPort <= 0 )
 	{
-		nPort				= 12000;
+		nPort				= 12001;
 	}
 
-	// Only 301 here, not 408 as well. 408 is the host mandate: the client's
-	// handler (0x101582ba) puts it into the match state and logs
-	// "[CHANGE STATE] GS_MANDATEHOST", and 301's handler then drops the packet
-	// when the client is already joining or playing (0x10160afb). In a match
-	// with a real host the host gets 408 and the others get 301; with one
-	// client there is no host, so it gets the join address only.
-	G::SN_Play * pPlay		= ::Packet::Builder::Build<G::SN_Play>();
-	pPlay->m_nHostIndex		= i_pMemento->GetPlayer()->GetIndex();
-	pPlay->m_bSpectator		= false;
-	pPlay->m_nPort			= static_cast<CWORD>( nPort );
-	pPlay->SetIP( i_pMemento->GetClientIP().GetCSTR() );
-	ICASTER()->Cast( i_pMemento->GetPlayer(), pPlay );
+	P::SN_Host * pHost		= ::Packet::Builder::Build<P::SN_Host>();
+	pHost->m_nPort			= static_cast<CWORD>( nPort );
+	pHost->SetIP( i_pMemento->GetClientIP().GetCSTR() );
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pHost );
 }
 
 inline void
