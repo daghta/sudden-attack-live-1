@@ -594,6 +594,8 @@ static SOCKET BindListen(int port, int& boundPort) {
     return s;
 }
 
+static std::string g_instance;   // "1" or "2" when two clients share one server
+
 static void AcceptLoop(SOCKET listenSock, int listenPort, Upstream up, bool shim, std::string userNo, int baseIndex) {
     int i = baseIndex;
     for (;;) {
@@ -601,7 +603,11 @@ static void AcceptLoop(SOCKET listenSock, int listenPort, Upstream up, bool shim
         int plen = sizeof peer;
         SOCKET c = accept(listenSock, (sockaddr*)&peer, &plen);
         if (c == INVALID_SOCKET) return;
-        Log("accepted a client on the relay port 127.0.0.1:%d (client source port %d)", listenPort, ntohs(peer.sin_port));
+        // Which connection belongs to which client, and which user number it
+        // presents: with two helpers against one server this is the line that
+        // pairs a ticket with a session.
+        Log("accepted a client on the relay port 127.0.0.1:%d (client source port %d) instance '%s' user_no %s",
+            listenPort, ntohs(peer.sin_port), g_instance.c_str(), userNo.c_str());
         auto* a = new ConnArgs();
         a->client = c;
         a->up = up;
@@ -635,6 +641,12 @@ int main(int argc, char** argv) {
     std::string mode = Get(kv, "mode", "direct");
     std::string localPortS = Get(kv, "local_port", "0");
     std::string runSecondsS = Get(kv, "run_seconds", "120");
+    // Two clients share one server: each helper gets its own instance label so
+    // the two logs can be read together, and the second relay port is off by
+    // default for them - it would only add a connection from the same address
+    // that can consume a launch ticket meant for the other client.
+    std::string instanceS = Get(kv, "instance", "");
+    std::string relaySecondS = Get(kv, "relay_second_port", "1");
 
     int gamePort = atoi(gamePortS.c_str());
     int localPortWanted = atoi(localPortS.c_str());
@@ -647,6 +659,9 @@ int main(int argc, char** argv) {
     Log("user_no: %s", userNo.c_str());
     Log("token length: %zu", userToken.size());
     Log("mode: %s", shim ? "shim (answers 111/112/113 itself)" : "direct (relay only)");
+    g_instance = instanceS;
+    bool relaySecond = (relaySecondS != "0");
+    Log("instance: '%s', relay_second_port: %s", instanceS.c_str(), relaySecond ? "yes" : "no");
 
     std::vector<ClickStep> clicks;
     for (int i = 1; i <= 32; ++i) {
@@ -688,6 +703,10 @@ int main(int argc, char** argv) {
     for (int attempt = 0; attempt < 8 && l1 == INVALID_SOCKET; ++attempt) {
         l1 = BindListen(localPort, bound1);
         if (l1 == INVALID_SOCKET) { Log("could not bind 127.0.0.1:%d, trying an ephemeral port", localPort); localPort = 0; continue; }
+        if (!relaySecond) {
+            bound2 = 0;
+            break;
+        }
         l2 = BindListen(bound1 + 1, bound2);
         if (l2 == INVALID_SOCKET) {
             Log("could not bind %d, retrying on another port", bound1 + 1);
@@ -697,10 +716,16 @@ int main(int argc, char** argv) {
         }
     }
     if (l1 == INVALID_SOCKET) { Log("FATAL: could not open a local port for the client"); return 2; }
-    Log("relay listening on 127.0.0.1:%d and 127.0.0.1:%d -> %s:%d", bound1, bound2, gameHost.c_str(), gamePort);
+    if (l2 != INVALID_SOCKET) {
+        Log("relay listening on 127.0.0.1:%d and 127.0.0.1:%d -> %s:%d", bound1, bound2, gameHost.c_str(), gamePort);
+    } else {
+        Log("relay listening on 127.0.0.1:%d -> %s:%d (second port not relayed)", bound1, gameHost.c_str(), gamePort);
+    }
 
     std::thread(AcceptLoop, l1, bound1, up, shim, userNo, 1).detach();
-    std::thread(AcceptLoop, l2, bound2, up, shim, userNo, 100).detach();
+    if (l2 != INVALID_SOCKET) {
+        std::thread(AcceptLoop, l2, bound2, up, shim, userNo, 100).detach();
+    }
 
     // --- the pipe block -----------------------------------------------------
     SECURITY_ATTRIBUTES sa;
@@ -765,7 +790,7 @@ int main(int argc, char** argv) {
     CloseHandle(hRead);
 
     if (!started) { Log("FATAL: the client did not start"); return 3; }
-    Log("client started, pid %lu", pi.dwProcessId);
+    Log("client started, pid %lu, instance '%s', user_no %s", pi.dwProcessId, instanceS.c_str(), userNo.c_str());
 
     g_childPid = pi.dwProcessId;
     g_clientDir = gameDir;
