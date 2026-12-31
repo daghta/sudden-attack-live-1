@@ -1265,10 +1265,20 @@ jobs:
           # ForEach-Object is rejected by PowerShell ("the expression after '&'
           # produced an object that was not valid") and killed the step in
           # runs 53032939084 and 53032965432.
+          # $py belongs to S14's scope, not this step, so resolve it here: an
+          # empty $py is what made & $py invalid and killed the step in three
+          # runs (53032939084, 53032965432, 53038146799).
+          $pyExe = $null
+          foreach ($cand in @('python','python3')) {
+            $cmd = Get-Command $cand -ErrorAction SilentlyContinue
+            if ($cmd) { $pyExe = $cmd.Source; break }
+          }
+          if (-not $pyExe) { Write-Host "no python on this runner: the archive listing is skipped" }
           $rezFiles = @(Get-ChildItem $game -Recurse -File -Filter *.rez -ErrorAction SilentlyContinue)
           foreach ($rz in $rezFiles) {
             Write-Host ("== " + $rz.FullName + " (" + $rz.Length + " bytes)")
-            $rezOut = & $py 'tools/client-run/rez.py' list $rz.FullName 2>&1
+            if (-not $pyExe -or -not (Test-Path 'tools/client-run/rez.py')) { Write-Host "   (no reader: skipping entries)"; continue }
+            $rezOut = & $pyExe 'tools/client-run/rez.py' list $rz.FullName 2>&1
             $rezHits = @($rezOut | Select-String -Pattern 'char|class|skin|face|head|body|model|avatar|human')
             Write-Host ("   entries matching a character word: " + $rezHits.Count)
             foreach ($h in ($rezHits | Select-Object -First 60)) { Write-Host ("   " + $h) }
