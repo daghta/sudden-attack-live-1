@@ -1044,3 +1044,8 @@ jobs:
             git push 2>&1 | Write-Host
             if ($LASTEXITCODE -ne 0) { Write-Host "the report could not be pushed; the probe result above stands" }
           }
+          # A rejected report push is not a failed probe. Without this the step
+          # inherits git's exit code and paints the whole run red, which is what
+          # happened in 53048190444 and 53047796348 while another push was
+          # landing on main.
+          exit 0
