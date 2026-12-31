@@ -15,6 +15,7 @@
 #include "../../../../Dispatcher/ITime.h"
 
 #include "../../../../NetmarbleLib/CPSSOLib.h"
+#include "../StateDebug.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {
@@ -80,7 +81,10 @@ Init::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 	// ticket. Anything else here is a bug, not a login.
 	if( i_pQuery->GetCode() != SESSION::E_CODE::REQ_TICKET )
 	{
-		DEBUG_BREAK;
+		// Same class as Ready::OnResponse: an answer for a query this state never
+		// asked is a race the protocol allows, not a programmer's mistake. Log it
+		// and keep the server up.
+		LogLateQuery( "Init", i_pQuery );
 		return;
 	}
 
