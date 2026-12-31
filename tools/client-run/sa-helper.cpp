@@ -289,9 +289,9 @@ static ClickStep ParseClick(const std::string& v, bool& ok) {
     // "escape|..." closes whatever panel is open.
     if (v.compare(0, 7, "escape|") == 0) {
         s.isEscape = true;
-        s.afterCmd = atoi(v.substr(p2 + 1, p3 - p2 - 1).c_str());
-        s.waitMs = atoi(v.substr(p3 + 1, (p4 == std::string::npos ? v.size() : p4) - p3 - 1).c_str());
-        if (p4 != std::string::npos) s.label = v.substr(p4 + 1);
+        s.afterCmd = atoi(v.substr(p1 + 1, p2 - p1 - 1).c_str());
+        s.waitMs = atoi(v.substr(p2 + 1, p3 - p2 - 1).c_str());
+        if (p3 != std::string::npos) s.label = v.substr(p3 + 1);
         if (s.waitMs < 0) s.waitMs = 0;
         if (s.label.empty()) s.label = "escape";
         ok = true;
@@ -300,10 +300,14 @@ static ClickStep ParseClick(const std::string& v, bool& ok) {
 
     // "enter|..." is a key press, not a click.
     if (v.compare(0, 6, "enter|") == 0) {
+        // enter|<after_cmd>|<wait_ms>|<label> - no payload field, so the three
+        // values start at the first pipe. Reading them one field late made the
+        // step wait for a server command of 3000 and stall the click list
+        // (run 52975827503: Record Room fired 67 s late and Return never sent).
         s.isEnter = true;
-        s.afterCmd = atoi(v.substr(p2 + 1, p3 - p2 - 1).c_str());
-        s.waitMs = atoi(v.substr(p3 + 1, (p4 == std::string::npos ? v.size() : p4) - p3 - 1).c_str());
-        if (p4 != std::string::npos) s.label = v.substr(p4 + 1);
+        s.afterCmd = atoi(v.substr(p1 + 1, p2 - p1 - 1).c_str());
+        s.waitMs = atoi(v.substr(p2 + 1, p3 - p2 - 1).c_str());
+        if (p3 != std::string::npos) s.label = v.substr(p3 + 1);
         if (s.waitMs < 0) s.waitMs = 0;
         if (s.label.empty()) s.label = "enter";
         ok = true;
