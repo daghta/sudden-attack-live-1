@@ -308,6 +308,32 @@ jobs:
           Write-Host "---- game folder (top level) ----"
           Get-ChildItem (Join-Path $dest 'game') -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { "{0,-28} {1}" -f $_.Name, $(if ($_.PSIsContainer) { '<dir>' } else { $_.Length }) }
 
+          # ---- is the extract whole, and where is the ui layout -------------
+          # The click rects are not in the binary: the client opens
+          # SA_SCRIPTS\Layout.txt through its own file manager and parses it as a
+          # named-section table, and that file lives inside a .rez archive. Pull
+          # it out here so the numbers can be read, and print the tree shape so a
+          # partial extract is visible before anyone hunts for a missing file.
+          Write-Host "---- extracted tree, top level ----"
+          Get-ChildItem $dest -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            $n = (Get-ChildItem $_.FullName -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count
+            "{0,-30} {1,7} files" -f $_.Name, $n
+          }
+          Write-Host ("SA_SCRIPTS folder on disk: " + (Test-Path (Join-Path $dest 'SA_SCRIPTS')))
+
+          $py = 'python'
+          if (-not (Get-Command $py -ErrorAction SilentlyContinue)) { $py = 'python3' }
+          Write-Host "---- Layout.txt hunt ----"
+          $hunt = & $py 'tools/client-run/rez.py' find $dest 'Layout.txt' 2>&1
+          $hunt | ForEach-Object { Write-Host $_ }
+          if (-not ($hunt -match '== ')) {
+            Write-Host "---- no Layout.txt in any archive under the tree; listing them ----"
+            & $py 'tools/client-run/rez.py' list $dest 2>&1 | ForEach-Object { Write-Host $_ }
+          }
+          Write-Host "---- every .rez, with sizes ----"
+          Get-ChildItem $dest -Recurse -Filter *.rez -ErrorAction SilentlyContinue |
+            ForEach-Object { "{0,-52} {1,12}" -f $_.FullName.Replace($dest, ''), $_.Length }
+
           # Free the archive now; extraction is done.
           if (Test-Path $env:RAR_PATH) { Remove-Item $env:RAR_PATH -Force; Write-Host "archive removed" }
           Write-Host ("free after removing the archive: {0:N1} GB" -f ((Get-PSDrive C).Free / 1GB))
