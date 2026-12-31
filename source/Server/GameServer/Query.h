@@ -31,19 +31,6 @@ struct Result
 		REQ_ACH_READ,
 		REQ_ACH_WRITE,
 
-		// The clan store's persistence, see flows/04-clan.md and
-		// sql/18_clan.sql. One code per stored procedure; the answers are
-		// read in NoneResponser/OnClan.
-		REQ_CLAN_INFO_READ,
-		REQ_CLAN_MEMBER_READ,
-		REQ_CLAN_CREATE,
-		REQ_CLAN_JOIN,
-		REQ_CLAN_LEAVE,
-		REQ_CLAN_KICK,
-		REQ_CLAN_SEARCH,
-		REQ_CLAN_MARK,
-		REQ_CLAN_NAME,
-
 	}; /* ENUM */			}; /* E_CODE */
 };
 
