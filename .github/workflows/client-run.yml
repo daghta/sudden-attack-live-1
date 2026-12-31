@@ -673,11 +673,14 @@ jobs:
               'click_3 = 3|ui:BtnReadyRt|611|800|ready (joiner only)',
               'click_4 = 3|ui:BtnStartGameRt|412|800|start (captain only)',
               'click_5 = 1|ui:TBtnClanRt|600|800|clan',
+              'click_6 = 1|ui:BtnLeftRect|664|2500|record screen, after the four achievement blocks',
               '',
-              '# The probe picture: armed on 502 (the user row), taken 800 ms later.',
-              "screenshot_after_cmd = 502",
-              "screenshot_path = $run\probe-row.bmp",
-              'screenshot_delay_ms = 800'
+              '# Two pictures: the probe row 800 ms after 502, the record screen',
+              '# 4000 ms after 664 (1500 ms after the click that opens it). One path',
+              '# and two commands means the helper writes row-502.bmp and row-664.bmp.',
+              "screenshot_after_cmd = 502,664",
+              "screenshot_path = $run\row.bmp",
+              'screenshot_delay_ms = 800,4000'
             )
             Set-Content -Path "$run\sa-helper.ini" -Value $ini -Encoding ascii
 
