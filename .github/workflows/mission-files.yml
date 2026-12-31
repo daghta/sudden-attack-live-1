@@ -1,0 +1,125 @@
+name: mission-files
+
+# Pulls the client's mission registry out of the archive and nothing else.
+#
+# The owner asked for the file itself: MISSION.TXT from his own client, byte
+# for byte, so he can look at it himself. The full client-run workflow carries
+# it too, but that job builds the server, installs SQL Server and runs the
+# client for ten minutes first. This one does the download, extracts four
+# files, and publishes them. No build, no database, no client.
+#
+# Nothing here opens, decodes or re-encodes the files. They are copied and
+# their size and first 32 bytes as hex are printed, which is enough to say
+# plain or encrypted without touching the contents.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/mission-files.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  mission:
+    name: Extract MISSION.TXT from the client archive
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      CLIENT_DIR: 'C:\sa-client'
+      RAR_NAME: 'SAREVO-GameFull.rar'
+      RAR_BYTES: 5533282022
+      ARCHIVE_REPO: 'daghta/sarevo-client'
+      ARCHIVE_TAG: 'v1'
+    steps:
+      - name: Download the three archive parts and join them
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.ARCHIVE_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force $env:CLIENT_DIR | Out-Null
+          $out = Join-Path $env:CLIENT_DIR $env:RAR_NAME
+          $want = [int64]$env:RAR_BYTES
+          $parts = @(
+            @{ name = 'part.00'; bytes = 1844427341; sha = '7d47c5d6b98e09d51d74f2bd81a3de781ef84fbd2f8693f7b2c9f985dc7bfed6' },
+            @{ name = 'part.01'; bytes = 1844427341; sha = '3474ab5ad8ca281326a36222b04cba82d0bacf93e8ead52b805a1c2f3c7f2876' },
+            @{ name = 'part.02'; bytes = 1844427340; sha = 'd5113d2efd95c42327a3db75f8cbfbb69bf84e8c361c7844e70a148f59d77c3a' }
+          )
+          $sum = 0
+          foreach ($p in $parts) { $sum += $p.bytes }
+          if ($sum -ne $want) { throw "the part sizes add up to $sum, not $want" }
+          if (-not $env:GH_TOKEN) { throw "ARCHIVE_TOKEN is not set: the private archive release cannot be read" }
+          $stage = Join-Path $env:CLIENT_DIR 'parts'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          foreach ($p in $parts) {
+            $dest = Join-Path $stage $p.name
+            & gh release download $env:ARCHIVE_TAG -R $env:ARCHIVE_REPO -p $p.name -D $stage --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release download failed for $($p.name)" }
+            $len = (Get-Item $dest).Length
+            if ($len -ne $p.bytes) { throw "$($p.name) is $len bytes, expected $($p.bytes)" }
+            $sha = (Get-FileHash $dest -Algorithm SHA256).Hash.ToLower()
+            if ($sha -ne $p.sha) { throw "$($p.name) sha256 is $sha, expected $($p.sha)" }
+            Write-Host "$($p.name): $len bytes, sha256 ok"
+          }
+          Write-Host "joining the parts in order"
+          $jfs = [System.IO.File]::Create($out)
+          try {
+            foreach ($p in $parts) {
+              $in = [System.IO.File]::OpenRead((Join-Path $stage $p.name))
+              try { $in.CopyTo($jfs) } finally { $in.Dispose() }
+            }
+          } finally { $jfs.Dispose() }
+          $have = (Get-Item $out).Length
+          Write-Host "joined: $have bytes (expected $want)"
+          if ($have -ne $want) { throw "the joined archive is $have bytes, expected $want" }
+          Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+
+      - name: Extract only the mission files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rar = Join-Path $env:CLIENT_DIR $env:RAR_NAME
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          if (-not (Test-Path $sevenZip)) { throw "7-Zip is not on this runner" }
+          $dest = Join-Path $env:CLIENT_DIR 'mission'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          # Only the registry family leaves the archive. -r- keeps it to the
+          # named paths so 7-Zip does not walk the whole 5.5 GB image.
+          $wanted = @(
+            'SAREVO\game\SA_PS\SA_SCRIPTS\MISSION.TXT',
+            'SAREVO\game\SA_PS\SA_SCRIPTS\MISSIONTDM.TXT',
+            'SAREVO\game\SA_PS\SA_SCRIPTS\MISSIONCOOP.TXT',
+            'SAREVO\game\SA_PS\SA_SCRIPTS\COOPMISSIONS.TXT'
+          )
+          $found = 0
+          foreach ($w in $wanted) {
+            $name = Split-Path $w -Leaf
+            & $sevenZip e $rar "-o$dest" -y -bso1 -bsp0 $w
+            if ($LASTEXITCODE -eq 0 -and (Test-Path (Join-Path $dest $name))) {
+              $found++
+              Write-Host "extracted: $name"
+            } else {
+              Write-Host "NOT in the archive at that path: $w"
+            }
+          }
+          Write-Host "---- what came out ----"
+          Get-ChildItem $dest -File | Sort-Object Name | ForEach-Object {
+            $bytes = [System.IO.File]::ReadAllBytes($_.FullName)
+            $last = [Math]::Min(31, $bytes.Length - 1)
+            $head = ($bytes[0..$last] | ForEach-Object { $_.ToString('x2') }) -join ' '
+            $md5 = (Get-FileHash $_.FullName -Algorithm MD5).Hash.ToLower()
+            Write-Host ("{0}  {1} bytes  md5 {2}  first32hex {3}" -f $_.Name, $_.Length, $md5, $head)
+          }
+          Write-Host ("mission files extracted: " + $found + " of " + $wanted.Count)
+          if ($found -eq 0) { throw "none of the mission files were at the expected paths; the archive layout is not what the client-run run reported" }
+
+      - name: Publish the files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mission-files
+          path: C:\sa-client\mission\*
+          if-no-files-found: error
