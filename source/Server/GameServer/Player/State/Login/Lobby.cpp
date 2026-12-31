@@ -592,22 +592,6 @@ Lobby::OnClanPacket( Memento * i_pMemento, PACKET * i_pPacket )
 	case CL::CQ_ClanEffect::s_nCode :
 		this->onClanEffect( i_pMemento, i_pPacket );
 		break;
-	case CL::CQ_ClanKick::s_nCode :
-		this->onClanKick( i_pMemento, i_pPacket );
-		break;
-
-	case CL::CQ_ClanMark::s_nCode :
-		this->onClanMark( i_pMemento, i_pPacket );
-		break;
-
-	case CL::CQ_ClanNameChange::s_nCode :
-		this->onClanNameChange( i_pMemento, i_pPacket );
-		break;
-
-	case CL::CQ_ClanSearch::s_nCode :
-		this->onClanSearch( i_pMemento, i_pPacket );
-		break;
-
 
 	default :
 		return FALSE;
@@ -918,125 +902,6 @@ Lobby::onClanEffect( Memento * i_pMemento, PACKET * i_pPacket )
 	clearClanBody( pAck, sizeof( CL::SN_ClanEffectResult ) );
 	pAck->m_byResult		= 0;
 	pAck->m_dwEffect		= pReq->m_dwEffect;
-	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
-}
-
-inline void
-Lobby::onClanKick( Memento * i_pMemento, PACKET * i_pPacket )
-{
-	namespace				CL = ::Packet::Service::Clan;
-	CL::CQ_ClanKick *		pReq = static_cast<CL::CQ_ClanKick *>( i_pPacket );
-
-	char					strNick[ sizeof( pReq->m_szNick ) ];
-	copyClanText( strNick, sizeof( strNick ), pReq->m_szNick );
-
-	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
-	const unsigned char		byResult = Clan::REGISTRY()->Kick( strUserNo, strNick );
-
-	// On 0 the member is out: the player who was kicked is told with the +5
-	// flag set, which is the branch that prints "You have been kicked out of
-	// the clan." (0x1015d556), and the kicker gets result 0, which prints
-	// "[%s] has been kicked out of the clan." (0x1015d7bb).
-	if( byResult == 0 )
-	{
-		typedef				IPlayer::IContainer::NICK
-							NICK;
-		IPlayer *			pTarget = IPlayer::ICONTAINER()->Find( NICK( strNick ) );
-		if( pTarget != NULL )
-		{
-			CL::SN_ClanKickResult * pKicked = ::Packet::Builder::Build<CL::SN_ClanKickResult>();
-			clearClanBody( pKicked, sizeof( CL::SN_ClanKickResult ) );
-			pKicked->m_byResult		= 0;
-			pKicked->m_byKicked		= 1;
-			copyClanText( pKicked->m_szNick, sizeof( pKicked->m_szNick ), strNick );
-			ICASTER()->Cast( pTarget, pKicked );
-		}
-	}
-
-	CL::SN_ClanKickResult * pAck = ::Packet::Builder::Build<CL::SN_ClanKickResult>();
-	clearClanBody( pAck, sizeof( CL::SN_ClanKickResult ) );
-	pAck->m_byResult		= byResult;
-	pAck->m_byKicked		= 0;
-	copyClanText( pAck->m_szNick, sizeof( pAck->m_szNick ), byResult == 0 ? strNick : "" );
-	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
-}
-
-inline void
-Lobby::onClanMark( Memento * i_pMemento, PACKET * i_pPacket )
-{
-	namespace				CL = ::Packet::Service::Clan;
-	CL::CQ_ClanMark *		pReq = static_cast<CL::CQ_ClanMark *>( i_pPacket );
-
-	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
-	if( ! Clan::REGISTRY()->SetMark( strUserNo, pReq->m_dwBack, pReq->m_dwBackId, pReq->m_dwEmblem, pReq->m_dwEmblemId ) )
-	{
-		// The client's four mark results (1 to 3) are not pinned down, so a
-		// refusal says nothing rather than claiming a reason it cannot know.
-		return;
-	}
-
-	CL::SN_ClanMarkResult * pAck = ::Packet::Builder::Build<CL::SN_ClanMarkResult>();
-	clearClanBody( pAck, sizeof( CL::SN_ClanMarkResult ) );
-	pAck->m_byResult		= 0;
-	pAck->m_dwBack			= pReq->m_dwBack;
-	pAck->m_dwBackId		= pReq->m_dwBackId;
-	pAck->m_dwEmblem		= pReq->m_dwEmblem;
-	pAck->m_dwEmblemId		= pReq->m_dwEmblemId;
-	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
-}
-
-inline void
-Lobby::onClanName( Memento * i_pMemento, PACKET * i_pPacket )
-{
-	namespace				CL = ::Packet::Service::Clan;
-	CL::CQ_ClanNameChange * pReq = static_cast<CL::CQ_ClanNameChange *>( i_pPacket );
-
-	char					strName[ sizeof( pReq->m_szName ) ];
-	copyClanText( strName, sizeof( strName ), pReq->m_szName );
-
-	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
-	if( ! Clan::REGISTRY()->Rename( strUserNo, strName ) )
-	{
-		// Same reasoning as the mark: 673's failure codes are not pinned down.
-		return;
-	}
-
-	CL::SN_ClanNameResult * pAck = ::Packet::Builder::Build<CL::SN_ClanNameResult>();
-	clearClanBody( pAck, sizeof( CL::SN_ClanNameResult ) );
-	pAck->m_byResult		= 0;
-	copyClanText( pAck->m_szClan, sizeof( pAck->m_szClan ), strName );
-	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
-
-	this->castClanInfo( i_pMemento );
-}
-
-inline void
-Lobby::onClanSearch( Memento * i_pMemento, PACKET * i_pPacket )
-{
-	namespace				CL = ::Packet::Service::Clan;
-	CL::CQ_ClanSearch *		pReq = static_cast<CL::CQ_ClanSearch *>( i_pPacket );
-
-	char					strName[ sizeof( pReq->m_szName ) ];
-	copyClanText( strName, sizeof( strName ), pReq->m_szName );
-
-	Clan::RECORD *			pClan = Clan::REGISTRY()->Find( strName );
-
-	CL::SN_ClanSearchResult * pAck = ::Packet::Builder::Build<CL::SN_ClanSearchResult>();
-	clearClanBody( pAck, sizeof( CL::SN_ClanSearchResult ) );
-	if( pClan == NULL )
-	{
-		pAck->m_byResult	= 1;		// "Clan not found."
-	}
-	else
-	{
-		pAck->m_byResult	= 0;
-		pAck->m_dwClanNo	= pClan->dwId;
-		pAck->m_dwMembers	= static_cast<unsigned int>( pClan->members.size() );
-		pAck->m_dwWin		= pClan->dwWin;
-		pAck->m_dwLose		= pClan->dwLose;
-		copyClanText( pAck->m_szClan, sizeof( pAck->m_szClan ), pClan->strName.c_str() );
-		copyClanText( pAck->m_szMaster, sizeof( pAck->m_szMaster ), pClan->strOwner.c_str() );
-	}
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
 }
 
