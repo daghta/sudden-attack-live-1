@@ -1261,9 +1261,17 @@ jobs:
             } else { Write-Host ("not found in the tree: " + $n) }
           }
           Write-Host "---- inside every archive: entries with a character word ----"
-          Get-ChildItem $game -Recurse -File -Filter *.rez -ErrorAction SilentlyContinue | ForEach-Object {
-            Write-Host ("== " + $_.FullName + " (" + $_.Length + " bytes)")
-            & $py 'tools/client-run/rez.py' list $_.FullName 2>&1 | Select-String -Pattern 'char|class|skin|face|head|body|model|avatar|human' | Select-Object -First 60 | ForEach-Object { Write-Host ("   " + $_) }
+          # A foreach statement, not a pipeline: calling a program with & inside
+          # ForEach-Object is rejected by PowerShell ("the expression after '&'
+          # produced an object that was not valid") and killed the step in
+          # runs 53032939084 and 53032965432.
+          $rezFiles = @(Get-ChildItem $game -Recurse -File -Filter *.rez -ErrorAction SilentlyContinue)
+          foreach ($rz in $rezFiles) {
+            Write-Host ("== " + $rz.FullName + " (" + $rz.Length + " bytes)")
+            $rezOut = & $py 'tools/client-run/rez.py' list $rz.FullName 2>&1
+            $rezHits = @($rezOut | Select-String -Pattern 'char|class|skin|face|head|body|model|avatar|human')
+            Write-Host ("   entries matching a character word: " + $rezHits.Count)
+            foreach ($h in ($rezHits | Select-Object -First 60)) { Write-Host ("   " + $h) }
           }
           Write-Host "---- char text inside the small scripts, first matches ----"
           foreach ($f in (Get-ChildItem $charDir -File -ErrorAction SilentlyContinue)) {
