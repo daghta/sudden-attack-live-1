@@ -7,6 +7,13 @@ namespace LogicObject {		namespace Player {
 Stock::Stock()
 {
 	m_strNick[ 0 ]			= '\0';
+	m_byGrade				= 0;
+
+	for( int i = 0; i < s_nAchCount; i++ )
+	{
+		m_nAch[ i ]			= 0;
+	}
+	m_bAchLoaded			= false;
 }
 
 void

@@ -11,6 +11,7 @@
 #include "./OnGame.h"
 #include "./OnLogout.h"
 #include "./OnRank.h"
+#include "./OnAchievement.h"
 
 namespace GameServer {		namespace NoneResponser {
 
@@ -51,6 +52,14 @@ Provider::OnResponse( IQUERY * i_pQuery )
 
 	case Query::Result::E_CODE::REQ_GAME :
 		OnGame::OnResponse( i_pQuery );
+		return;
+
+	case Query::Result::E_CODE::REQ_ACH_READ :
+		OnAchievement::OnRead( i_pQuery );
+		return;
+
+	case Query::Result::E_CODE::REQ_ACH_WRITE :
+		OnAchievement::OnWrite( i_pQuery );
 		return;
 
 	case Query::Session::E_CODE::NOT_LOGOUT :

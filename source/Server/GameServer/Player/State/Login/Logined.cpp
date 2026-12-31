@@ -126,6 +126,50 @@ Logined::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 
 	i_pMemento->SetState( READY() );
 
+	// The player is READY from here on, so the achievement blocks this asks
+	// for are sent after the state change, never before it. The answer is
+	// handled in NoneResponser::OnAchievement, which also sends 661..664.
+	this->requestAchievement( i_pMemento );
+
+}
+
+inline void
+Logined::requestAchievement( Memento * i_pMemento )
+{
+	typedef					Query::Result
+							RESULT;
+
+	INT nInt				= -99;
+
+	try
+	{
+		IQUERY * pQuery			= IQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_ACH_READ );
+
+		pQuery->GetLog().Printf( "%s\r\n", i_pMemento->GetUserNo().GetCSTR() );
+
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_GM_ACH_CLIENT_R" ) );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 4000 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
+
+		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+	}
+	catch( _com_error & e )
+	{
+		::_bstr_t clsSource( e.Source() );
+		::_bstr_t clsDetail( e.Description() );
+
+		STRING strSource;
+		STRING strDetail;
+		strSource.Printf( "Dev\t[REQ_ERR] Source: %s\r\n", static_cast< CHAR * >( clsSource ) );
+		strDetail.Printf( "Dev\t[REQ_ERR] Detail: %s\r\n", static_cast< CHAR * >( clsDetail ) );
+
+		::Dispatcher::ICONSOLE()->Write( strSource );
+		::Dispatcher::ICONSOLE()->Write( strDetail );
+	}
+	catch( ... )
+	{
+	}
 }
 
 inline void

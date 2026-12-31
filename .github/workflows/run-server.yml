@@ -169,7 +169,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "$file failed with exit code $LASTEXITCODE" }
             Write-Host "==== $file OK"
           }
-          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','08_sap_login','09_accounts_schema','10_level_seed','11_lowdb_procedures') {
+          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','18_ach_client','08_sap_login','09_accounts_schema','10_level_seed','11_lowdb_procedures') {
             Invoke-Script "sql\$f.sql" 'LOW_DB'
           }
           foreach ($f in '12_salogdb_procedures','14_salogdb_room_log','15_salogdb_serverstatus_log') {

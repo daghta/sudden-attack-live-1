@@ -25,6 +25,11 @@ struct Result
 		REQ_READ			= 200,
 		REQ_RECORD,
 		REQ_GAME,
+		// The achievement values the revo client shows: read once when the
+		// player reaches READY, written back at match end.
+		// See docs/04-achievements.md.
+		REQ_ACH_READ,
+		REQ_ACH_WRITE,
 
 	}; /* ENUM */			}; /* E_CODE */
 };

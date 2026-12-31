@@ -165,6 +165,7 @@
     <ClInclude Include="Builder.h" />
     <ClInclude Include="Login.h" />
     <ClInclude Include="Manager.h" />
+    <ClInclude Include="Service\Achievement.h" />
     <ClInclude Include="Service\Channel.h" />
     <ClInclude Include="Service\Game.h" />
     <ClInclude Include="Service\Play.h" />

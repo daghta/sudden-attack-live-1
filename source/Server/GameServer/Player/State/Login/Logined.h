@@ -28,6 +28,7 @@ private:
 	void					castChannel( Memento * i_pMemento );
 	void					castUserResult( Memento * i_pMemento );
 	void					castRank( Memento * i_pMemento );
+	void					requestAchievement( Memento * i_pMemento );
 
 };
 static inline				Logined *

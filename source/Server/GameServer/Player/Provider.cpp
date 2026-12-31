@@ -250,6 +250,119 @@ Provider::LogoutProcess()
 	}
 }
 
+// ---------------------------------------------------------------------------
+//  The achievement counters this server can honestly move, and nothing else.
+//  See docs/04-achievements.md: the four slot numbers below are the client's
+//  own ordinals, not ours.
+//    +10 Team Deathmatch, +11 Demolition : a win in a mode the room option can
+//        tell apart (RESPAWN = 3, BOMB = 5). The other four modes are not
+//        distinguishable in this server's option, so they stay at zero.
+//    +19 Playing Together : the match was played with two or more players.
+//    +20 Room Leader      : this player was the room's super peer.
+//  The six weapon achievements stay at zero because the weapon our kill event
+//  carries is not at the offset the deployed client uses (302 is 28 bytes
+//  there, and the field is at +0x1a), so counting it would credit a random
+//  weapon. The mission, clan war and gift achievements have no source here.
+// ---------------------------------------------------------------------------
+void
+Provider::updateAchievement( E_TEAM::ENUM i_eWinner )
+{
+	typedef					Query::Result
+							RESULT;
+	typedef					::LogicObject::Player::Stock
+							STOCK;
+
+	IRoom * pRoom			= m_pMemento->GetRoom();
+	if( pRoom == NULL )
+	{
+		return;
+	}
+
+	STOCK & stStock			= m_pMemento->GetStock();
+
+	// Never write back values that were never read: a failed read would
+	// otherwise turn a player's achievements into zeros at the next match
+	// end.
+	if( stStock.m_bAchLoaded == false )
+	{
+		return;
+	}
+
+	if( i_eWinner != E_TEAM::CANCEL && i_eWinner == m_pMemento->GetTeam() )
+	{
+		::LogicObject::Room::Option::E_MODE::ENUM eMode = pRoom->GetOption().GetMode();
+		if( eMode == ::LogicObject::Room::Option::E_MODE::RESPAWN )
+		{
+			stStock.m_nAch[ 10 ] ++;		// Team Deathmatch
+		}
+		else if( eMode == ::LogicObject::Room::Option::E_MODE::BOMB )
+		{
+			stStock.m_nAch[ 11 ] ++;		// Demolition
+		}
+	}
+
+	if( pRoom->GetSuperPeer() == this )
+	{
+		stStock.m_nAch[ 20 ] ++;			// Room Leader
+	}
+
+	if( pRoom->GetPlayerCount() >= 2 )
+	{
+		stStock.m_nAch[ 19 ] ++;			// Playing Together
+	}
+
+	INT nInt				= -99;
+
+	try
+	{
+		IQUERY * pQuery			= IQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_ACH_WRITE );
+
+		STRING strLog;
+		strLog.Printf( "%s\t%s\tR(%d)", m_pMemento->GetUserNo().GetCSTR(),
+									ISERVER()->GetID().GetCSTR(),
+									pRoom->GetIndex() );
+		pQuery->GetLog().Printf( "%s\r\n", strLog.GetCSTR() );
+
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_GM_ACH_CLIENT_W" ) );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( m_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
+
+		for( int i = 0; i < STOCK::s_nAchCount; i++ )
+		{
+			STRING strName;
+			int nPacket			= 0;
+			int nSlot			= 0;
+			if( i < 6 )			{ nPacket = 661; nSlot = i; }
+			else if( i < 10 )	{ nPacket = 662; nSlot = i - 6; }
+			else if( i < 16 )	{ nPacket = 663; nSlot = i - 10; }
+			else				{ nPacket = 664; nSlot = i - 16; }
+
+			strName.Printf( "@i_p%d_%d", nPacket, nSlot + 1 );
+
+			IQUERY::IBUILDER()->Build( pQuery, strName, stStock.m_nAch[ i ], TRUE );
+		}
+
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
+
+		IQUERY::IREQUESTER()->Regist( pQuery );
+	}
+	catch(_com_error &e)
+	{
+		::_bstr_t clsSource( e.Source() );
+		::_bstr_t clsDetail( e.Description() );
+
+		STRING strSource;
+		STRING strDetail;
+		strSource.Printf( "Dev\t[REQ_ERR] Source: %s\r\n", static_cast<CHAR *>( clsSource ) );
+		strDetail.Printf( "Dev\t[REQ_ERR] Detail: %s\r\n", static_cast<CHAR *>( clsDetail ) );
+
+		::Dispatcher::ICONSOLE()->Write( strSource );
+		::Dispatcher::ICONSOLE()->Write( strDetail );
+	}
+	catch( ... )
+	{
+	}
+}
+
 void
 Provider::RecordResult( E_TEAM::ENUM i_eWinner )
 {
@@ -393,6 +506,10 @@ Provider::RecordResult( E_TEAM::ENUM i_eWinner )
 	catch( ... )
 	{
 	}
+
+	// The achievements the server can see move here, at the same moment the
+	// match result is stored, and are written back with it.
+	this->updateAchievement( i_eWinner );
 
 	::LogicObject::Player::Result *
 	pResult					= m_pResult->GetTotalResult();

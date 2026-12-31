@@ -189,8 +189,10 @@
     <ClInclude Include="NoneResponser\OnGame.h" />
     <ClInclude Include="NoneResponser\OnLevel.h" />
     <ClInclude Include="NoneResponser\OnLogout.h" />
+    <ClInclude Include="NoneResponser\OnAchievement.h" />
     <ClInclude Include="NoneResponser\OnRank.h" />
     <ClInclude Include="NoneResponser\OnResult.h" />
+    <ClInclude Include="Player\Achievement\Cast.h" />
     <ClInclude Include="NoneResponser\OnServerConnections.h" />
     <ClInclude Include="NoneResponser\OnServerStart.h" />
     <ClInclude Include="NoneResponser\Provider.h" />
@@ -321,6 +323,7 @@
     <ClCompile Include="NoneResponser\OnGame.cpp" />
     <ClCompile Include="NoneResponser\OnLevel.cpp" />
     <ClCompile Include="NoneResponser\OnLogout.cpp" />
+    <ClCompile Include="NoneResponser\OnAchievement.cpp" />
     <ClCompile Include="NoneResponser\OnRank.cpp" />
     <ClCompile Include="NoneResponser\OnResult.cpp" />
     <ClCompile Include="NoneResponser\OnServerConnections.cpp" />

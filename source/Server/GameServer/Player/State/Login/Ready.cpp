@@ -15,6 +15,8 @@
 #include "../../../../Share/Packet/Service/Room.h"
 #include "../../../../Share/Packet/Service/Player.h"
 #include "../../../../Dispatcher/IConsole.h"
+#include "../../../../Share/Packet/Service/Achievement.h"
+#include "../../Achievement/Cast.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {
@@ -33,6 +35,7 @@ CBOOL
 Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 {
 	namespace				C = ::Packet::Service::Channel;
+	namespace				A = ::Packet::Service::Achievement;
 
 	switch( i_pPacket->GetCommand() )
 	{
@@ -53,6 +56,20 @@ Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		break;
 
 	case C::CQ_ExitChannel::s_nCode :
+		break;
+
+	// The client asks for the achievement blocks on a screen transition
+	// (653, 655, 657, 659: four-byte requests with no payload, built at
+	// 0x101516b0, 0x101516f0, 0x10151250 and 0x10151bf1 in the deployed
+	// client). It does not wait for them and does not pair them with a
+	// particular block, so every one of the four is answered with all four
+	// blocks in order. The setters on the client write unconditionally, so
+	// a second set is harmless; guessing the pairing would not be.
+	case A::CQ_RecordBlock1::s_nCode :
+	case A::CQ_RecordBlock2::s_nCode :
+	case A::CQ_RecordBlock3::s_nCode :
+	case A::CQ_RecordBlock4::s_nCode :
+		::GameServer::Player::Achievement::Cast( i_pMemento->GetPlayer() );
 		break;
 
 	default:

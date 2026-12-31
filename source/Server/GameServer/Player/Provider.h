@@ -57,6 +57,7 @@ public:
 
 private:
 	void					castResultTotal();
+	void					updateAchievement( E_TEAM::ENUM i_eWinner );
 
 private:
 	Memento *				m_pMemento;

@@ -17,6 +17,8 @@
 #include "../../../../Dispatcher/IConsole.h"
 #include "../../../../Share/Packet/Builder.h"
 #include "../../../../Share/Packet/Service/Player.h"
+#include "../../../../Share/Packet/Service/Achievement.h"
+#include "../../Achievement/Cast.h"
 #include "../../../../Share/Packet/Service/Room.h"
 #include "../../../../Share/Packet/Service/Channel.h"
 #include "../../../../Share/Packet/Service/Play.h"
@@ -45,8 +47,19 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 	namespace				C = ::Packet::Service::Channel;
 	namespace				P = ::Packet::Service::Player;
 	namespace				CL = ::Packet::Service::Clan;
+	namespace				A = ::Packet::Service::Achievement;
 	switch( i_pPacket->GetCommand() )
 	{
+	// The achievement blocks are answered here as well as in READY: the
+	// client asks on a screen transition, and which state it is in depends on
+	// which screen it left. Same four requests, same four answers.
+	case A::CQ_RecordBlock1::s_nCode :
+	case A::CQ_RecordBlock2::s_nCode :
+	case A::CQ_RecordBlock3::s_nCode :
+	case A::CQ_RecordBlock4::s_nCode :
+		::GameServer::Player::Achievement::Cast( i_pMemento->GetPlayer() );
+		break;
+
 	case C::CN_Away::s_nCode :
 		this->onAwayChannel( i_pMemento );
 		break;
