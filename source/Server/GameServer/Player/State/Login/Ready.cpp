@@ -93,7 +93,16 @@ Ready::OnClose( Memento * i_pMemento )
 void
 Ready::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	DEBUG_BREAK;
+	// A query can finish after the player has moved on to READY: the game-result
+	// read (REQ_READ) is issued from LOGINED and its answer comes back asynchronously.
+	// This used to be a bare DEBUG_BREAK, so that late answer killed the server -
+	// exit code -2147483645 (0x80000003, STATUS_BREAKPOINT) about a second after
+	// READY, which closed the client's socket and made it show "The connection to
+	// the main server has been lost" (run 52932880678). Log it and keep the session.
+	STRING strLog;
+	strLog.Printf( "Dev\tReady OnResponse: query %d arrived after READY, ignored\r\n",
+				   (int)i_pQuery->GetCode() );
+	::Dispatcher::ICONSOLE()->Output( strLog );
 }
 
 inline void
