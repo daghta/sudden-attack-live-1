@@ -862,7 +862,13 @@ int main(int argc, char** argv) {
             if (cmds.size() > 1) {
                 size_t dot = path.find_last_of('.');
                 char suffix[32];
-                snprintf(suffix, sizeof suffix, "-%d", cmds[i]);
+                // Two captures on the same command are how a screen is compared
+                // early and late, so the index has to be in the name or the second
+                // one overwrites the first.
+                bool dup = false;
+                for (size_t j = 0; j < cmds.size(); ++j) if (j != i && cmds[j] == cmds[i]) dup = true;
+                if (dup) snprintf(suffix, sizeof suffix, "-%d-%d", cmds[i], (int)(i + 1));
+                else snprintf(suffix, sizeof suffix, "-%d", cmds[i]);
                 path = (dot == std::string::npos) ? (path + suffix) : (path.substr(0, dot) + suffix + path.substr(dot));
             }
             g_shots[g_shotCount].cmd = (LONG)cmds[i];

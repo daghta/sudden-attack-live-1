@@ -779,8 +779,8 @@ jobs:
               '# One picture per screen that matters, taken after it has drawn:',
               '# 203 the room list (create-room is there), 600 the room screen',
               '# (ready, start, clan).',
-              'screenshot_after_cmd = 203,600',
-              'screenshot_delay_ms = 2500,3000',
+              'screenshot_after_cmd = 203,203,600',
+              'screenshot_delay_ms = 2500,9000,3000',
               "screenshot_path = $run\screen.bmp"
             )
             Set-Content -Path "$run\sa-helper.ini" -Value $ini -Encoding ascii
