@@ -26,7 +26,7 @@ SET QUOTED_IDENTIFIER ON
 GO
 
 -- ---------------------------------------------------------------------------
---  The lookup is: unconsumed, unexpired, this IP, newest first, inside the
+--  The lookup is: unconsumed, unexpired, this IP, oldest first, inside the
 --  window. A filtered index on exactly that shape keeps it to one seek instead
 --  of a scan of every ticket ever issued.
 --
@@ -55,7 +55,7 @@ IF OBJECT_ID(N'dbo.SA_ConsumeLaunchTicketByIp', N'P') IS NOT NULL
 GO
 CREATE PROCEDURE dbo.SA_ConsumeLaunchTicketByIp
     @i_ip             VARCHAR(45),
-    @i_window_seconds INT = 120,
+    @i_window_seconds INT = 180,
     @o_rtn            INT = -1 OUTPUT,
     @o_user_no        VARCHAR(20) = NULL OUTPUT
 AS
@@ -69,7 +69,7 @@ BEGIN
         RETURN;
 
     IF @i_window_seconds IS NULL OR @i_window_seconds < 30 OR @i_window_seconds > 600
-        SET @i_window_seconds = 120;
+        SET @i_window_seconds = 180;
 
     DECLARE @hit TABLE (user_no VARCHAR(20));
 
@@ -84,7 +84,14 @@ BEGIN
            AND consumed_at IS NULL
            AND expires_at  > SYSUTCDATETIME()
            AND created_at  >= DATEADD(SECOND, -@i_window_seconds, SYSUTCDATETIME())
-         ORDER BY created_at DESC, ticket_id DESC
+         -- Oldest first, and that is a test convenience, not a fix. Two clients
+         -- behind one address are told apart by nothing but the order they
+         -- arrive in, so the first connection takes the first ticket minted.
+         -- It is only right when sign-in order and connection order agree, and
+         -- it hands an orphaned ticket to the next player who connects. The
+         -- real fix is a ticket bound to the connection, which needs the
+         -- launcher. See docs/02, "The by-address hole".
+         ORDER BY created_at ASC, ticket_id ASC
     )
     UPDATE candidate
        SET consumed_at = SYSUTCDATETIME(),

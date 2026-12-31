@@ -75,6 +75,34 @@ INSERT INTO dbo.GM_CHARACTER (user_no, a_model_id, a_headskin_id, a_bodyskin_id,
 VALUES ('1041', 0, 0, 0, 0, 0, 0, GETDATE(), GETDATE());
 GO
 
+-- ---------------------------------------------------------------------------
+--  The second account, for the two-client run.
+--
+--  Same shape as 1041 and the same password, different account, different salt.
+--  Two live tickets need two accounts: with one, the second client would be
+--  refused or, worse, both would land on the same user number and a swap would
+--  look like success.
+-- ---------------------------------------------------------------------------
+IF NOT EXISTS (SELECT 1 FROM dbo.SA_USERS WHERE user_no = 1042)
+BEGIN
+    SET IDENTITY_INSERT dbo.SA_USERS ON;
+    INSERT INTO dbo.SA_USERS (user_no, account, pw_salt, pw_iter, pw_hash, banned, email_verified)
+    VALUES (1042, N'wing@sa.test', '0f1e2d3c4b5a69788796a5b4c3d2e1f0', 210000,
+            '569b950ace323363fa75ca44abc7cd026adee9e85910bb0460e29163637af575', 0, 1);
+    SET IDENTITY_INSERT dbo.SA_USERS OFF;
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM dbo.MB_USR WHERE user_no = '1042')
+INSERT INTO dbo.MB_USR (user_no, user_id, user_pwd, user_nick, user_sex, user_type, login_flag, login_time, logout_time, ipt_time, ipt_ip_addr, user_name, user_age, ServerID, bad_player_log)
+VALUES ('1042', N'wing@sa.test', N'x', N'Wing1042', 'M', 0, 0, NULL, NULL, GETDATE(), '$(ServerIP)', N'Wing', 20, '0001', NULL);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM dbo.GM_CHARACTER WHERE user_no = '1042')
+INSERT INTO dbo.GM_CHARACTER (user_no, a_model_id, a_headskin_id, a_bodyskin_id, b_model_id, b_headskin_id, b_bodyskin_id, ipt_time, upt_time)
+VALUES ('1042', 0, 0, 0, 0, 0, 0, GETDATE(), GETDATE());
+GO
+
 SELECT user_no, account, banned, email_verified FROM dbo.SA_USERS;
 SELECT user_no, user_id, user_nick, login_flag FROM dbo.MB_USR;
 GO

@@ -419,7 +419,7 @@ and it is worth being exact about which piece that is.
 | --- | --- |
 | `111` | answered with `112`, as in section 1.2 |
 | `113` | the identity of the connection is decided here, before anything else |
-| identity | the newest unconsumed launch ticket the site issued for the address this server sees on the socket, inside 120 seconds |
+| identity | the oldest unconsumed launch ticket the site issued for the address this server sees on the socket, inside 180 seconds (oldest first is a test convenience, not a fix - see "The by-address hole") |
 | no ticket | `101` with result 12 and `Sign in again from the launcher.`, then the connection is closed |
 | where the account comes from | `SA_ConsumeLaunchTicketByIp`, one statement, answering `rtn` 0 and `user_no` |
 | what the client sends | nothing that decides it: the 384 bytes of 113 are never decrypted, and the user number in the pipe block is not read |
@@ -431,12 +431,16 @@ thing that carries the ticket, and `SA_ConsumeLaunchTicket` (by token hash, in
 a connection that presents a frame is authenticated by it, and one that does not
 is refused rather than guessed at.
 
-### What the by-address route costs
+### The by-address hole
 
-Two players behind one router, or on one mobile carrier's NAT, share an address.
-Inside the window the second player to connect can be handed the first player's
-ticket, which means the first player's account. The order is `created_at DESC`,
-so the newest ticket wins and the older one goes to whoever asks first.
+**Someone behind the same NAT as a player can take that player's unconsumed
+ticket inside the 180 seconds, and with it the player's account.** That is a
+security hole in this route, not only a test problem, and it is on the record
+here so it is not just in a conversation.
+
+The shape of it: two players behind one router, or on one mobile carrier's NAT,
+share an address. Both are candidates for the same ticket, and nothing on the
+connection says which of them is which.
 
 What it would take to close: the ticket has to travel on the connection the
 client itself will use, which is the launcher's relay and the one-line `RVPA`
@@ -444,11 +448,25 @@ frame - a connection the launcher owns, before any client byte. That needs the
 launcher. A shorter window narrows the race and does not remove it, and a
 per-account lock does not help, because the two players are different accounts.
 
-### One number to settle
+### The order, and why it is oldest first
 
-The site's ticket lifetime is 180 seconds (`TICKET_TTL` in `server/login`), and
-the server's window is 120 (`s_nTicketWindowSeconds` in `Player/State/Login/Init.h`).
-`expires_at` already bounds a ticket at 180 seconds, so the tighter 120 is a
-second bound with no security job of its own: it only makes a ticket unusable in
-its last minute. Either the window follows the TTL, or the TTL follows the
-window. One line, in one place.
+`SA_ConsumeLaunchTicketByIp` takes `created_at ASC`, so the first connection from
+an address takes the first ticket minted for it and the second takes the next.
+That is a **test convenience, not a fix**. It makes a two-client run on one
+machine deterministic, because the tickets are minted in a known order and the
+clients are started in that order.
+
+It does not bind, and it is wrong when the orders disagree: A signs in, B signs
+in, B's client connects first, and B takes A's account. It also hands an
+orphaned ticket (signed in, never connected) to the next player who connects,
+which newest-first did not do. Ordering cannot stand in for binding; only the
+frame can.
+
+### The window
+
+Both numbers are 180 seconds and they should stay together: the site's
+`TICKET_TTL` in `server/login` and `s_nTicketWindowSeconds` in
+`Player/State/Login/Init.h`, with the procedure's own default in
+`004_ticket_consume_by_ip.sql` matching. `expires_at` is what actually bounds a
+ticket; the window is a second bound of the same length, so a ticket is not
+usable for a minute less than it claims.

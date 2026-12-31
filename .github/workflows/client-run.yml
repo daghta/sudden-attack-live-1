@@ -454,7 +454,7 @@ jobs:
           Write-Host "GameServer is listening on $($env:SERVER_PORT) (pid $($srv.Id))"
 
           $s = "tcp:$($env:SERVER_IP),1433"
-          $ticketSql = "SET NOCOUNT ON; SELECT ticket_id, user_no, issued_ip, created_at, expires_at, consumed_at, consumed_ip, CONVERT(VARCHAR(64), token_hash, 2) AS token_hash_hex FROM dbo.SA_LAUNCH_TICKET ORDER BY ticket_id DESC;"
+          $ticketSql = "SET NOCOUNT ON; SELECT ticket_id, user_no, issued_ip, created_at, expires_at, consumed_at, consumed_ip, CONVERT(VARCHAR(64), token_hash, 2) AS token_hash_hex FROM dbo.SA_LAUNCH_TICKET ORDER BY ticket_id ASC;"
 
           # ---- the control, before anything is minted -------------------------
           # A connection with no launch ticket has to be refused, not logged in as
@@ -537,22 +537,35 @@ jobs:
             throw "THE SIGN-IN SERVICE DID NOT START: nothing answered on /health. Without it no ticket can be minted, so this is not a client or server result."
           }
 
-          $launch = $null
-          try {
-            $launch = Invoke-RestMethod -Uri 'http://127.0.0.1:8443/api/launch' -Method Post `
-                        -Body @{ account = 'pilot@sa.test'; password = 'Sa-Ticket-2026' } `
-                        -ContentType 'application/x-www-form-urlencoded' -TimeoutSec 30
-          } catch {
-            Write-Host "---- signin-err.txt ----"; Get-Content "$run\signin-err.txt" -ErrorAction SilentlyContinue | Write-Host
-            throw "THE SITE REFUSED THE LAUNCH: $($_.Exception.Message). See signin-out.txt and signin-err.txt."
+          # Two accounts, two tickets, minted in a known order and immediately
+          # before the clients start. The second one exists because a two-client
+          # run with one account cannot tell a correct pairing from a swap: both
+          # clients would land on the same user number and it would look fine.
+          $accounts = @(
+            @{ account = 'pilot@sa.test'; password = 'Sa-Ticket-2026' },
+            @{ account = 'wing@sa.test';  password = 'Sa-Ticket-2026' }
+          )
+          $launches = @()
+          foreach ($a in $accounts) {
+            $r = $null
+            try {
+              $r = Invoke-RestMethod -Uri 'http://127.0.0.1:8443/api/launch' -Method Post `
+                     -Body $a -ContentType 'application/x-www-form-urlencoded' -TimeoutSec 30
+            } catch {
+              Write-Host "---- signin-err.txt ----"; Get-Content "$run\signin-err.txt" -ErrorAction SilentlyContinue | Write-Host
+              throw "THE SITE REFUSED THE LAUNCH FOR $($a.account): $($_.Exception.Message). See signin-out.txt and signin-err.txt."
+            }
+            if (-not $r.ok) { throw "the site refused the launch for $($a.account): $($r.code) $($r.message_en)" }
+            if (-not $r.ticket -or $r.ticket.Length -ne 64) { throw "the site answered for $($a.account) without a 64-character ticket: '$($r.ticket)'" }
+            Write-Host ("the site answered for {0}: ok={1} user_no={2} expires_in={3} game={4}:{5} ticket={6}... ({7} characters)" -f `
+                        $a.account, $r.ok, $r.user_no, $r.expires_in, $r.game_host, $r.game_port, $r.ticket.Substring(0,6), $r.ticket.Length)
+            $launches += $r
           }
-          if (-not $launch.ok) { throw "the site refused the launch: $($launch.code) $($launch.message_en)" }
-          if (-not $launch.ticket -or $launch.ticket.Length -ne 64) { throw "the site answered without a 64-character ticket: '$($launch.ticket)'" }
-          Write-Host ("the site answered: ok={0} user_no={1} expires_in={2} game={3}:{4} ticket={5}... ({6} characters)" -f `
-                      $launch.ok, $launch.user_no, $launch.expires_in, $launch.game_host, $launch.game_port, `
-                      ($launch.ticket.Substring(0,6)), $launch.ticket.Length)
-          "SITE_USER_NO=$($launch.user_no)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "SITE_TICKET_PREFIX=$($launch.ticket.Substring(0,6))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($launches[0].user_no -eq $launches[1].user_no) { throw "both launches returned user_no $($launches[0].user_no); two tickets for one account cannot show a swap" }
+          "SITE_USER_NO_1=$($launches[0].user_no)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SITE_USER_NO_2=$($launches[1].user_no)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SITE_TICKET_PREFIX_1=$($launches[0].ticket.Substring(0,6))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SITE_TICKET_PREFIX_2=$($launches[1].ticket.Substring(0,6))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
           Write-Host "---- SA_LAUNCH_TICKET, after the site minted ----"
           $ticketBefore = & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -W -Q $ticketSql
@@ -561,9 +574,9 @@ jobs:
 
           # The pipe block the helper writes carries user_no 1, the way it always
           # has. Nothing in the server reads it now: if the session that comes out
-          # of this run is $($launch.user_no) and not 1, the number in the block
-          # and in Config.ini had nothing to do with it.
-          Write-Host "the pipe block will carry user_no 1; the ticket carries $($launch.user_no)"
+          # of this run is $($launches[0].user_no) and not 1, the number in the
+          # block and in Config.ini had nothing to do with it.
+          Write-Host "the pipe block will carry user_no 1; the tickets carry $($launches[0].user_no) then $($launches[1].user_no)"
 
           $phases = @('direct')
           if ($env:PHASE_FILTER -eq 'direct') { $phases = @('direct') }
@@ -687,12 +700,18 @@ jobs:
           if (Test-Path "$run\dbg.txt") {
             Get-Content "$run\dbg.txt" | Where-Object { $_ -match 'PreAuth|ticket|PreAuthUserNo' } | Write-Host
           }
-          $loginLine = Get-Content "$run\Event.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -match 'SP_GS_MB_LOGIN' } | Select-Object -Last 1
-          if ($loginLine) { Write-Host "Event.txt: $loginLine" }
-          $loginUser = ''
-          if ($loginLine) { $loginUser = ($loginLine -split "`t")[-1].Trim() }
-          Write-Host "the login procedure was called with user_no '$loginUser'"
-          "LOGIN_USER_NO=$loginUser" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $loginLines = Get-Content "$run\Event.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -match 'SP_GS_MB_LOGIN' }
+          foreach ($l in $loginLines) { Write-Host "Event.txt: $l" }
+          $loginUsers = @($loginLines | ForEach-Object { ($_ -split "`t")[-1].Trim() } | Where-Object { $_ -ne '' })
+          if ($loginUsers.Count -eq 0) { Write-Host "the login procedure was never called" }
+          else { Write-Host ("the login procedure was called with user_no: " + ($loginUsers -join ', ')) }
+          if ($loginUsers.Count -gt 1 -and (($loginUsers | Sort-Object -Unique).Count -ne $loginUsers.Count)) {
+            throw ("TWO CLIENTS LANDED ON THE SAME ACCOUNT (" + ($loginUsers -join ', ') + "). That is the swap this run exists to catch, not a success.")
+          }
+          if (@($loginUsers | Where-Object { $_ -eq '1' }).Count -gt 0) {
+            throw ("A LOGIN USED USER_NO 1, the old config shortcut: " + ($loginUsers -join ', '))
+          }
+          "LOGIN_USER_NOS=$($loginUsers -join ',')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
           if ($signin -and -not $signin.HasExited) { Stop-Process -Id $signin.Id -Force -ErrorAction SilentlyContinue; Write-Host "sign-in service stopped" }
 
@@ -803,23 +822,28 @@ jobs:
           $lines += ''
           $lines += '### The ticket chain'
           $lines += ''
-          $lines += "- the site issued a ticket for user_no '$env:SITE_USER_NO' (SA_IssueLaunchTicket, ticket prefix $env:SITE_TICKET_PREFIX, issued_ip recorded)"
+          $lines += "- the site issued tickets for user_no '$env:SITE_USER_NO_1' then '$env:SITE_USER_NO_2' (SA_IssueLaunchTicket, ticket prefixes $env:SITE_TICKET_PREFIX_1 and $env:SITE_TICKET_PREFIX_2, issued_ip recorded)"
           $lines += "- the pipe block the helper wrote carried user_no 1, and Config.ini has no PreAuthUserNo at all"
           $lines += "- the control: a connection with no ticket got result $env:PROBE_NO_TICKET_RESULT ('$env:PROBE_NO_TICKET_TEXT'); 12 is the refusal, which is the point"
           $lines += "- tickets consumed during this run: $env:TICKETS_CONSUMED"
-          $lines += "- the login procedure was called with user_no '$env:LOGIN_USER_NO'"
-          $ticketPass = ($env:LOGIN_USER_NO -ne '') -and ($env:LOGIN_USER_NO -eq $env:SITE_USER_NO) -and ($env:SITE_USER_NO -ne '1') -and ($env:PROBE_NO_TICKET_RESULT -eq '12')
+          $lines += "- the login procedure was called with user_no: $env:LOGIN_USER_NOS"
+          $loginList = @($env:LOGIN_USER_NOS -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+          $siteList = @($env:SITE_USER_NO_1, $env:SITE_USER_NO_2) | Where-Object { $_ -ne '' }
+          $distinct = (($loginList | Sort-Object -Unique).Count -eq $loginList.Count)
+          $fromSite = (@($loginList | Where-Object { $siteList -notcontains $_ }).Count -eq 0)
+          $ticketPass = ($loginList.Count -ge 1) -and $distinct -and $fromSite -and ($env:PROBE_NO_TICKET_RESULT -eq '12')
           if ($ticketPass) {
-            $lines += '- verdict: PASS - the session became the account the ticket carried, not the number in the block or in Config.ini, and a connection without a ticket was refused'
+            $lines += '- verdict: PASS - every session became an account a ticket carried, no two sessions shared one, and a connection without a ticket was refused'
           } else {
-            $lines += '- verdict: NOT PROVEN - compare the ticket rows, the probe result and the SP_GS_MB_LOGIN line above'
+            $lines += '- verdict: NOT PROVEN - compare the ticket rows, the probe result and the SP_GS_MB_LOGIN lines above'
           }
           $lines += ''
           $lines += '### What this run does and does not prove'
           $lines += ''
           $lines += '- Identity is the launch ticket: the site mints it after the password check against SA_USERS, and the game server consumes it once, for the address it sees on the socket.'
           $lines += '- 113 is accepted opaque and never decrypted. The server cannot read the account inside it, and does not try. What it trusts is its own record of having issued a ticket for this address a moment ago.'
-          $lines += '- Two players behind one router share an address, so inside the window the older ticket can be taken by the newer player. That is a known weakness of this route and is not fixed here; the fix is the launcher preauth frame in server/preauth, which needs the launcher to exist.'
+          $lines += '- Someone behind the same NAT as a player can take that player''s unconsumed ticket inside the 180 seconds, and with it the player''s account. That is a security hole in this route, on the record in docs/02 under "The by-address hole", and not fixed here.'
+          $lines += '- Oldest-first ordering is a test convenience, not a fix: it makes a two-client run on one machine deterministic and it does not bind a ticket to a connection.'
           $lines += '- This run says nothing about the match connection (408), which carries no ticket.'
           $lines += ''
           $lines += 'Full logs are in the client-run-logs artifact.'
