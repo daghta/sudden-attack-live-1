@@ -457,42 +457,50 @@ OnStart::castSuperPeer( IPlayer * i_pPlayer )
 	// and a NUL-terminated address at +8, logs "[NETWORK] MandateHost" and
 	// hands both to 0x100a3080 ("[START HOST-NEW]").
 	//
-	// The address is the one the server sees the host on, not the one the
-	// client claims: a claimed address is what made a match work only when
-	// every player was on one network.
-	// The port has to be one something listens on, because this client does
-	// not bind what 408 gives it: the 408 path ends in a connect
-	// (0x100a3080 -> 0x100a2e20 -> 0x100be9e0). MatchPort if Config.ini sets
-	// it, the server's own Port otherwise.
-	WORD wPort				= 0;
+	// The address must be one the host's own machine holds. It used to be the
+	// address the server sees the client on, which is the public address and
+	// not something the client can bind; a client that is hosting on its own
+	// machine has loopback and nothing else it can count on. The joiners are
+	// told where to connect by the 301, which carries the address the server
+	// sees the host on (OnReady.cpp:109), so nothing downstream reads this
+	// field for routing.
+	//
+	// The port is a hint, not the port that gets used: on the first start the
+	// client takes a port of its own from its network object and stores it at
+	// [host+0x14b0], and the port it actually took comes back in 409, which is
+	// what the 301 carries. It must still be a port a machine can take, so it
+	// is MatchPort when Config.ini sets it and the port next to the server's
+	// own otherwise, never the server's port itself.
+	CWORD wPort				= 0;
 	try
 	{
 		INT nPort			= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "MatchPort" ) ).GetCSTR() );
 		if( nPort <= 0 )
 		{
-			nPort			= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "Port" ) ).GetCSTR() );
+			nPort			= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "Port" ) ).GetCSTR() ) + 1;
 		}
-		if( nPort <= 0 )
+		if( nPort <= 1 )
 		{
-			nPort			= 12000;
+			nPort			= 12001;
 		}
 		wPort				= static_cast<CWORD>( nPort );
 	}
 	catch( ... )
 	{
-		wPort				= 12000;
+		wPort				= 12001;
 	}
 
 	SN_HOST * pNoti			= ::Packet::Builder::Build<SN_HOST>();
 	pNoti->m_nPort			= wPort;
-	pNoti->SetIP( i_pPlayer->GetMemento()->GetClientIP().GetCSTR() );
 	// What the 408 actually tells the client to bind and connect to. If the
 	// client is being handed our own port, that is the whole answer and it
 	// shows in one line instead of being inferred from a netstat.
+	STRING strHostIP( "127.0.0.1" );
+	pNoti->SetIP( strHostIP.GetCSTR() );
 	STRING strSent;
 	strSent.Printf( "Dev\t408 host mandate to U(%d): address %s port %d\r\n",
 					(int)i_pPlayer->GetIndex(),
-					i_pPlayer->GetMemento()->GetClientIP().GetCSTR(),
+					strHostIP.GetCSTR(),
 					(int)wPort );
 	::Dispatcher::ICONSOLE()->Output( strSent );
 	ICASTER()->Cast( i_pPlayer, pNoti );
