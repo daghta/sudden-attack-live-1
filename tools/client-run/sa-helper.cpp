@@ -756,6 +756,14 @@ static void RelayConn(ConnArgs* a) {
                 size_t total = (size_t)len + 2;
                 if (fromServer.size() - off < total) break;
                 unsigned short cmd = (unsigned short)(fromServer[off + 2] | (fromServer[off + 3] << 8));
+                // 408 is the host mandate: what the client is actually told to
+                // bind and connect to. Dumping the bytes it receives settles
+                // which server function sent it and what it carried, without
+                // having to find the sender in the server at all.
+                if (cmd == 408) {
+                    Log("conn %d: 408 received by the client, %zu bytes: %s", idx, total,
+                        HexDump(&fromServer[off], total, total).c_str());
+                }
                 InterlockedExchange(&g_lastServerCmd, (LONG)cmd);
                 InterlockedExchange(&g_seenServerCmd[cmd], 1);
                 for (int si = 0; si < g_shotCount; ++si) {
