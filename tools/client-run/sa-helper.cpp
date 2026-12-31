@@ -184,8 +184,11 @@ static DWORD g_childPid = 0;
 // desktop at the same position cannot be told apart by eye, and a picture of
 // one is a picture of the other; an offset makes each window its own.
 static int g_winX = INT_MIN, g_winY = INT_MIN;
-// Clicks go in as real input unless the ini says click_mode = post.
-static bool g_clickReal = true;
+// Clicks are posted to the client window unless the ini says click_mode = real.
+// Posting is what the shop runs used to reach the shop and the tabs; real input
+// at screen coordinates did nothing on the lobby in run 53044076171, so posting
+// stays the default.
+static bool g_clickReal = false;
 static std::string g_clientDir;
 
 // Typing. PostMessage of WM_CHAR does nothing to this client: it takes input

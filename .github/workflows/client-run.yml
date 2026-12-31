@@ -47,6 +47,10 @@ on:
         description: 'optional click lines for a SECOND client (one per line). Supplying any line starts a second client as SITE_USER_NO_2 with instance label b; leave empty and the run is exactly what it was before.'
         required: false
         default: ''
+      click_mode:
+        description: 'post (default) or real - how the helper sends a click'
+        required: false
+        default: 'post'
       shop_test:
         description: 'OPTIONAL single shop row to send as a labelled TEST, e.g. "c|CH|410|30|N|Y|1500|1". The repo Shop.ini is not changed; the row is appended for this run only and printed in the log.'
         required: false
@@ -83,6 +87,7 @@ jobs:
       PHASE_FILTER: ${{ github.event.inputs.phase }}
       OBJECT_SWAP: ${{ github.event.inputs.swap_object_lto }}
       SHOP_TEST: ${{ github.event.inputs.shop_test }}
+      CLICK_MODE: ${{ github.event.inputs.click_mode }}
       CLICK_OVERRIDE: ${{ github.event.inputs.clicks }}
       CLICK_OVERRIDE_B: ${{ github.event.inputs.clicks_b }}
 
@@ -879,6 +884,7 @@ jobs:
               '# picture of the other, so each gets its own corner.',
               'window_x = 0',
               'window_y = 0',
+              "click_mode = $(if ($env:CLICK_MODE) { $env:CLICK_MODE } else { 'post' })",
               'local_port = 0',
               "mode = $phase",
               "run_seconds = $secs",
