@@ -32,7 +32,10 @@ GO
 IF OBJECT_ID(N'dbo.SA_ITEM_OWNED', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.SA_ITEM_OWNED (
-        user_no     VARCHAR(20)  NOT NULL,
+        -- Same collation as GM_RESULT.user_no (Korean_Wansung_CI_AS, from the
+        -- 2009 dump). Without it the view below cannot join the two: SQL Server
+        -- refuses a column-to-column comparison across collations (Msg 468).
+        user_no     VARCHAR(20) COLLATE Korean_Wansung_CI_AS NOT NULL,
         -- The client's own WEAPONS.TXT section number, the same value the 588
         -- record carries at +8. Not an id of ours.
         item_index  INT          NOT NULL,
