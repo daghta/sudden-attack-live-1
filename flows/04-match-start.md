@@ -153,22 +153,38 @@ Handler `0x10160ad0`:
 `{int host index, bool spectator, unsigned short port, char ip[17]}` - field for
 field what this handler reads, so it needs no change.
 
-## The second connection is a connection to the server, not a host
+## The second connection: the host serves, the joiners connect
 
-Both 408 and 301 end in the same place: `0x100a3080` calls `0x100a2e20`, and
-`0x100a2e20` connects. There is no bind anywhere on either path; the only
+This section corrects an earlier reading of this flow. Both 408 and 301 end in a
+connect in the deployed binary (`0x100a3080` -> `0x100a2e20`), and the only
 bind/listen in the DLL is the generic socket helper at `0x10238b60` /
-`0x10238ca8`, which neither path reaches.
+`0x10238ca8`, which neither path reaches directly. That made it look as though
+nothing ever hosts.
 
-So the client **connects** to whatever address the server names. It does not
-open a listening port and it does not host. The address therefore has to be one
-that listens: the game server itself. The 2009 design, where the host client
-reported a port in 409 and the server passed that port on, cannot work with this
-client unless something on the host machine is listening on that port.
+The 2009 client source in this repository (`source/Game/ClientShellDLL`) shows
+what is behind those calls, and it is the same design:
 
-A single-client match is therefore the client opening a second connection to the
-server's own address and port, and the server has to accept it as a match
-session rather than as a second login.
+- 408 is `SN_Host` -> `CNetwork::SC_StartHost`
+  (`clientshellshared/Network.cpp:2101`) -> `g_pScreenRoom->StartHost()`: the
+  host starts a local server and plays on it. The mandate path
+  (`ProcessMandate`, `Network.cpp:2174`) shows the same shape:
+  `SetMultiplayerData(..., "127.0.0.1", g_pLTClient->GetHostPort())`, then
+  `InitNetworking`, `SetupMandateHost`, `StartClientServer`, then
+  `GS_MANDATEHOST`. The host's own client then talks to `127.0.0.1` on the port
+  it just bound - which is why the binary shows a connect and no bind at the
+  packet handler: the bind is inside the engine's host start.
+- 301 is `SN_Play` -> `SC_StartGame` (`Network.cpp:2130`) ->
+  `g_pScreenRoom->StartGameAsClient(ip, port, spectator)`: a joiner connecting
+  to that host.
+- The host's real port comes back in 409: `CS_StartHostReply`
+  (`Network.cpp:757-766`) sends `m_nPort = g_pLTClient->GetHostPort()`. The port
+  in the deployed 408 is therefore a hint at most; the number the server must
+  put in the 301 it sends to everyone else is the one from 409.
+
+So a one-player room is a real, startable match: the player gets 408, hosts
+locally on `127.0.0.1:<its own port>`, and enters the match. A two-player match
+is: the host gets 408, reports its port in 409, and the other player gets 301
+with that address and port.
 
 ## What the server must do, concretely
 
