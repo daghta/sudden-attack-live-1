@@ -21,6 +21,9 @@
 #include "../../../../Share/Packet/Service/Channel.h"
 #include "../../../../Share/Packet/Service/Play.h"
 #include "../../../../Share/Packet/Service/Game.h"
+#include "../../../../Share/Packet/Service/Clan.h"
+#include "../../../Clan.h"
+#include "../../../IPlayer.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {
@@ -41,6 +44,7 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 	namespace				R = ::Packet::Service::Room;
 	namespace				C = ::Packet::Service::Channel;
 	namespace				P = ::Packet::Service::Player;
+	namespace				CL = ::Packet::Service::Clan;
 	switch( i_pPacket->GetCommand() )
 	{
 	case C::CN_Away::s_nCode :
@@ -80,6 +84,7 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		break;
 
 	default :
+		this->OnClanPacket( i_pMemento, i_pPacket );
 		return TRUE;
 	}
 
@@ -495,6 +500,357 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
 	i_pMemento->SetRoom( pChannel->GetLobby() );
 	i_pMemento->SetChannel( pChannel );
 
+}
+
+CBOOL
+Lobby::OnClanPacket( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				CL = ::Packet::Service::Clan;
+	switch( i_pPacket->GetCommand() )
+	{
+	case CL::CQ_EnterClanPage::s_nCode :
+		this->onClanEnterPage( i_pMemento );
+		break;
+
+	case CL::CQ_ExitClanPage::s_nCode :
+	case CL::CQ_ExitClanPageFromLobby::s_nCode :
+		this->onClanExitPage( i_pMemento, i_pPacket );
+		break;
+
+	case CL::CQ_ClanMemberList::s_nCode :
+		this->onClanMemberList( i_pMemento );
+		break;
+
+	case CL::CQ_CreateClan::s_nCode :
+		this->onClanCreate( i_pMemento, i_pPacket );
+		break;
+
+	case CL::CQ_ClanLeave::s_nCode :
+		this->onClanLeave( i_pMemento, i_pPacket );
+		break;
+
+	case CL::CQ_ClanInvite::s_nCode :
+		this->onClanInvite( i_pMemento, i_pPacket );
+		break;
+
+	case CL::CQ_ClanAccept::s_nCode :
+		this->onClanAccept( i_pMemento, i_pPacket );
+		break;
+
+	case CL::CQ_ClanEffect::s_nCode :
+		this->onClanEffect( i_pMemento, i_pPacket );
+		break;
+
+	default :
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+// ===========================================================================
+//  The clan page.
+//
+//  A player is in this state while the channel screen is up, which is the only
+//  screen with a Clan button, so every clan request the client makes arrives
+//  here. Each packet is documented, with the client address that reads or
+//  writes it, in Share/Packet/Service/Clan.h; the sequence is in
+//  flows/04-clan.md.
+// ===========================================================================
+namespace {
+
+// Copies a name the client sent into a packet field, always terminated.
+inline void
+copyClanText( char * i_strDst, size_t i_nSize, const char * i_strSrc )
+{
+	if( i_strDst == NULL || i_nSize == 0 )
+	{
+		return;
+	}
+	size_t i				= 0;
+	if( i_strSrc != NULL )
+	{
+		for( ; i + 1 < i_nSize && i_strSrc[i] != 0; ++i )
+		{
+			i_strDst[i]		= i_strSrc[i];
+		}
+	}
+	i_strDst[i]				= 0;
+}
+
+// The builder hands back one shared buffer, so a body has to be cleared before
+// it is filled: the previous packet's bytes are still in it. The header (length
+// and command) was just written by the builder and must not be touched.
+inline void
+clearClanBody( void * i_pPacket, size_t i_nSize )
+{
+	memset( reinterpret_cast<char *>( i_pPacket ) + sizeof( CPacket ), 0, i_nSize - sizeof( CPacket ) );
+}
+
+} /* namespace */
+
+inline void
+Lobby::onClanEnterPage( Memento * i_pMemento )
+{
+	namespace				CL = ::Packet::Service::Clan;
+
+	// 539 in, 539 out. The client's receive handler for 539 (0x10156f83) does
+	// nothing but switch to the clan screen, so answering it is what opens the
+	// page. Nothing else is sent here: the page asks for its content with 647.
+	CL::SN_EnterClanPage * pAck = ::Packet::Builder::Build<CL::SN_EnterClanPage>();
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+}
+
+inline void
+Lobby::onClanExitPage( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	// 542 returns the client from screen 7 to screen 1 and 571 from screen 10
+	// to screen 1 (handlers 0x10156ceb and 0x10156d0b), so the answer is the
+	// same command back with no body.
+	char					s_abAck[ sizeof( CPacket ) ];
+	CPacket *				pAck = reinterpret_cast<CPacket *>( s_abAck );
+	pAck->SetLength( sizeof( CPacket ) );
+	pAck->SetCommand( i_pPacket->GetCommand() );
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+}
+
+inline void
+Lobby::castClanInfo( Memento * i_pMemento )
+{
+	namespace				CL = ::Packet::Service::Clan;
+
+	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
+	Clan::RECORD *			pClan = Clan::REGISTRY()->FindByUser( strUserNo );
+
+	// 540: the clan itself. A player with no clan gets the same packet with an
+	// empty name and no members, which is what the page draws as "Not in Clan".
+	CL::SN_ClanInfo * pInfo = ::Packet::Builder::Build<CL::SN_ClanInfo>();
+	clearClanBody( pInfo, sizeof( CL::SN_ClanInfo ) );
+	if( pClan != NULL )
+	{
+		copyClanText( pInfo->m_szClan, sizeof( pInfo->m_szClan ), pClan->strName.c_str() );
+		copyClanText( pInfo->m_szOwner, sizeof( pInfo->m_szOwner ), pClan->strOwner.c_str() );
+		copyClanText( pInfo->m_szMsg, sizeof( pInfo->m_szMsg ), pClan->strMsg.c_str() );
+		pInfo->m_dwMembers		= static_cast<unsigned int>( pClan->members.size() );
+		pInfo->m_dwWin			= pClan->dwWin;
+		pInfo->m_dwLose			= pClan->dwLose;
+		pInfo->m_dwOwnerGrade	= 0;
+		pInfo->m_dwEmblemBack	= pClan->dwEmblemBack;
+		pInfo->m_dwEmblem		= pClan->dwEmblem;
+		pInfo->m_dwEmblemBackId	= pClan->dwEmblemBackId;
+		pInfo->m_dwEmblemId		= pClan->dwEmblemId;
+	}
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pInfo );
+
+	if( pClan == NULL )
+	{
+		return;
+	}
+
+	// 541, one per member, in the order they are stored: the owner first.
+	for( size_t i = 0; i < pClan->members.size(); ++i )
+	{
+		CL::SN_ClanMember * pRow = ::Packet::Builder::Build<CL::SN_ClanMember>();
+		clearClanBody( pRow, sizeof( CL::SN_ClanMember ) );
+		copyClanText( pRow->m_szNick, sizeof( pRow->m_szNick ), pClan->members[i].strNick.c_str() );
+		pRow->m_dwGrade			= pClan->members[i].dwGrade;
+		pRow->m_dwWin			= pClan->members[i].dwWin;
+		pRow->m_dwLose			= pClan->members[i].dwLose;
+		pRow->m_dwIndex			= static_cast<unsigned int>( i );
+		pRow->m_byConnected		= 1;
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pRow );
+	}
+}
+
+inline void
+Lobby::onClanMemberList( Memento * i_pMemento )
+{
+	// 647 is the page asking for its content.
+	this->castClanInfo( i_pMemento );
+}
+
+inline void
+Lobby::onClanCreate( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				CL = ::Packet::Service::Clan;
+	CL::CQ_CreateClan *		pReq = static_cast<CL::CQ_CreateClan *>( i_pPacket );
+
+	char					strName[ sizeof( pReq->m_szName ) ];
+	copyClanText( strName, sizeof( strName ), pReq->m_szName );
+
+	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
+	const char *			strNick = i_pMemento->GetStock().GetNick();
+	const size_t			nLength = strlen( strName );
+	unsigned char			byResult = 1;
+
+	// The client checks these rules itself before it sends anything (four to
+	// sixteen characters, no spaces, one clan per player), so a request that
+	// breaks one did not come from its own create dialog and is refused.
+	if( Clan::REGISTRY()->FindByUser( strUserNo ) != NULL )
+	{
+		byResult			= 1;
+	}
+	else if( nLength < 4 || nLength > 16 )
+	{
+		byResult			= 1;
+	}
+	else if( Clan::REGISTRY()->Find( strName ) != NULL )
+	{
+		byResult			= 1;
+	}
+	else if( Clan::REGISTRY()->Create( strName, strUserNo, strNick ) == NULL )
+	{
+		byResult			= 1;
+	}
+	else
+	{
+		byResult			= 0;
+	}
+
+	CL::SN_ClanCreateResult * pAck = ::Packet::Builder::Build<CL::SN_ClanCreateResult>();
+	clearClanBody( pAck, sizeof( CL::SN_ClanCreateResult ) );
+	pAck->m_byResult		= byResult;
+	copyClanText( pAck->m_szClan, sizeof( pAck->m_szClan ), byResult == 0 ? strName : "" );
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+
+	if( byResult == 0 )
+	{
+		// The page is still showing an empty clan: send the new one and its one
+		// member so it fills without waiting for another request.
+		this->castClanInfo( i_pMemento );
+	}
+}
+
+inline void
+Lobby::onClanLeave( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				CL = ::Packet::Service::Clan;
+	CL::CQ_ClanLeave *		pReq = static_cast<CL::CQ_ClanLeave *>( i_pPacket );
+
+	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
+	Clan::RECORD *			pClan = Clan::REGISTRY()->FindByUser( strUserNo );
+	bool					bDisbanded = false;
+	unsigned char			byResult = 2;
+
+	if( pClan == NULL )
+	{
+		byResult			= 1;		// "You are not a member of any clan."
+	}
+	else if( pClan->strName != std::string( pReq->m_szClan ) )
+	{
+		// The name in the packet is not the clan this player is in: refuse
+		// rather than remove him from a clan he did not name.
+		byResult			= 2;
+	}
+	else if( Clan::REGISTRY()->Leave( strUserNo, & bDisbanded ) )
+	{
+		byResult			= 0;
+	}
+
+	CL::SN_ClanLeaveResult * pAck = ::Packet::Builder::Build<CL::SN_ClanLeaveResult>();
+	clearClanBody( pAck, sizeof( CL::SN_ClanLeaveResult ) );
+	pAck->m_byResult		= byResult;
+	pAck->m_byDisbanded		= bDisbanded ? 1 : 0;
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+}
+
+inline void
+Lobby::onClanInvite( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				CL = ::Packet::Service::Clan;
+	CL::CQ_ClanInvite *		pReq = static_cast<CL::CQ_ClanInvite *>( i_pPacket );
+
+	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
+	Clan::RECORD *			pClan = Clan::REGISTRY()->FindByUser( strUserNo );
+	if( pClan == NULL )
+	{
+		return;		// "You must be in a clan to invite players."
+	}
+	if( pClan->strName != std::string( pReq->m_szClan ) )
+	{
+		return;
+	}
+
+	typedef					IPlayer::IContainer::NICK
+							NICK;
+	IPlayer *				pTarget = IPlayer::ICONTAINER()->Find( NICK( pReq->m_szInvitee ) );
+	if( pTarget == NULL || pTarget == i_pMemento->GetPlayer() )
+	{
+		return;		// "You cannot invite yourself to your clan."
+	}
+
+	std::string strTargetNo( pTarget->GetMemento()->GetUserNo().GetCSTR() );
+	if( Clan::REGISTRY()->FindByUser( strTargetNo ) != NULL )
+	{
+		return;		// "That player is already in a clan."
+	}
+
+	// 545 goes to the invited player and opens the invitation dialog there.
+	CL::SN_ClanInviteNotice * pNotice = ::Packet::Builder::Build<CL::SN_ClanInviteNotice>();
+	clearClanBody( pNotice, sizeof( CL::SN_ClanInviteNotice ) );
+	pNotice->m_byResult		= 0;
+	copyClanText( pNotice->m_szClan, sizeof( pNotice->m_szClan ), pClan->strName.c_str() );
+	copyClanText( pNotice->m_szInviter, sizeof( pNotice->m_szInviter ), i_pMemento->GetStock().GetNick() );
+	ICASTER()->Cast( pTarget, pNotice );
+}
+
+inline void
+Lobby::onClanAccept( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				CL = ::Packet::Service::Clan;
+	CL::CQ_ClanAccept *		pReq = static_cast<CL::CQ_ClanAccept *>( i_pPacket );
+
+	char					strClan[ sizeof( pReq->m_szClan ) ];
+	copyClanText( strClan, sizeof( strClan ), pReq->m_szClan );
+
+	std::string strUserNo( i_pMemento->GetUserNo().GetCSTR() );
+	const char *			strNick = i_pMemento->GetStock().GetNick();
+
+	if( ! Clan::REGISTRY()->Join( strClan, strUserNo, strNick ) )
+	{
+		return;
+	}
+
+	Clan::RECORD *			pClan = Clan::REGISTRY()->FindByUser( strUserNo );
+	if( pClan == NULL )
+	{
+		return;
+	}
+
+	// "%s has joined the clan" to everyone in the clan who is online.
+	for( size_t i = 0; i < pClan->members.size(); ++i )
+	{
+		typedef				IPlayer::IContainer::USERNO
+							USERNO;
+		IPlayer *			pMember = IPlayer::ICONTAINER()->FindUserNo( USERNO( pClan->members[i].strUserNo.c_str() ) );
+		if( pMember == NULL )
+		{
+			continue;
+		}
+		CL::SN_ClanMemberJoined * pNotice = ::Packet::Builder::Build<CL::SN_ClanMemberJoined>();
+		clearClanBody( pNotice, sizeof( CL::SN_ClanMemberJoined ) );
+		copyClanText( pNotice->m_szNick, sizeof( pNotice->m_szNick ), strNick );
+		ICASTER()->Cast( pMember, pNotice );
+	}
+
+	this->castClanInfo( i_pMemento );
+}
+
+inline void
+Lobby::onClanEffect( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				CL = ::Packet::Service::Clan;
+	CL::CQ_ClanEffect *		pReq = static_cast<CL::CQ_ClanEffect *>( i_pPacket );
+
+	// The effect is a shop item the client already owns; this server has no
+	// clan effect table yet, so the request is acknowledged and nothing is
+	// changed. The client shows "Clan Effect #%d has been applied to your
+	// account!" on result 0 and "Failed to apply Clan Effect." on any other.
+	CL::SN_ClanEffectResult * pAck = ::Packet::Builder::Build<CL::SN_ClanEffectResult>();
+	clearClanBody( pAck, sizeof( CL::SN_ClanEffectResult ) );
+	pAck->m_byResult		= 0;
+	pAck->m_dwEffect		= pReq->m_dwEffect;
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
 }
 
 } /* Login */

@@ -28,6 +28,11 @@ public:
 	// build the packet the client would have sent and call the same code.
 	void					TestCreateRoom( Memento * i_pMemento );
 	void					TestStartMatch( Memento * i_pMemento );
+	// The clan page is handled from here as well as from Ready, because the
+	// Clan button is on the room list and a client can reach that screen
+	// before it has joined a channel. Returns TRUE when the command was a
+	// clan command.
+	CBOOL					OnClanPacket( Memento * i_pMemento, PACKET * i_pPacket );
 
 private:
 	typedef					::LogicObject::Player::Type::E_TEAM
@@ -45,6 +50,18 @@ private:
 	void					onInfo( Memento * i_pMemento, PACKET * i_pPacket );
 
 	void					onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket );
+
+	// The clan page. The client opens it with 539 and fills it from 540 and the
+	// 541 rows; the rest are the buttons on that page. See Share/Packet/Service/Clan.h and flows/04-clan.md.
+	void					onClanEnterPage( Memento * i_pMemento );
+	void					onClanExitPage( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanMemberList( Memento * i_pMemento );
+	void					onClanCreate( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanLeave( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanInvite( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanAccept( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onClanEffect( Memento * i_pMemento, PACKET * i_pPacket );
+	void					castClanInfo( Memento * i_pMemento );
 
 };
 static inline				Lobby *

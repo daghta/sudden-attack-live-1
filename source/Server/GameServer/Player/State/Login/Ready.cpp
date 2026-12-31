@@ -56,6 +56,10 @@ Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		break;
 
 	default:
+		// The clan page's commands belong to the lobby's clan handling, and a
+		// client can be on the room list, where the Clan button is, before it
+		// has joined a channel.
+		LOBBY()->OnClanPacket( i_pMemento, i_pPacket );
 		break;
 	}
 
