@@ -141,7 +141,40 @@ OnHost::failProcess( Memento * i_pMemento )
 	{
 		typedef				::Packet::Service::Play::SN_Host
 							SN_HOST;
+		// This is the 408 the client actually receives. There are three places
+		// that build one - BuffRoom::onStart, OnStart::castSuperPeer and here -
+		// and only this one runs on the buff room path: the log line put in the
+		// other two never appeared, and the client kept answering 409 with
+		// result 1. The packet went out empty, so the client's handler read port
+		// 0 and an empty address and the host start failed.
 		SN_HOST * pNoti		= ::Packet::Builder::Build<SN_HOST>();
+		WORD wPort			= 0;
+		try
+		{
+			INT nPort		= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "MatchPort" ) ).GetCSTR() );
+			if( nPort <= 0 )
+			{
+				nPort		= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "Port" ) ).GetCSTR() ) + 1;
+			}
+			if( nPort <= 1 )
+			{
+				nPort		= 12001;
+			}
+			wPort			= static_cast<WORD>( nPort );
+		}
+		catch( ... )
+		{
+			wPort			= 12001;
+		}
+		STRING strHostIP( "127.0.0.1" );
+		pNoti->m_nPort		= wPort;
+		pNoti->SetIP( strHostIP.GetCSTR() );
+		STRING strSent;
+		strSent.Printf( "Dev\t408 host mandate to U(%d): address %s port %d\r\n",
+						(int)pPlayer->GetIndex(),
+						strHostIP.GetCSTR(),
+						(int)wPort );
+		::Dispatcher::ICONSOLE()->Write( strSent );
 		ICASTER()->Cast( pPlayer, pNoti );
 	}
 }
