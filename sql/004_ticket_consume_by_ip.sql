@@ -77,6 +77,7 @@ BEGIN
     (
         SELECT TOP (1)
                ticket_id,
+               user_no,
                consumed_at,
                consumed_ip
           FROM dbo.SA_LAUNCH_TICKET WITH (UPDLOCK, ROWLOCK, READPAST)
