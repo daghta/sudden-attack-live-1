@@ -535,15 +535,12 @@ Lobby::OnAchievementPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		// One line so a run can see the request answered and from which state:
 		// the client sends it on a screen transition, and the state is what
 		// decides whether anything handled it.
-		static const char * s_szState[] = { "LOGIN", "LOBBY", "BUFF", "RETURN_BUFF",
-											"READY", "INVENTORY", "PLAY_READY", "PLAY" };
-		int nState				= static_cast< int >( i_pMemento->GetState() );
-		CBOOL bKnown			= ( nState >= 0 && nState < ( int )( sizeof( s_szState ) / sizeof( s_szState[ 0 ] ) ) ) ? TRUE : FALSE;
-
+		// No state word: Memento::GetState() returns an IState *, and IState carries
+		// no code or name (IState.h), so there is nothing here to print. Which state
+		// consumed the request is visible in Event.txt by position; what this line
+		// is for is whether the request was answered at all.
 		STRING strAck;
-		strAck.Printf( "Dev\tAch request %d answered in %s\r\n",
-						i_pPacket->GetCommand(),
-						( bKnown == TRUE ) ? s_szState[ nState ] : "UNKNOWN" );
+		strAck.Printf( "Dev\tAch request %d answered\r\n", i_pPacket->GetCommand() );
 		::Dispatcher::ICONSOLE()->Write( strAck );
 
 		::GameServer::Player::Achievement::Cast( i_pMemento->GetPlayer() );
