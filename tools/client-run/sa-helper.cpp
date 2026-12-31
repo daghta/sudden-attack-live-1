@@ -274,14 +274,15 @@ static ClickStep ParseClick(const std::string& v, bool& ok) {
     // "capture|<name>|..." writes a picture right now, so a panel that is only
     // open for a few seconds does not depend on a 15 s tick landing inside it.
     if (v.compare(0, 8, "capture|") == 0) {
+        // capture|<after_cmd>|<wait_ms>|<name> - no payload, like enter and
+        // escape, and the label is the file name: screen-<name>.bmp.
         s.isCapture = true;
-        s.text = v.substr(8, p2 - 8);
-        s.afterCmd = atoi(v.substr(p2 + 1, p3 - p2 - 1).c_str());
-        s.waitMs = atoi(v.substr(p3 + 1, (p4 == std::string::npos ? v.size() : p4) - p3 - 1).c_str());
-        if (p4 != std::string::npos) s.label = v.substr(p4 + 1);
+        s.afterCmd = atoi(v.substr(p1 + 1, p2 - p1 - 1).c_str());
+        s.waitMs = atoi(v.substr(p2 + 1, p3 - p2 - 1).c_str());
+        if (p3 != std::string::npos) s.label = v.substr(p3 + 1);
         if (s.waitMs < 0) s.waitMs = 0;
         if (s.label.empty()) s.label = "capture";
-        if (s.text.empty()) s.text = "on-demand";
+        s.text = s.label;
         ok = true;
         return s;
     }
