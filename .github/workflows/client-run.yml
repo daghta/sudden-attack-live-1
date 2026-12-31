@@ -436,7 +436,7 @@ jobs:
           }
           # 003 and 004 come after 09: SA_EnsureGameRow in 003 reads MB_USR, and
           # both files are what the game server's login now depends on.
-          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','18_ach_client','08_sap_login','09_accounts_schema','10_level_seed','11_lowdb_procedures','003_launch_ticket','004_ticket_consume_by_ip') { Invoke-Script "sql\$f.sql" 'LOW_DB' }
+          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','18_ach_client','18_clan','08_sap_login','09_accounts_schema','10_level_seed','11_lowdb_procedures','003_launch_ticket','004_ticket_consume_by_ip') { Invoke-Script "sql\$f.sql" 'LOW_DB' }
           foreach ($f in '12_salogdb_procedures','14_salogdb_room_log','15_salogdb_serverstatus_log') { Invoke-Script "sql\$f.sql" 'SALOGDB' }
           Invoke-Script 'sql\13_lowdb_procedures_adapted.sql' 'LOW_DB'
           Invoke-Script 'sql\16_mblogin_14params.sql' 'LOW_DB'
@@ -1035,6 +1035,10 @@ jobs:
             Write-Host "GameServer exited with code $($srv.ExitCode)"
           }
           Start-Sleep -Seconds 2
+          Write-Host "==== SA_CLAN and SA_CLAN_MEMBER in the database ===="
+          & $env:SQLCMD -S "127.0.0.1,1433" -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -Q "SELECT clan_no, clan_name, leader_no, created_at FROM dbo.SA_CLAN ORDER BY clan_no; SELECT clan_no, user_no, clan_grade, joined_at FROM dbo.SA_CLAN_MEMBER ORDER BY clan_no, user_no;"
+          if ($LASTEXITCODE -ne 0) { Write-Host "the clan tables could not be read (exit $LASTEXITCODE)" }
+
           Write-Host "==== Event.txt (whole file) ===="
           if (Test-Path "$run\Event.txt") { Get-Content "$run\Event.txt" | Write-Host }
           Write-Host "==== stdout.txt ===="
