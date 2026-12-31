@@ -640,6 +640,7 @@ static void RelayConn(ConnArgs* a) {
     Log("conn %d: relay open to %s:%d", idx, a->up.host.c_str(), a->up.port);
 
     std::vector<unsigned char> toServer;   // buffered client bytes not yet handled (shim mode)
+    std::vector<unsigned char> scanC2S;    // observation only: frames read in direct mode
     std::vector<unsigned char> fromServer; // buffered server bytes, walked for their command only
     long long c2s = 0, s2c = 0;
     bool loggedFirstC2S = false, loggedFirstS2C = false;
@@ -666,6 +667,23 @@ static void RelayConn(ConnArgs* a) {
                 Log("conn %d: first client bytes: %s", idx, HexDump(buf, (size_t)n, 96).c_str());
             }
             if (!a->shim) {
+                // Direct mode relays the bytes untouched, but the frames still
+                // have to be read to log what the client sent. A scan buffer
+                // that only observes keeps the relay byte-exact.
+                scanC2S.insert(scanC2S.end(), buf, buf + n);
+                size_t soff = 0;
+                while (scanC2S.size() - soff >= 4) {
+                    unsigned short slen = (unsigned short)(scanC2S[soff] | (scanC2S[soff + 1] << 8));
+                    size_t stotal = (size_t)slen + 2;
+                    if (scanC2S.size() - soff < stotal) break;
+                    unsigned short scmd = (unsigned short)(scanC2S[soff + 2] | (scanC2S[soff + 3] << 8));
+                    if (scmd == 409) {
+                        Log("conn %d: 409 host report, %zu bytes: %s", idx, stotal,
+                            HexDump(&scanC2S[soff], stotal, stotal).c_str());
+                    }
+                    soff += stotal;
+                }
+                if (soff) scanC2S.erase(scanC2S.begin(), scanC2S.begin() + soff);
                 SendAll(upSock, buf, (size_t)n);
             } else {
                 toServer.insert(toServer.end(), buf, buf + n);

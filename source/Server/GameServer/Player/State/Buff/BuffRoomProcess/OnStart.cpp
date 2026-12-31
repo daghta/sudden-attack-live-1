@@ -502,7 +502,7 @@ OnStart::castSuperPeer( IPlayer * i_pPlayer )
 					(int)i_pPlayer->GetIndex(),
 					strHostIP.GetCSTR(),
 					(int)wPort );
-	::Dispatcher::ICONSOLE()->Output( strSent );
+	::Dispatcher::ICONSOLE()->Write( strSent );
 	ICASTER()->Cast( i_pPlayer, pNoti );
 
 	STRING strLog;
