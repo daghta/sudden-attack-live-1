@@ -576,6 +576,12 @@ jobs:
             $hdr = ReadExact $st 4
             $len1 = [BitConverter]::ToUInt16($hdr,0); $cmd1 = [BitConverter]::ToUInt16($hdr,2)
             if ($len1 -gt 4) { [void](ReadExact $st ($len1 - 4)) }
+            # every packet on the wire carries the 2-byte 10 10 trailer after the
+            # body, and the length field does not count it. Leaving it unread
+            # desyncs the stream by two bytes and the server closes the session -
+            # which is what run 52917624376 showed: 112 arrived, then every 113
+            # write failed with "forcibly closed by the remote host".
+            [void](ReadExact $st 2)
             Write-Host ("{0}: 111 -> length {1} command {2} (the client requires 36 and 112)" -f $label, $len1, $cmd1)
 
             # 113: word length 388, word command 113, 384 bytes. The real client's
@@ -590,6 +596,7 @@ jobs:
             $hdr2 = ReadExact $st 4
             $len2 = [BitConverter]::ToUInt16($hdr2,0); $cmd2 = [BitConverter]::ToUInt16($hdr2,2)
             $body2 = if ($len2 -gt 4) { ReadExact $st ($len2 - 4) } else { New-Object byte[] 0 }
+            [void](ReadExact $st 2)
             $result = if ($body2.Length -ge 1) { [int]$body2[0] } else { -1 }
             $text = ''
             if ($body2.Length -gt 8) { $text = [Text.Encoding]::ASCII.GetString($body2, 8, $body2.Length - 8).TrimEnd([char]0) }
