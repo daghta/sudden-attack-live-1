@@ -464,7 +464,7 @@ OnStart::castSuperPeer( IPlayer * i_pPlayer )
 	// not bind what 408 gives it: the 408 path ends in a connect
 	// (0x100a3080 -> 0x100a2e20 -> 0x100be9e0). MatchPort if Config.ini sets
 	// it, the server's own Port otherwise.
-	CWORD wPort				= 0;
+	WORD wPort				= 0;
 	try
 	{
 		INT nPort			= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "MatchPort" ) ).GetCSTR() );
