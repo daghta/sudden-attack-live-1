@@ -133,6 +133,10 @@ BuffRoom::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		// the room screen, so the clan commands are handed to the lobby's
 		// clan handling from here as well.
 		::GameServer::Player::State::Login::LOBBY()->OnClanPacket( i_pMemento, i_pPacket );
+		// The record screen's requests (653, 655, 657, 659) come from the same
+		// screen transitions, and the room screen is where the player is when
+		// they open it from a room, so they are answered from here too.
+		::GameServer::Player::State::Login::LOBBY()->OnAchievementPacket( i_pMemento, i_pPacket );
 		return TRUE;
 	}
 

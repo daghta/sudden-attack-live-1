@@ -48,19 +48,8 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 	namespace				C = ::Packet::Service::Channel;
 	namespace				P = ::Packet::Service::Player;
 	namespace				CL = ::Packet::Service::Clan;
-	namespace				A = ::Packet::Service::Achievement;
 	switch( i_pPacket->GetCommand() )
 	{
-	// The achievement blocks are answered here as well as in READY: the
-	// client asks on a screen transition, and which state it is in depends on
-	// which screen it left. Same four requests, same four answers.
-	case A::CQ_RecordBlock1::s_nCode :
-	case A::CQ_RecordBlock2::s_nCode :
-	case A::CQ_RecordBlock3::s_nCode :
-	case A::CQ_RecordBlock4::s_nCode :
-		::GameServer::Player::Achievement::Cast( i_pMemento->GetPlayer() );
-		break;
-
 	case C::CN_Away::s_nCode :
 		this->onAwayChannel( i_pMemento );
 		break;
@@ -98,6 +87,13 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		break;
 
 	default :
+		// The record screen's requests can arrive here too: see
+		// OnAchievementPacket.
+		if( this->OnAchievementPacket( i_pMemento, i_pPacket ) == TRUE )
+		{
+			return TRUE;
+		}
+
 		this->OnClanPacket( i_pMemento, i_pPacket );
 		return TRUE;
 	}
@@ -510,6 +506,39 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
 	i_pMemento->SetRoom( pChannel->GetLobby() );
 	i_pMemento->SetChannel( pChannel );
 
+}
+
+// ---------------------------------------------------------------------------
+//  The record screen's four requests, answered from whichever state the
+//  player is in when the transition happens: the lobby, READY, or
+//  BUFFROOM with the room screen up. One copy of the switch, reached
+//  from each state's default branch.
+// ---------------------------------------------------------------------------
+CBOOL
+Lobby::OnAchievementPacket( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				A = ::Packet::Service::Achievement;
+
+	switch( i_pPacket->GetCommand() )
+	{
+	// 653, 655, 657, 659: four-byte requests with no payload, built at
+	// 0x101516b0, 0x101516f0, 0x10151250 and 0x10151bf1 in the deployed
+	// client. It does not wait for them and does not pair them with a
+	// particular block, so every one of the four is answered with all four
+	// blocks in order. The setters on the client write unconditionally, so
+	// a second set is harmless; guessing the pairing would not be.
+	case A::CQ_RecordBlock1::s_nCode :
+	case A::CQ_RecordBlock2::s_nCode :
+	case A::CQ_RecordBlock3::s_nCode :
+	case A::CQ_RecordBlock4::s_nCode :
+		::GameServer::Player::Achievement::Cast( i_pMemento->GetPlayer() );
+		return TRUE;
+
+	default :
+		break;
+	}
+
+	return FALSE;
 }
 
 CBOOL

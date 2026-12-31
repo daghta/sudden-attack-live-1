@@ -36,7 +36,6 @@ CBOOL
 Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 {
 	namespace				C = ::Packet::Service::Channel;
-	namespace				A = ::Packet::Service::Achievement;
 
 	switch( i_pPacket->GetCommand() )
 	{
@@ -59,25 +58,14 @@ Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 	case C::CQ_ExitChannel::s_nCode :
 		break;
 
-	// The client asks for the achievement blocks on a screen transition
-	// (653, 655, 657, 659: four-byte requests with no payload, built at
-	// 0x101516b0, 0x101516f0, 0x10151250 and 0x10151bf1 in the deployed
-	// client). It does not wait for them and does not pair them with a
-	// particular block, so every one of the four is answered with all four
-	// blocks in order. The setters on the client write unconditionally, so
-	// a second set is harmless; guessing the pairing would not be.
-	case A::CQ_RecordBlock1::s_nCode :
-	case A::CQ_RecordBlock2::s_nCode :
-	case A::CQ_RecordBlock3::s_nCode :
-	case A::CQ_RecordBlock4::s_nCode :
-		::GameServer::Player::Achievement::Cast( i_pMemento->GetPlayer() );
-		break;
-
 	default:
 		// The clan page's commands belong to the lobby's clan handling, and a
 		// client can be on the room list, where the Clan button is, before it
 		// has joined a channel.
 		LOBBY()->OnClanPacket( i_pMemento, i_pPacket );
+		// The record screen's requests are answered from the same place for
+		// the same reason: the screen they came from is not this state.
+		LOBBY()->OnAchievementPacket( i_pMemento, i_pPacket );
 		break;
 	}
 

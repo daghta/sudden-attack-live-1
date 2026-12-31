@@ -33,6 +33,12 @@ public:
 	// before it has joined a channel. Returns TRUE when the command was a
 	// clan command.
 	CBOOL					OnClanPacket( Memento * i_pMemento, PACKET * i_pPacket );
+	// The record screen's four requests (653, 655, 657, 659) arrive on a
+	// screen transition, so the state the player is in depends on which
+	// screen they left: the lobby, READY, or a room. BuffRoom hands its
+	// default branch here the same way it hands the clan commands.
+	// Returns TRUE when the command was one of the four.
+	CBOOL					OnAchievementPacket( Memento * i_pMemento, PACKET * i_pPacket );
 
 private:
 	typedef					::LogicObject::Player::Type::E_TEAM
