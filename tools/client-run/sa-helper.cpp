@@ -166,6 +166,8 @@ struct ClickStep {
     int waitMs = 1000;
     std::string label;
     std::string uiKey;      // when set, the rect is read from the client's own ui file by this key
+    bool isType = false;    // a typing step rather than a click
+    std::string text;       // what to type
 };
 
 static volatile LONG g_lastServerCmd = 0;
@@ -177,6 +179,37 @@ static volatile LONG g_seenServerCmd[65536];
 static DWORD g_childPid = 0;
 static std::string g_clientDir;
 
+// Typing. PostMessage of WM_CHAR does nothing to this client: it takes input
+// through DirectInput, which reads the device, not the window's message queue.
+// So the text goes in as real input - SetForegroundWindow on the client's
+// window, then SendInput per character as a unicode key event - and the log
+// says what was typed so a frame can be matched against it.
+static void TypeIntoWindow(HWND hwnd, const std::string& text) {
+    if (!hwnd) { Log("type: no client window, nothing typed"); return; }
+    ShowWindow(hwnd, SW_RESTORE);
+    DWORD fgThread = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
+    DWORD me = GetCurrentThreadId();
+    bool attached = false;
+    if (fgThread && fgThread != me) attached = (AttachThreadInput(me, fgThread, TRUE) != 0);
+    SetForegroundWindow(hwnd);
+    SetFocus(hwnd);
+    Sleep(250);
+    int sent = 0;
+    for (size_t i = 0; i < text.size(); ++i) {
+        INPUT in[2];
+        ZeroMemory(in, sizeof in);
+        in[0].type = INPUT_KEYBOARD;
+        in[0].ki.wScan = (WORD)(unsigned char)text[i];
+        in[0].ki.dwFlags = KEYEVENTF_UNICODE;
+        in[1] = in[0];
+        in[1].ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+        if (SendInput(2, in, sizeof(INPUT)) == 2) ++sent;
+        Sleep(40);
+    }
+    if (attached) AttachThreadInput(me, fgThread, FALSE);
+    Log("type: sent %d of %zu characters: '%s'", sent, text.size(), text.c_str());
+}
+
 static ClickStep ParseClick(const std::string& v, bool& ok) {
     ClickStep s;
     ok = false;
@@ -187,6 +220,19 @@ static ClickStep ParseClick(const std::string& v, bool& ok) {
     size_t p3 = v.find('|', p2 + 1);
     if (p3 == std::string::npos) return s;
     size_t p4 = v.find('|', p3 + 1);
+
+    // "type|<text>|..." is a typing step, not a click.
+    if (v.compare(0, 5, "type|") == 0) {
+        s.isType = true;
+        s.text = v.substr(5, p2 - 5);
+        s.afterCmd = atoi(v.substr(p2 + 1, p3 - p2 - 1).c_str());
+        s.waitMs = atoi(v.substr(p3 + 1, (p4 == std::string::npos ? v.size() : p4) - p3 - 1).c_str());
+        if (p4 != std::string::npos) s.label = v.substr(p4 + 1);
+        if (s.waitMs < 0) s.waitMs = 0;
+        if (s.label.empty()) s.label = "type";
+        ok = !s.text.empty();
+        return s;
+    }
 
     s.screen = atoi(v.substr(0, p1).c_str());
     std::string rect = v.substr(p1 + 1, p2 - p1 - 1);
@@ -402,7 +448,8 @@ static void ClickLoop(std::vector<ClickStep> steps) {
             Log("click %zu/%zu: '%s' rect %d,%d,%d,%d from %s",
                 i + 1, steps.size(), use.uiKey.c_str(), use.left, use.top, use.right, use.bottom, where.c_str());
         }
-        ClickCentre(hwnd, use);
+        if (use.isType) TypeIntoWindow(hwnd, use.text);
+        else            ClickCentre(hwnd, use);
     }
 
     Log("click list finished (%zu steps)", steps.size());
