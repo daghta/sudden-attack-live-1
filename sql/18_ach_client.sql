@@ -145,6 +145,9 @@ BEGIN
     SET @o_sp_rtn = 0;
     SET @o_result_str = N'';
 
+    -- قيم الصف الواحد: رقم الرسالة، الخانة، القيمة
+    DECLARE @v_packet SMALLINT, @v_slot SMALLINT, @v_value BIGINT;
+
     IF @i_user_no IS NULL OR LEN(@i_user_no) < 1
     BEGIN
         SET @o_sp_rtn = -1;
@@ -154,18 +157,33 @@ BEGIN
     -- صف لكل خانة: packet|slot|value، الصفوف مفصولة بـCR والخوانات
     -- بـ'|' — نفس الشكل اللي SP_GS_GM_LEVEL_R بيرجّعه، والسيرفر
     -- بيقراه بنفس الأداة (ITable::IFACTORY()->Create).
-    SELECT @o_result_str = STRING_AGG( CONVERT( NVARCHAR(4000),
-                                  CONCAT( c.packet_no, N'|', c.slot_index, N'|',
-                                          CASE WHEN ISNULL( v.value, 0 ) < 0 THEN 0
-                                               WHEN ISNULL( v.value, 0 ) > 2147483647 THEN 2147483647
-                                               ELSE ISNULL( v.value, 0 ) END ) ),
-                              NCHAR(13) )
-                          WITHIN GROUP ( ORDER BY c.packet_no, c.slot_index )
-      FROM  dbo.ach_client c
- LEFT JOIN  dbo.player_ach_client v
-        ON  v.client_id = c.client_id
-        AND v.user_no   = @i_user_no
-     WHERE  c.packet_no IS NOT NULL;
+    -- بنلف على الصفوف بكيرسور ونلزق، زي SP_GS_GM_LEVEL_R بالظبط،
+    -- بدل STRING_AGG اللي محتاج SQL Server 2017. الشكل واحد:
+    -- packet|slot|value و CR في آخر كل صف.
+    DECLARE cursor_Ach CURSOR LOCAL FAST_FORWARD FOR
+        SELECT  c.packet_no, c.slot_index, ISNULL( v.value, 0 )
+          FROM  dbo.ach_client c
+     LEFT JOIN  dbo.player_ach_client v
+            ON  v.client_id = c.client_id
+            AND v.user_no   = @i_user_no
+         WHERE  c.packet_no IS NOT NULL
+      ORDER BY  c.packet_no, c.slot_index;
+
+    OPEN cursor_Ach;
+    FETCH NEXT FROM cursor_Ach INTO @v_packet, @v_slot, @v_value;
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        SET @o_result_str = @o_result_str +
+              CAST( @v_packet AS NVARCHAR(8) ) + N'|' +
+              CAST( @v_slot   AS NVARCHAR(8) ) + N'|' +
+              CAST( CASE WHEN @v_value < 0 THEN 0
+                         WHEN @v_value > 2147483647 THEN 2147483647
+                         ELSE @v_value END AS NVARCHAR(20) ) + NCHAR(13);
+
+        FETCH NEXT FROM cursor_Ach INTO @v_packet, @v_slot, @v_value;
+    END
+    CLOSE cursor_Ach;
+    DEALLOCATE cursor_Ach;
 
     IF @o_result_str IS NULL
         SET @o_result_str = N'';
