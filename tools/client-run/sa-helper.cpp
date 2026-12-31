@@ -169,6 +169,11 @@ struct ClickStep {
 };
 
 static volatile LONG g_lastServerCmd = 0;
+// Every command the server has sent, not only the newest one. A click step
+// that waits on g_lastServerCmd misses its packet whenever the server sends a
+// burst: the channel list is ten 201s followed by a 109 in the same instant,
+// so 'last' was always 109 and click 1 never fired (run 52923682999).
+static volatile LONG g_seenServerCmd[65536];
 static DWORD g_childPid = 0;
 static std::string g_clientDir;
 
@@ -353,11 +358,11 @@ static void ClickLoop(std::vector<ClickStep> steps) {
 
         if (s.afterCmd != 0) {
             int waited = 0;
-            while (waited < 60000 && (int)g_lastServerCmd != s.afterCmd) {
+            while (waited < 60000 && g_seenServerCmd[s.afterCmd & 0xFFFF] == 0) {
                 Sleep(100);
                 waited += 100;
             }
-            if ((int)g_lastServerCmd != s.afterCmd) {
+            if (g_seenServerCmd[s.afterCmd & 0xFFFF] == 0) {
                 Log("click %zu/%zu: gave up waiting for server cmd %d (last was %ld), skipping '%s'",
                     i + 1, steps.size(), s.afterCmd, (long)g_lastServerCmd, s.label.c_str());
                 continue;
@@ -703,6 +708,7 @@ static void RelayConn(ConnArgs* a) {
                 if (fromServer.size() - off < total) break;
                 unsigned short cmd = (unsigned short)(fromServer[off + 2] | (fromServer[off + 3] << 8));
                 InterlockedExchange(&g_lastServerCmd, (LONG)cmd);
+                InterlockedExchange(&g_seenServerCmd[cmd], 1);
                 for (int si = 0; si < g_shotCount; ++si) {
                     if (g_shots[si].cmd == (LONG)cmd) {
                         InterlockedExchange(&g_shots[si].wanted, 1);
