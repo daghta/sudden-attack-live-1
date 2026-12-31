@@ -1406,7 +1406,18 @@ Lobby::onEnterShop( Memento * i_pMemento )
 		ICASTER()->Cast( i_pMemento->GetPlayer(), pEnd );
 	}
 
-	aSsErT( bMatch );
+	// The count and the records must agree or 589 is withheld. That is a
+// runtime fact, so it cannot be aSsErT - that macro is a compile-time
+// typedef assert, and it does not compile against a bool. A mismatch is
+// already visible in the log line below (end=0, declared != sent); this
+// line makes it impossible to miss when reading the run.
+if( bMatch == false )
+{
+	STRING strWarn;
+	strWarn.Printf( "Shop\tMISMATCH user=%s declared=%d sent=%d - 589 withheld\r\n",
+					i_pMemento->GetUserNo().GetCSTR(), nRows, nSent );
+	::Dispatcher::ICONSOLE()->Write( strWarn );
+}
 
 	STRING					strLog;
 	strLog.Printf( "Shop\tenter user=%s path=%s declared=%d sent=%d end=%d dropped=%d error=%s\r\n",
