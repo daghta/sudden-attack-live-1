@@ -531,8 +531,24 @@ Lobby::OnAchievementPacket( Memento * i_pMemento, PACKET * i_pPacket )
 	case A::CQ_RecordBlock2::s_nCode :
 	case A::CQ_RecordBlock3::s_nCode :
 	case A::CQ_RecordBlock4::s_nCode :
+	{
+		// One line so a run can see the request answered and from which state:
+		// the client sends it on a screen transition, and the state is what
+		// decides whether anything handled it.
+		static const char * s_szState[] = { "LOGIN", "LOBBY", "BUFF", "RETURN_BUFF",
+											"READY", "INVENTORY", "PLAY_READY", "PLAY" };
+		int nState				= static_cast< int >( i_pMemento->GetState() );
+		CBOOL bKnown			= ( nState >= 0 && nState < ( int )( sizeof( s_szState ) / sizeof( s_szState[ 0 ] ) ) ) ? TRUE : FALSE;
+
+		STRING strAck;
+		strAck.Printf( "Dev\tAch request %d answered in %s\r\n",
+						i_pPacket->GetCommand(),
+						( bKnown == TRUE ) ? s_szState[ nState ] : "UNKNOWN" );
+		::Dispatcher::ICONSOLE()->Write( strAck );
+
 		::GameServer::Player::Achievement::Cast( i_pMemento->GetPlayer() );
 		return TRUE;
+	}
 
 	default :
 		break;

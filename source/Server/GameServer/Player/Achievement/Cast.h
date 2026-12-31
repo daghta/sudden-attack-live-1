@@ -18,6 +18,7 @@
 #include "../Memento.h"
 #include "../../../Share/Packet/Builder.h"
 #include "../../../Share/Packet/Service/Achievement.h"
+#include "../../../Dispatcher/IConsole.h"
 
 namespace GameServer {		namespace Player {			namespace Achievement {
 
@@ -75,6 +76,22 @@ Cast( IPlayer * i_pPlayer )
 		pSocial->m_nValue[ i ]	= clamp( stStock.m_nAch[ 16 + i ] );
 	}
 	ICASTER()->Cast( i_pPlayer, pSocial );
+
+	// One line per send, so a run can see that the four blocks went out and
+	// what they carried: a wrong read then shows in the log, not only on the
+	// screen. Same numbers, same order as the packets.
+	String< 512 > strSent;
+	strSent.Printf( "Dev\tAch 661-664 -> U(%d): %d %d %d %d %d %d | %d %d %d %d | %d %d %d %d %d %d | %d %d %d %d %d\r\n",
+					i_pPlayer->GetIndex(),
+					clamp( stStock.m_nAch[  0 ] ), clamp( stStock.m_nAch[  1 ] ), clamp( stStock.m_nAch[  2 ] ),
+					clamp( stStock.m_nAch[  3 ] ), clamp( stStock.m_nAch[  4 ] ), clamp( stStock.m_nAch[  5 ] ),
+					clamp( stStock.m_nAch[  6 ] ), clamp( stStock.m_nAch[  7 ] ), clamp( stStock.m_nAch[  8 ] ),
+					clamp( stStock.m_nAch[  9 ] ),
+					clamp( stStock.m_nAch[ 10 ] ), clamp( stStock.m_nAch[ 11 ] ), clamp( stStock.m_nAch[ 12 ] ),
+					clamp( stStock.m_nAch[ 13 ] ), clamp( stStock.m_nAch[ 14 ] ), clamp( stStock.m_nAch[ 15 ] ),
+					clamp( stStock.m_nAch[ 16 ] ), clamp( stStock.m_nAch[ 17 ] ), clamp( stStock.m_nAch[ 18 ] ),
+					clamp( stStock.m_nAch[ 19 ] ), clamp( stStock.m_nAch[ 20 ] ) );
+	::Dispatcher::ICONSOLE()->WriteUnsafe( strSent.GetCSTR() );
 }
 
 } /* Achievement */	} /* Player */		} /* GameServer */
