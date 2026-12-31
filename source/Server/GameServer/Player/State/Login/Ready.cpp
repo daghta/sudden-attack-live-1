@@ -119,13 +119,24 @@ Ready::onJoin( Memento * i_pMemento, PACKET * i_pPacket )
 		this->castJoinFail( i_pMemento, byResult );
 		return;
 	}
-	this->castJoinSuccess( i_pMemento, pChannel );
-
+	// The player is in the lobby before the acknowledgement is cast, not after
+	// it. 203 carries a user count that has to equal the 502 entries that
+	// follow it, and the joining player is one of the users in that lobby: they
+	// belong in the list, and a lobby where you cannot see yourself is wrong
+	// whatever the packets do. Adding them afterwards made a lone join report
+	// zero users and send no entry at all, which is a lobby the client has
+	// nothing to fill.
+	//
+	// AddPlayer casts the enter notices, so the joiner receives one 600 per
+	// room in the channel before the 203. That is harmless: a 600 that arrives
+	// before the acknowledgement only decrements a counter the 203 is about to
+	// overwrite, and castRoomList sends the room list again right after it.
 	pChannel->GetLobby()->AddPlayer( i_pMemento->GetPlayer() );
 	i_pMemento->SetRoom( pChannel->GetLobby() );
 	i_pMemento->SetChannel( pChannel );
-
 	i_pMemento->SetState( LOBBY() );
+
+	this->castJoinSuccess( i_pMemento, pChannel );
 }
 
 inline void
@@ -293,8 +304,11 @@ RETURN:
 	// counter. 601 (handler 0x10157400) is something else and is not part of
 	// the list.
 	//
-	// The joiner is not in the lobby yet at this point (onJoin adds the player
-	// after this call), so the count is the players already there.
+	// The joiner is in the lobby by the time this runs (onJoin adds the player
+	// before casting), so this count includes them and the 502 loop below
+	// sends their own entry. That is the point: a count of zero with no entry
+	// leaves the client with nothing to draw, and a count that does not match
+	// the entries that follow hangs it.
 	INT nUsers				= 0;
 	IPlayer * pUser			= i_pChannel->GetLobby()->GetFirstPlayer();
 	while( pUser != NULL )
