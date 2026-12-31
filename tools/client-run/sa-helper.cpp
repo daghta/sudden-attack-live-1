@@ -167,6 +167,7 @@ struct ClickStep {
     std::string label;
     std::string uiKey;      // when set, the rect is read from the client's own ui file by this key
     bool isType = false;    // a typing step rather than a click
+    bool isEnter = false;   // a Return key press
     std::string text;       // what to type
 };
 
@@ -210,6 +211,29 @@ static void TypeIntoWindow(HWND hwnd, const std::string& text) {
     Log("type: sent %d of %zu characters: '%s'", sent, text.size(), text.c_str());
 }
 
+// Enter, as a real key event for the same reason typing is: the client reads
+// the device, not the window's message queue.
+static void PressEnter(HWND hwnd) {
+    if (!hwnd) { Log("enter: no client window, nothing pressed"); return; }
+    ShowWindow(hwnd, SW_RESTORE);
+    DWORD fgThread = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
+    DWORD me = GetCurrentThreadId();
+    bool attached = false;
+    if (fgThread && fgThread != me) attached = (AttachThreadInput(me, fgThread, TRUE) != 0);
+    SetForegroundWindow(hwnd);
+    SetFocus(hwnd);
+    Sleep(150);
+    INPUT in[2];
+    ZeroMemory(in, sizeof in);
+    in[0].type = INPUT_KEYBOARD;
+    in[0].ki.wVk = VK_RETURN;
+    in[1] = in[0];
+    in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+    UINT sent = SendInput(2, in, sizeof(INPUT));
+    if (attached) AttachThreadInput(me, fgThread, FALSE);
+    Log("enter: pressed Return (%u of 2 events accepted)", sent);
+}
+
 static ClickStep ParseClick(const std::string& v, bool& ok) {
     ClickStep s;
     ok = false;
@@ -220,6 +244,18 @@ static ClickStep ParseClick(const std::string& v, bool& ok) {
     size_t p3 = v.find('|', p2 + 1);
     if (p3 == std::string::npos) return s;
     size_t p4 = v.find('|', p3 + 1);
+
+    // "enter|..." is a key press, not a click.
+    if (v.compare(0, 6, "enter|") == 0) {
+        s.isEnter = true;
+        s.afterCmd = atoi(v.substr(p2 + 1, p3 - p2 - 1).c_str());
+        s.waitMs = atoi(v.substr(p3 + 1, (p4 == std::string::npos ? v.size() : p4) - p3 - 1).c_str());
+        if (p4 != std::string::npos) s.label = v.substr(p4 + 1);
+        if (s.waitMs < 0) s.waitMs = 0;
+        if (s.label.empty()) s.label = "enter";
+        ok = true;
+        return s;
+    }
 
     // "type|<text>|..." is a typing step, not a click.
     if (v.compare(0, 5, "type|") == 0) {
@@ -448,8 +484,9 @@ static void ClickLoop(std::vector<ClickStep> steps) {
             Log("click %zu/%zu: '%s' rect %d,%d,%d,%d from %s",
                 i + 1, steps.size(), use.uiKey.c_str(), use.left, use.top, use.right, use.bottom, where.c_str());
         }
-        if (use.isType) TypeIntoWindow(hwnd, use.text);
-        else            ClickCentre(hwnd, use);
+        if (use.isType)       TypeIntoWindow(hwnd, use.text);
+        else if (use.isEnter) PressEnter(hwnd);
+        else                  ClickCentre(hwnd, use);
     }
 
     Log("click list finished (%zu steps)", steps.size());
@@ -560,6 +597,14 @@ static void CaptureClientWindow(const std::string& path) {
     HDC hdcScreenMem = CreateCompatibleDC(hdcScreen);
     HBITMAP hbmScreen = CreateCompatibleBitmap(hdcScreen, w, h);
     HGDIOBJ oldScreen = SelectObject(hdcScreenMem, hbmScreen);
+    // The window rectangle against the client origin: if these ever differ, a
+    // click measured off a frame will land somewhere else, and this line says
+    // so on every frame instead of being inferred from a miss.
+    RECT wr;
+    GetWindowRect(hwnd, &wr);
+    Log("capture: window %ldx%ld at (%ld,%ld), client origin (%ld,%ld), offset (%ld,%ld), client %dx%d",
+        (long)(wr.right - wr.left), (long)(wr.bottom - wr.top), (long)wr.left, (long)wr.top,
+        (long)origin.x, (long)origin.y, (long)(origin.x - wr.left), (long)(origin.y - wr.top), w, h);
     BOOL screenOk = BitBlt(hdcScreenMem, 0, 0, w, h, hdcScreen, origin.x, origin.y, SRCCOPY);
     int written = screenOk ? WriteBmp(path, hdcScreenMem, w, h) : 0;
     const char* how = "BitBlt(screen region)";
