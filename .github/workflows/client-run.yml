@@ -1036,6 +1036,15 @@ jobs:
           if (Test-Path "$run\stdout.txt") { Get-Content "$run\stdout.txt" | Write-Host }
           Write-Host "==== stderr.txt ===="
           if (Test-Path "$run\stderr.txt") { Get-Content "$run\stderr.txt" | Write-Host }
+          # The layout text is SRVX-encrypted on disk and the archive we extract
+          # from cannot be decompressed off the runner, so the only clean copy of
+          # the script REZ is the one the run itself extracts.
+          $rez = Join-Path $env:CLIENT_DIR 'unpack\SAREVO\game\SA_PS\SA_SCRIPTS\SA_SCRIPTS.REZ'
+          if (Test-Path $rez) {
+            Copy-Item $rez "$run\SA_SCRIPTS.REZ" -Force
+            Write-Host ("SA_SCRIPTS.REZ copied: {0} bytes" -f (Get-Item "$run\SA_SCRIPTS.REZ").Length)
+          } else { Write-Host "SA_SCRIPTS.REZ not present in the extracted tree" }
+
           Write-Host "==== dbg.txt (whole file) ===="
           if (Test-Path "$run\dbg.txt") { Get-Content "$run\dbg.txt" | Write-Host }
           Add-Content -Path C:\steps.log -Value "S15 ok"
@@ -1073,6 +1082,7 @@ jobs:
             C:\sa-run\*.bmp
             C:\sa-run\object-lto-swap.txt
             C:\sa-run\Object.lto.orig
+            C:\sa-run\SA_SCRIPTS.REZ
           if-no-files-found: warn
 
       - name: S17 Print the checklist with each step's outcome
