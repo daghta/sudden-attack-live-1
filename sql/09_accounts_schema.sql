@@ -74,6 +74,25 @@ CREATE TABLE [GM_RESULT](
 END
 GO
 
+-- ---------------------------------------------------------------------------
+--  Starting balance: 5000 points for a new account.
+--
+--  A default constraint, so the number lives in the database and is written by
+--  the INSERT that creates the account, not by the shop handler and not by the
+--  client. It applies only to rows inserted without a value for user_money, so
+--  applying this touches no existing account's balance.
+--
+--  The two creation paths (this file's registration and 003's
+--  SA_EnsureGameRow) name the column explicitly, so they carry the same 5000;
+--  keep the three in step if the owner changes the number.
+-- ---------------------------------------------------------------------------
+IF NOT EXISTS (SELECT 1 FROM sys.default_constraints
+                WHERE name = 'DF_GM_RESULT_user_money'
+                  AND parent_object_id = OBJECT_ID(N'dbo.GM_RESULT'))
+    ALTER TABLE dbo.GM_RESULT
+        ADD CONSTRAINT DF_GM_RESULT_user_money DEFAULT (5000) FOR user_money;
+GO
+
 -- MB_USR, verbatim from the dump
 IF OBJECT_ID(N'dbo.MB_USR', N'U') IS NULL
 BEGIN
@@ -419,7 +438,7 @@ BEGIN
             INSERT INTO dbo.GM_RESULT (user_no, user_exp, user_money, kill_cnt, death_cnt,
                                        h_kill_cnt, h_death_cnt, win_cnt, lose_cnt, draw_cnt,
                                        ipt_time, upt_time, level_no, max_kill_cnt, max_h_kill_cnt, user_rank)
-            VALUES (@game_no, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            VALUES (@game_no, 0, 5000, 0, 0, 0, 0, 0, 0, 0,
                     SYSDATETIME(), SYSDATETIME(), 0, 0, 0, 0)
 
         -- ROUND-TRIP CHECK. The row the game will look up has to exist and has to
