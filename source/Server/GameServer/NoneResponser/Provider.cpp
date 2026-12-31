@@ -12,6 +12,7 @@
 #include "./OnLogout.h"
 #include "./OnRank.h"
 #include "./OnAchievement.h"
+#include "./OnClan.h"
 
 namespace GameServer {		namespace NoneResponser {
 
@@ -60,6 +61,42 @@ Provider::OnResponse( IQUERY * i_pQuery )
 
 	case Query::Result::E_CODE::REQ_ACH_WRITE :
 		OnAchievement::OnWrite( i_pQuery );
+		return;
+
+	case Query::Result::E_CODE::REQ_CLAN_INFO_READ :
+		OnClan::OnInfo( i_pQuery );
+		return;
+
+	case Query::Result::E_CODE::REQ_CLAN_MEMBER_READ :
+		OnClan::OnMember( i_pQuery );
+		return;
+
+	case Query::Result::E_CODE::REQ_CLAN_CREATE :
+		OnClan::OnCreate( i_pQuery );
+		return;
+
+	case Query::Result::E_CODE::REQ_CLAN_JOIN :
+		OnClan::OnJoin( i_pQuery );
+		return;
+
+	case Query::Result::E_CODE::REQ_CLAN_LEAVE :
+		OnClan::OnLeave( i_pQuery );
+		return;
+
+	case Query::Result::E_CODE::REQ_CLAN_KICK :
+		OnClan::OnKick( i_pQuery );
+		return;
+
+	case Query::Result::E_CODE::REQ_CLAN_SEARCH :
+		OnClan::OnSearch( i_pQuery );
+		return;
+
+	case Query::Result::E_CODE::REQ_CLAN_MARK :
+		OnClan::OnMark( i_pQuery );
+		return;
+
+	case Query::Result::E_CODE::REQ_CLAN_NAME :
+		OnClan::OnName( i_pQuery );
 		return;
 
 	case Query::Session::E_CODE::NOT_LOGOUT :
