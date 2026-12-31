@@ -47,6 +47,10 @@ on:
         description: 'optional click lines for a SECOND client (one per line). Supplying any line starts a second client as SITE_USER_NO_2 with instance label b; leave empty and the run is exactly what it was before.'
         required: false
         default: ''
+      click_div:
+        description: 'divide the click point by this before posting (default 1.28 - this client multiplies clicks by 1.28 before hit-testing)'
+        required: false
+        default: '1.28'
       click_mode:
         description: 'post (default) or real - how the helper sends a click'
         required: false
@@ -88,6 +92,7 @@ jobs:
       OBJECT_SWAP: ${{ github.event.inputs.swap_object_lto }}
       SHOP_TEST: ${{ github.event.inputs.shop_test }}
       CLICK_MODE: ${{ github.event.inputs.click_mode }}
+      CLICK_DIV: ${{ github.event.inputs.click_div }}
       CLICK_OVERRIDE: ${{ github.event.inputs.clicks }}
       CLICK_OVERRIDE_B: ${{ github.event.inputs.clicks_b }}
 
@@ -885,6 +890,7 @@ jobs:
               'window_x = 0',
               'window_y = 0',
               "click_mode = $(if ($env:CLICK_MODE) { $env:CLICK_MODE } else { 'post' })",
+              "click_div = $(if ($env:CLICK_DIV) { $env:CLICK_DIV } else { '1.28' })",
               'local_port = 0',
               "mode = $phase",
               "run_seconds = $secs",

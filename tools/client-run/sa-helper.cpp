@@ -189,6 +189,10 @@ static int g_winX = INT_MIN, g_winY = INT_MIN;
 // at screen coordinates did nothing on the lobby in run 53044076171, so posting
 // stays the default.
 static bool g_clickReal = false;
+// This client multiplies an incoming click by 1.28 before hit-testing: a click
+// posted at the Character tab's drawn position selects Item instead, because
+// 317*1.28 lands on Item. So the point is divided by this before posting.
+static double g_clickDiv = 1.0;
 static std::string g_clientDir;
 
 // Typing. PostMessage of WM_CHAR does nothing to this client: it takes input
@@ -515,6 +519,11 @@ static void ClickCentre(HWND hwnd, const ClickStep& s) {
     int cy = (s.top + s.bottom) / 2;
     int x = (int)((long long)cx * rc.right / 1024);
     int y = (int)((long long)cy * rc.bottom / 768);
+    if( g_clickDiv > 0.0 && g_clickDiv != 1.0 )
+    {
+        x = (int)( x / g_clickDiv );
+        y = (int)( y / g_clickDiv );
+    }
     LPARAM lp = MAKELPARAM(x, y);
 
     if (g_clickReal) {
@@ -1062,6 +1071,9 @@ int main(int argc, char** argv) {
         if (it != kv.end() && !it->second.empty()) g_winX = atoi(it->second.c_str());
         it = kv.find("window_y");
         if (it != kv.end() && !it->second.empty()) g_winY = atoi(it->second.c_str());
+        it = kv.find("click_div");
+        if (it != kv.end() && !it->second.empty()) g_clickDiv = atof(it->second.c_str());
+        if (g_clickDiv != 1.0) Log("click divisor: %.4f", g_clickDiv);
         it = kv.find("click_mode");
         if (it != kv.end() && !it->second.empty()) g_clickReal = (it->second != "post");
         Log("click mode: %s", g_clickReal ? "real input" : "PostMessage");
