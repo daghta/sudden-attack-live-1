@@ -109,6 +109,15 @@ Two things that are NOT in it, and both are open:
   as designed or a missing connection - not yet decided.
 
 
+### Known issue, two players only
+
+Found by the room agent and deliberately not fixed yet: with a second player in
+a lobby, the joiner receives the other players' user rows twice and the client's
+own counter goes to -1. A single player is clean. Do not treat this as a mystery
+when the first two-client run is made - it is known, it is recorded here, and it
+is not a regression from the login or room work.
+
+
 ## The steps
 
 | # | step | produces | consumed by |
