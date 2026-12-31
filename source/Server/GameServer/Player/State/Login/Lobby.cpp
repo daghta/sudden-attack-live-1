@@ -601,7 +601,7 @@ Lobby::OnClanPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		break;
 
 	case CL::CQ_ClanNameChange::s_nCode :
-		this->onClanNameChange( i_pMemento, i_pPacket );
+		this->onClanName( i_pMemento, i_pPacket );
 		break;
 
 	case CL::CQ_ClanSearch::s_nCode :
