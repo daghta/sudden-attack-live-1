@@ -277,7 +277,40 @@ BuffRoom::onStart( Memento * i_pMemento )
 	{
 		typedef				::Packet::Service::Play::SN_Host
 							SN_HOST;
+		// This is the 408 the client actually receives: Event.txt shows it
+		// straight after State BUFFROOM, and until now it carried an empty
+		// address and a zero port. The client's handler reads a port word at
+		// +4 and a NUL-terminated address at +8 and hands both to the host
+		// start; given zeroes the start fails and the client answers 409 with
+		// result 1 and its own port, then sits on the loading screen.
 		SN_HOST * pNoti		= ::Packet::Builder::Build<SN_HOST>();
+		WORD wPort			= 0;
+		try
+		{
+			INT nPort		= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "MatchPort" ) ).GetCSTR() );
+			if( nPort <= 0 )
+			{
+				nPort		= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "Port" ) ).GetCSTR() ) + 1;
+			}
+			if( nPort <= 1 )
+			{
+				nPort		= 12001;
+			}
+			wPort			= static_cast<WORD>( nPort );
+		}
+		catch( ... )
+		{
+			wPort			= 12001;
+		}
+		STRING strHostIP( "127.0.0.1" );
+		pNoti->m_nPort		= wPort;
+		pNoti->SetIP( strHostIP.GetCSTR() );
+		STRING strSent;
+		strSent.Printf( "Dev\t408 host mandate to U(%d): address %s port %d\r\n",
+						(int)i_pMemento->GetPlayer()->GetIndex(),
+						strHostIP.GetCSTR(),
+						(int)wPort );
+		::Dispatcher::ICONSOLE()->Write( strSent );
 		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
 	}
 
