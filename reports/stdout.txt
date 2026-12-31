@@ -3,3 +3,6 @@ Server Start
 OnServer Start
 OnLevel Success
 127.0.0.1 Login in ok
+127.0.0.1 Login in ok
+127.0.0.1 Close
+127.0.0.1 Close
