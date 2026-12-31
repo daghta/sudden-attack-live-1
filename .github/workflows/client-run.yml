@@ -868,6 +868,7 @@ jobs:
             Write-Host "==== local host check ($phase) ===="
             $clients = Get-Process -Name 'SuddenAttackFinal' -ErrorAction SilentlyContinue
             foreach ($cp in $clients) {
+              $script:clientPid = $cp.Id
               Write-Host ("client pid {0} responding={1} start={2:HH:mm:ss} threads={3}" -f $cp.Id, $cp.Responding, $cp.StartTime, $cp.Threads.Count)
               Write-Host "---- listening sockets owned by the client ----"
               Get-NetTCPConnection -OwningProcess $cp.Id -ErrorAction SilentlyContinue |
@@ -878,6 +879,28 @@ jobs:
             }
             Write-Host "---- listeners and connections on the game and match ports ----"
             netstat -ano | Select-String -Pattern ':1200[0-9]\s' | ForEach-Object { Write-Host $_ }
+            # Every listener on the box, with the process that owns it. The
+            # client talks to a loopback host on a port of its own choosing, so
+            # filtering by port number would miss the answer.
+            Write-Host "---- every listening socket, with its process ----"
+            Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
+              $o = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue
+              "   {0}:{1}  pid {2}  {3}" -f $_.LocalAddress, $_.LocalPort, $_.OwningProcess, $(if ($o) { $o.ProcessName } else { '?' })
+            }
+            Write-Host "---- netstat for 49303 and for every loopback connection the client holds ----"
+            netstat -ano | Select-String -Pattern ':49303\s' | ForEach-Object { Write-Host $_ }
+            Get-NetTCPConnection -OwningProcess $script:clientPid -ErrorAction SilentlyContinue | ForEach-Object {
+              if ($_.RemotePort -gt 0) {
+                Write-Host "   client -> $($_.RemoteAddress):$($_.RemotePort) ($($_.State))"
+                netstat -ano | Select-String -Pattern (":" + $_.RemotePort + "\s") | ForEach-Object { Write-Host "     $_" }
+              }
+            }
+            Write-Host "---- files under the client tree touched during the window ----"
+            $game = Join-Path $env:CLIENT_DIR 'unpack\SAREVO'
+            Get-ChildItem $game -Recurse -File -ErrorAction SilentlyContinue |
+              Where-Object { $_.LastWriteTime -gt $windowStart } |
+              Sort-Object LastWriteTime |
+              ForEach-Object { "{0:HH:mm:ss}  {1,10}  {2}" -f $_.LastWriteTime, $_.Length, $_.FullName.Substring($game.Length) }
             Write-Host "---- processes started during this window ----"
             Get-Process -ErrorAction SilentlyContinue |
               Where-Object { $_.StartTime -gt $windowStart } |
