@@ -79,6 +79,36 @@ the client, and a build failure then costs seconds instead of ten minutes. The
 numbers are kept as they are so the log, this file and earlier runs agree.
 
 
+## The baseline: the room chain, run 52938311735
+
+This is the first run in which the real client created a room and completed the
+host handshake. Every later run is compared against this order.
+
+Login as before - 111, 112, 113, SP_GS_MB_LOGIN with the ticket's account, 101,
+LOGINED, 687, the result read, 106, 200, ten 201, 109, READY - and then:
+
+| server | client | meaning |
+| --- | --- | --- |
+| | 203 | the client opens the room list |
+| <== 203 | | the room list |
+| <== 502 | | one user row |
+| | | `Room Add R(0)`, `State LOBBY`, `Room Remove R(0)`, `Room Open R(10)` |
+| <== 611 | | the ready answer, and the client goes to `State BUFFROOM` |
+| <== 408 | | the host mandate: the host starts its own server and reports the port |
+| | 687, 723 x4, 653, 690, 723 x4, 411, 653, 308 | the client's own traffic in the room |
+| | 409 | the host reports its port |
+| | | nothing further from either side until the window ends |
+
+Two things that are NOT in it, and both are open:
+- 653 arrives twice and is never answered. There is no 661, 662, 663 or 664 in
+  Event.txt: the achievement blocks are answered from Lobby and Ready, and the
+  client asks from BUFFROOM.
+- No second TCP connection reaches the server. With MatchPort unset the 408
+  carries the server's own Port, so a dial would appear as a second INIT
+  session in Event.txt. There is none, which is either the host playing locally
+  as designed or a missing connection - not yet decided.
+
+
 ## The steps
 
 | # | step | produces | consumed by |
