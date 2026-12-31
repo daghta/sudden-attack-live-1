@@ -638,6 +638,9 @@ jobs:
           # secret, and only its first six characters are needed to follow it.
           $env:DB_CONN = "Server=$($env:SERVER_IP),1433;Database=LOW_DB;User Id=sa;Password=$($env:SA_PASSWORD);Encrypt=false;TrustServerCertificate=true"
           $env:PORT = '8443'
+          # The account table is dbo.SA_USERS, whose key is user_no; the site
+          # defaults this to 'id', a column that table has never had.
+          $env:USER_NO_COLUMN = 'user_no'
           $env:GAME_HOST = $env:SERVER_IP
           $env:GAME_PORT = $env:SERVER_PORT
           $signin = Start-Process -FilePath 'node' -ArgumentList 'server\login\server.js' `
