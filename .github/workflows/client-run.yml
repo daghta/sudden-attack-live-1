@@ -926,7 +926,7 @@ jobs:
                   "screenshot_path = $run\screen-b.bmp"
                 )
                 Set-Content -Path "$run\sa-helper-b.ini" -Value $iniB -Encoding ascii
-                $hb = Start-Process -FilePath $helper -WorkingDirectory $run `
+                $hb = Start-Process -FilePath $helper -WorkingDirectory $run -ArgumentList "$run\sa-helper-b.ini" `
                         -RedirectStandardOutput "$run\helper-b-out.txt" -RedirectStandardError "$run\helper-b-err.txt" `
                         -PassThru -NoNewWindow
                 Write-Host "helper B pid=$($hb.Id) user_no=$userB"
