@@ -28,6 +28,7 @@
 #include "../../Share/Packet/Service/Player.h"
 
 #include "../Query.h"
+#include "../NoneResponser/OnAchievement.h"
 #include "../../Dispatcher/IQuery.h"
 #include "../../Dispatcher/IConsole.h"
 #include "../../Dispatcher/ITime.h"
@@ -135,6 +136,31 @@ Provider::OnSignal( CUINT i_uiMessage )
 void
 Provider::OnResponse( IQUERY * i_pQuery )
 {
+	// Two queries are answered here instead of in a state, because they are
+	// about the account and not about the screen the player is on, and their
+	// answers arrive asynchronously after the player has already moved on:
+	// the achievement read is issued from LOGINED and lands in READY or LOBBY,
+	// and the achievement write is issued at match end.
+	//
+	// They used to fall through to the state, whose OnResponse logged
+	// "query in the wrong state" and dropped the answer. That is why the four
+	// blocks went out as zeros ("Ach 661-664 -> 0 ...") while the database
+	// held 40 for user_no 1041, packet 661 slot 0: the read never ran at all,
+	// so nothing ever filled the stock and 653 answered from empty values.
+	switch( i_pQuery->GetCode() )
+	{
+	case Query::Result::E_CODE::REQ_ACH_READ :
+		::GameServer::NoneResponser::OnAchievement::OnRead( i_pQuery );
+		return;
+
+	case Query::Result::E_CODE::REQ_ACH_WRITE :
+		::GameServer::NoneResponser::OnAchievement::OnWrite( i_pQuery );
+		return;
+
+	default :
+		break;
+	}
+
 	m_pMemento->GetState()->OnResponse( m_pMemento, i_pQuery );
 
 }
