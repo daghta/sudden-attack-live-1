@@ -23,6 +23,12 @@ public:
 
 	virtual void			OnResponse( Memento * i_pMemento, IQUERY * i_pQuery );
 
+	// Test hooks for a run with no input automation. Both are off unless
+	// Config.ini asks for them, and both go through the real handlers: they
+	// build the packet the client would have sent and call the same code.
+	void					TestCreateRoom( Memento * i_pMemento );
+	void					TestStartMatch( Memento * i_pMemento );
+
 private:
 	typedef					::LogicObject::Player::Type::E_TEAM
 							E_TEAM;

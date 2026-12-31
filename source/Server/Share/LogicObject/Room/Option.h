@@ -69,6 +69,9 @@ public:
 	void					SetMode( E_MODE::ENUM i_eMode );
 	E_MODE::ENUM			GetMode();
 
+	void					SetGameMode( unsigned char i_byGameMode );
+	unsigned char			GetGameMode();
+
 	void					SetTeamMax( E_TEAMMAX::ENUM i_eTeamMax );
 	void					SetTeamMaxForValue( const unsigned int i_nTeamMax );
 	unsigned int			GetTeamMax() const;
@@ -106,7 +109,18 @@ private:
 	unsigned char			m_byRound;
 	unsigned char			m_byMap;
 
-	bool					m_bFree;	//0803
+	// The deployed revo client carries 11 option bytes, not the 6 of the 2009
+	// sources (flows/03-rooms.md, "The room option is an 11-byte bitfield").
+	// +5 is the game mode index, which the client writes itself as well as
+	// packing the mode into the low nibble of +1 (0x1014f975, 0x10007570).
+	// +6 and the dword at +7 exist only in this build; their meaning is not
+	// established, so they are carried verbatim and never interpreted here.
+	// m_dwUnknown7 is carried as four bytes, not an unsigned int: an int here
+	// would be aligned to +8 and sizeof( Option ) would become 12, which
+	// shifts every field after the option in 600, 607 and 614 by one byte.
+	unsigned char			m_byGameMode;
+	unsigned char			m_byUnknown6;
+	unsigned char			m_byUnknown7[ 4 ];
 };
 
 } /* Room */				} /* LogicObject */

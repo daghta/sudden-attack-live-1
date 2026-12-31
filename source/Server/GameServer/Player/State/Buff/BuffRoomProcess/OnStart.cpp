@@ -446,12 +446,49 @@ OnStart::castFail( Memento * i_pMemento, CBYTE i_byResult )
 inline void
 OnStart::castSuperPeer( IPlayer * i_pPlayer )
 {
-	//typedef					::Packet::Service::Play::SN_Host
-	//						SN_HOST;
+	typedef					::Packet::Service::Play::SN_Host
+							SN_HOST;
 
-	//SN_HOST * pNoti			= ::Packet::Builder::Build<SN_HOST>();
+	// 408 is the packet that starts a real match, and in the 2009 sources the
+	// struct was empty and this whole send was commented out, so the host was
+	// never told where to host and no match could ever start.
+	//
+	// The deployed client's 408 handler (0x101582ba) reads a port word at +4
+	// and a NUL-terminated address at +8, logs "[NETWORK] MandateHost" and
+	// hands both to 0x100a3080 ("[START HOST-NEW]").
+	//
+	// The address is the one the server sees the host on, not the one the
+	// client claims: a claimed address is what made a match work only when
+	// every player was on one network.
+	// The port is the one the host reported in 409 when it has reported one,
+	// and MatchPort from Config.ini otherwise.
+	CWORD wPort				= i_pPlayer->GetMemento()->GetPort();
+	if( wPort == 0 )
+	{
+		INT nPort			= 0;
+		try
+		{
+			nPort			= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "MatchPort" ) ).GetCSTR() );
+		}
+		catch( ... )
+		{
+			nPort			= 0;
+		}
+		wPort				= static_cast<CWORD>( nPort );
+	}
 
-	//ICASTER()->Cast( i_pPlayer, pNoti );
+	SN_HOST * pNoti			= ::Packet::Builder::Build<SN_HOST>();
+	pNoti->m_nPort			= wPort;
+	pNoti->SetIP( i_pPlayer->GetMemento()->GetClientIP().GetCSTR() );
+	ICASTER()->Cast( i_pPlayer, pNoti );
+
+	STRING strLog;
+	strLog.Printf( "Host\t%s\t%s\t\t%s\t%d\r\n",
+					::Dispatcher::ITIME()->GetTime().GetCSTR(),
+					"Mandate",
+					i_pPlayer->GetMemento()->GetClientIP().GetCSTR(),
+					wPort );
+	::Dispatcher::ICONSOLE()->Write( strLog );
 }
 
 } /* BuffRoomProcess */		} /* Buff */

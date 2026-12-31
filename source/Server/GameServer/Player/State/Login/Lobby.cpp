@@ -14,10 +14,13 @@
 #include "../../../Player/IResult.h"
 
 #include "../../../../Dispatcher/ITime.h"
+#include "../../../../Dispatcher/IConsole.h"
 #include "../../../../Share/Packet/Builder.h"
 #include "../../../../Share/Packet/Service/Player.h"
 #include "../../../../Share/Packet/Service/Room.h"
 #include "../../../../Share/Packet/Service/Channel.h"
+#include "../../../../Share/Packet/Service/Play.h"
+#include "../../../../Share/Packet/Service/Game.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {
@@ -123,10 +126,78 @@ Lobby::onAwayChannel( Memento * i_pMemento )
 		pNoti->m_byIndex		= pChannel->GetIndex();
 		pNoti->m_nMaxUser		= pChannel->GetMaxUser();
 		pNoti->m_nCurrentUser	= pChannel->GetCurrentUser();
+
+		// The deployed client reads a NUL-terminated name at +0xa.
+		STRING strName;
+		strName.Printf( "Channel %d", pChannel->GetIndex() + 1 );
+		pNoti->SetName( strName.GetCSTR() );
+
 		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
 		
 		pChannel				= ISERVER()->GetNextChannel();
 	}
+}
+
+void
+Lobby::TestCreateRoom( Memento * i_pMemento )
+{
+	namespace				R = ::Packet::Service::Room;
+	typedef					::LogicObject::Room::Option
+							OPTION;
+
+	R::CQ_Create * pReq		= ::Packet::Builder::Build<R::CQ_Create>();
+
+	const char * pstrName	= "Test Room";
+	int i = 0;
+	for( ; i < (int)sizeof( pReq->m_strName ) - 1 && pstrName[ i ] != '\0'; i++ )
+	{
+		pReq->m_strName[ i ]= pstrName[ i ];
+	}
+	pReq->m_strName[ i ]	= '\0';
+	pReq->m_strPass[ 0 ]	= '\0';
+
+	pReq->m_stOption.SetMode( OPTION::E_MODE::RESPAWN );
+	pReq->m_stOption.SetTeamMax( OPTION::E_TEAMMAX::VS1_1 );
+	pReq->m_stOption.SetMapIndex( 0 );
+	pReq->m_stOption.SetRoundLimit( 1 );
+
+	this->onCreateRoom( i_pMemento, pReq );
+}
+
+void
+Lobby::TestStartMatch( Memento * i_pMemento )
+{
+	namespace				G = ::Packet::Service::Game;
+	namespace				P = ::Packet::Service::Play;
+
+	// The match address and port, the same pair 408 and 301 carry when a real
+	// room starts. Config.ini's MatchPort, because no client has reported a
+	// port in 409 on this path.
+	INT nPort				= 0;
+	try
+	{
+		nPort				= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "MatchPort" ) ).GetCSTR() );
+	}
+	catch( ... )
+	{
+		nPort				= 0;
+	}
+	if( nPort <= 0 )
+	{
+		nPort				= 12001;
+	}
+
+	P::SN_Host * pHost		= ::Packet::Builder::Build<P::SN_Host>();
+	pHost->m_nPort			= static_cast<CWORD>( nPort );
+	pHost->SetIP( i_pMemento->GetClientIP().GetCSTR() );
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pHost );
+
+	G::SN_Play * pPlay		= ::Packet::Builder::Build<G::SN_Play>();
+	pPlay->m_nHostIndex		= i_pMemento->GetPlayer()->GetIndex();
+	pPlay->m_bSpectator		= false;
+	pPlay->m_nPort			= static_cast<CWORD>( nPort );
+	pPlay->SetIP( i_pMemento->GetClientIP().GetCSTR() );
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pPlay );
 }
 
 inline void

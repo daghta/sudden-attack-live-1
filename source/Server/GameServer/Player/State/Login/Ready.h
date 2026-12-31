@@ -25,6 +25,10 @@ public:
 private:
 	void					onJoin( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onRefresh( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onEnterChannel( Memento * i_pMemento, PACKET * i_pPacket );
+
+	void					castChannelList( Memento * i_pMemento );
+	void					castRoomList( Memento * i_pMemento, IChannel * i_pChannel );
 
 	CBYTE					joinable( IChannel * i_pChannel );
 	void					castJoinFail( Memento * i_pMemento, CBYTE i_byResult );

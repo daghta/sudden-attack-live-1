@@ -113,6 +113,22 @@ Option::SetMode( E_MODE::ENUM i_eMode )
 {
 	m_cModeTeam &= 0xf0;
 	m_cModeTeam |= ( 0xff & i_eMode );
+
+	// The deployed client keeps the mode in two places: the low nibble of +1
+	// and the whole byte at +5. A server that fills only +1 leaves +5 zero.
+	m_byGameMode = ( 0xff & i_eMode );
+}
+
+void
+Option::SetGameMode( unsigned char i_byGameMode )
+{
+	m_byGameMode			= i_byGameMode;
+}
+
+unsigned char
+Option::GetGameMode()
+{
+	return m_byGameMode;
 }
 
 Option::E_MODE::ENUM

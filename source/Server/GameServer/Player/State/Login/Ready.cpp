@@ -14,6 +14,7 @@
 #include "../../../../Share/Packet/Service/Channel.h"
 #include "../../../../Share/Packet/Service/Room.h"
 #include "../../../../Share/Packet/Service/Player.h"
+#include "../../../../Dispatcher/IConsole.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {
@@ -41,6 +42,17 @@ Ready::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 
 	case C::CN_Refresh::s_nCode :
 		this->onRefresh( i_pMemento, i_pPacket );
+		break;
+
+	// 573: the channel-list screen opened (sender 0x1014fbc0). The deployed
+	// client has no receive handler for it, so the answer is the channel list
+	// itself: 200 then one 201 per channel, in that order, because 201 is
+	// dropped unless 200 has already put the client into state 6.
+	case C::CQ_EnterChannel::s_nCode :
+		this->onEnterChannel( i_pMemento, i_pPacket );
+		break;
+
+	case C::CQ_ExitChannel::s_nCode :
 		break;
 
 	default:
@@ -94,7 +106,66 @@ Ready::onRefresh( Memento * i_pMemento, PACKET * i_pPacket )
 	namespace				C = ::Packet::Service::Channel;
 
 	Assert( i_pPacket->GetCommand() == C::CN_Refresh::s_nCode );
-	
+
+	this->castChannelList( i_pMemento );
+}
+
+inline void
+Ready::onEnterChannel( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				C = ::Packet::Service::Channel;
+
+	Assert( i_pPacket->GetCommand() == C::CQ_EnterChannel::s_nCode );
+
+	this->castChannelList( i_pMemento );
+
+	// Test hook, off unless Config.ini sets it: AutoJoinChannel puts the
+	// player into that channel as if 202 had arrived, so a run with no input
+	// automation can still walk the room state machine. It reuses the real
+	// onJoin, so nothing here is a second implementation of joining.
+	INT nAuto			= -1;
+	try
+	{
+		nAuto			= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "AutoJoinChannel" ) ).GetCSTR() );
+	}
+	catch( ... )
+	{
+		nAuto			= -1;
+	}
+	if( nAuto < 0 )
+	{
+		return;
+	}
+
+	C::CQ_Join * pReq	= ::Packet::Builder::Build<C::CQ_Join>();
+	pReq->m_byChannelIndex	= static_cast<unsigned char>( nAuto );
+	this->onJoin( i_pMemento, pReq );
+
+	// Second test hook, same reason: AutoRoom makes the room the player would
+	// have created with 610 and hands it the host mandate and the match
+	// address, which is what the start path sends once a room starts. It goes
+	// through Lobby::onCreateRoom, so the room is a real room.
+	INT nRoom				= 0;
+	try
+	{
+		nRoom				= atoi( ::Dispatcher::ICONSOLE()->Read( STRING( "AutoRoom" ) ).GetCSTR() );
+	}
+	catch( ... )
+	{
+		nRoom				= 0;
+	}
+	if( nRoom != 0 )
+	{
+		LOBBY()->TestCreateRoom( i_pMemento );
+		LOBBY()->TestStartMatch( i_pMemento );
+	}
+}
+
+inline void
+Ready::castChannelList( Memento * i_pMemento )
+{
+	namespace				C = ::Packet::Service::Channel;
+
 	C::SN_Info * pInfo		= ::Packet::Builder::Build<C::SN_Info>();
 	pInfo->m_byChannelCount	= ISERVER()->GetChannelCount();
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pInfo );
@@ -106,9 +177,45 @@ Ready::onRefresh( Memento * i_pMemento, PACKET * i_pPacket )
 		pNoti->m_byIndex		= pChannel->GetIndex();
 		pNoti->m_nMaxUser		= pChannel->GetMaxUser();
 		pNoti->m_nCurrentUser	= pChannel->GetCurrentUser();
+
+		// The deployed client reads a NUL-terminated name at +0xa; the 2009
+		// struct had none. This is the string the channel row shows.
+		STRING strName;
+		strName.Printf( "Channel %d", pChannel->GetIndex() + 1 );
+		pNoti->SetName( strName.GetCSTR() );
+
 		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
 		
 		pChannel				= ISERVER()->GetNextChannel();
+	}
+}
+
+inline void
+Ready::castRoomList( Memento * i_pMemento, IChannel * i_pChannel )
+{
+	namespace				R = ::Packet::Service::Room;
+
+	IRoom * pRoom			= i_pChannel->GetFirstRoom();
+	while( pRoom != NULL )
+	{
+		R::SN_Enter * pNoti		= ::Packet::Builder::Build<R::SN_Enter>();
+		pNoti->m_nRoomIndex		= pRoom->GetIndex();
+		pNoti->m_byUsers		= pRoom->GetPlayerCount();
+		pNoti->m_stOption		= pRoom->GetOption();
+		pNoti->m_byNetLoss		= 0;	// the host's net loss; 0 is an honest "no data yet"
+
+		IPlayer * pCaptain		= pRoom->GetCaptain();
+		if( pCaptain != NULL )
+		{
+			pNoti->Set( pCaptain->GetMemento()->GetStock().GetNick(), pRoom->GetName().GetCSTR() );
+		}
+		else
+		{
+			pNoti->Set( "", pRoom->GetName().GetCSTR() );
+		}
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
+
+		pRoom					= i_pChannel->GetNextRoom();
 	}
 }
 
@@ -144,9 +251,22 @@ RETURN:
 	SA_JOIN * pAck			= ::Packet::Builder::Build<SA_JOIN>();
 	pAck->m_byResult		= static_cast<BYTE>( SA_JOIN::E_RESULT::SUCCESS );
 	pAck->m_nRoomCount		= i_pChannel->GetRoomCount();
-	pAck->m_nUserCount		= i_pChannel->GetLobby()->GetPlayerCount();
+
+	// 203 is a promise, not a summary. The client stores this room count at
+	// [client+0x1298] and the user count at [client+0x1294], decrements the
+	// first once per 600 (0x101573e1) and the second once per 601, and only
+	// opens the list when both are zero (0x101521e0). So the two numbers here
+	// must equal the packets that follow, exactly: one short and the list
+	// never opens, one extra and the counter goes negative.
+	//
+	// 601 is not implemented yet - its layout is only partly read - so the
+	// user count is 0 and no 601 is sent. Claiming the lobby count without
+	// sending that many 601s is what would hang the client.
+	pAck->m_nUserCount		= 0;
 
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+
+	this->castRoomList( i_pMemento, i_pChannel );
 }
 
 inline CBYTE

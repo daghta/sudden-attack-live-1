@@ -102,6 +102,34 @@ struct SN_Host
 :	public					CPacket
 {
 	enum					{ s_nCode = s_nPlayCode + 8 };
+
+	// The 2009 struct is empty. The deployed client's 408 handler
+	// (0x101582ba) reads a word at +4 and a NUL-terminated address string at
+	// +8, logs "[NETWORK] MandateHost" and hands both to 0x100a3080
+	// ("[START HOST-NEW]"). With the 2009 empty struct the client got port 0
+	// and an empty address, which is why it never hosted a match.
+	typedef					::LogicObject::Player::Type
+							TYPE;
+
+	void					SetIP( const char * i_strIP )
+	{
+		for( int i = 0; i < TYPE::s_nIP; i++ )
+		{
+			m_strIP[ i ]	= i_strIP[ i ];
+			if( m_strIP[ i ] == '\0' )
+			{
+				break;
+			}
+		}
+		m_strIP[ TYPE::s_nIP - 1 ] = '\0';
+	}
+
+	// +4 is the port as a word, and the address string starts at +8, so two
+	// bytes of padding sit between them. Without the pad the address would
+	// land at +6 and the client would read the port's tail as an address.
+	unsigned short			m_nPort;
+	unsigned short			m_nPad;
+	char					m_strIP[ TYPE::s_nIP ];
 };
 
 struct CN_Host

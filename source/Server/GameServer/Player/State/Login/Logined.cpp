@@ -190,6 +190,12 @@ Logined::castChannel( Memento * i_pMemento )
 		pNoti->m_byIndex		= pChannel->GetIndex();
 		pNoti->m_nMaxUser		= pChannel->GetMaxUser();
 		pNoti->m_nCurrentUser	= pChannel->GetCurrentUser();
+
+		// The deployed client reads a NUL-terminated name at +0xa.
+		STRING strName;
+		strName.Printf( "Channel %d", pChannel->GetIndex() + 1 );
+		pNoti->SetName( strName.GetCSTR() );
+
 		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
 		
 		pChannel				= ISERVER()->GetNextChannel();
