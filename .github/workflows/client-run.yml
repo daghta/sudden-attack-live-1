@@ -39,6 +39,10 @@ on:
         description: 'both | direct | shim'
         required: false
         default: 'both'
+      clicks:
+        description: 'optional click lines, one per line, e.g. "1|rect:440,137,120,31|201|2500|channel row 1"'
+        required: false
+        default: ''
       swap_object_lto:
         description: 'true = replace game\Object.lto with the 2.6 MB copy for this run'
         required: false
@@ -70,6 +74,7 @@ jobs:
       EXTRACT_MODE: ${{ github.event.inputs.extract }}
       PHASE_FILTER: ${{ github.event.inputs.phase }}
       OBJECT_SWAP: ${{ github.event.inputs.swap_object_lto }}
+      CLICK_OVERRIDE: ${{ github.event.inputs.clicks }}
 
     steps:
       - name: S1 Checkout
@@ -810,9 +815,19 @@ jobs:
               '# is the button box in the 1024x768 client area; the helper clicks its',
               '# centre. click_1 dismisses a Notice if one is up (empty panel otherwise),',
               '# click_2 is channel row 1, click_3 is Join in the top bar.',
-              'click_1 = 1|rect:460,437,110,25|201|1500|dismiss the notice if one is up',
-              'click_2 = 1|rect:440,137,120,31|201|2500|channel row 1',
-              'click_3 = 1|rect:455,30,75,36|0|2000|join',
+              $(if ($env:CLICK_OVERRIDE) {
+                  $i = 0
+                  $env:CLICK_OVERRIDE -split "`n" | Where-Object { $_.Trim() } | ForEach-Object {
+                    $i++
+                    "click_$i = " + $_.Trim()
+                  }
+                } else {
+                  @(
+                    'click_1 = 1|rect:460,437,110,25|201|1500|dismiss the notice if one is up',
+                    'click_2 = 1|rect:440,137,120,31|201|2500|channel row 1',
+                    'click_3 = 1|rect:455,30,75,36|0|2000|join'
+                  )
+                }),
               '',
               '# One picture per screen on the way into the room: 611 is ready,',
               '# 408 the host mandate - by then the client is in BUFFROOM with the',
