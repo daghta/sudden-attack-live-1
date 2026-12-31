@@ -32,7 +32,7 @@ Closing::OnClose( Memento * i_pMemento )
 void
 Closing::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	LogLateQuery( "Closing", i_pQuery );
+	LogQueryInWrongState( "Closing" );
 }
 
 } /* Login */

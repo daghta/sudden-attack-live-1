@@ -6,10 +6,12 @@
 // a programmer's mistake, not for a race the protocol allows. Ready::OnResponse
 // was the one that proved it - exit code 0x80000003 a second after READY killed
 // the server and the client reported the connection as lost (run 52932880678).
-inline void LogLateQuery( const char * i_szState, IQUERY * i_pQuery )
+// It deliberately does not touch the query object: several callers only have
+// IQUERY as an incomplete type there, and the state name is what the log needs.
+inline void LogQueryInWrongState( const char * i_szState )
 {
 	STRING strLog;
-	strLog.Printf( "Dev\t%s OnResponse: query %d arrived in a state that does not handle it, ignored\r\n",
-				   i_szState, (int)i_pQuery->GetCode() );
+	strLog.Printf( "Dev\t%s OnResponse: a query answer arrived in a state that does not handle it, ignored\r\n",
+				   i_szState );
 	::Dispatcher::ICONSOLE()->Output( strLog );
 }

@@ -138,7 +138,7 @@ PlayReady::OnClose( Memento * i_pMemento )
 void
 PlayReady::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	LogLateQuery( "PlayReady", i_pQuery );
+	LogQueryInWrongState( "PlayReady" );
 }
 
 inline void

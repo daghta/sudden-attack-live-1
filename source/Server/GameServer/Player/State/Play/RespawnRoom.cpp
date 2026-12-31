@@ -177,7 +177,7 @@ RespawnRoom::OnClose( Memento * i_pMemento )
 void
 RespawnRoom::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	LogLateQuery( "RespawnRoom", i_pQuery );
+	LogQueryInWrongState( "RespawnRoom" );
 }
 
 inline void

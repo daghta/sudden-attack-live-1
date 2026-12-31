@@ -56,7 +56,7 @@ NoneNick::OnClose( Memento * i_pMemento )
 void
 NoneNick::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	LogLateQuery( "NoneNick", i_pQuery );
+	LogQueryInWrongState( "NoneNick" );
 }
 
 inline void

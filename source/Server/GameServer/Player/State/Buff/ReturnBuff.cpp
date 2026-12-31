@@ -67,7 +67,7 @@ ReturnBuff::OnClose( Memento * i_pMemento )
 void
 ReturnBuff::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	LogLateQuery( "ReturnBuff", i_pQuery );
+	LogQueryInWrongState( "ReturnBuff" );
 }
 
 inline void

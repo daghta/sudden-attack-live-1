@@ -35,7 +35,7 @@ Fin::OnClose( Memento * i_pMemento )
 void
 Fin::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	LogLateQuery( "Fin", i_pQuery );
+	LogQueryInWrongState( "Fin" );
 }
 
 } /* State */				} /* Player */				} /* GameServer */

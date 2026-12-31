@@ -164,7 +164,7 @@ BuffRoom::OnClose( Memento * i_pMemento )
 void
 BuffRoom::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	LogLateQuery( "BuffRoom", i_pQuery );
+	LogQueryInWrongState( "BuffRoom" );
 }
 
 inline void

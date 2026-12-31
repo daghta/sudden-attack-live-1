@@ -104,7 +104,7 @@ BombReady::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 void
 BombReady::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	LogLateQuery( "BombReady", i_pQuery );
+	LogQueryInWrongState( "BombReady" );
 }
 
 inline void

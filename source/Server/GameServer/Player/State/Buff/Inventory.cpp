@@ -89,7 +89,7 @@ Inventory::OnClose( Memento * i_pMemento )
 void
 Inventory::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	LogLateQuery( "Inventory", i_pQuery );
+	LogQueryInWrongState( "Inventory" );
 }
 
 inline void

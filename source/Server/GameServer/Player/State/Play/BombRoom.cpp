@@ -198,7 +198,7 @@ BombRoom::OnClose( Memento * i_pMemento )
 void
 BombRoom::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	LogLateQuery( "BombRoom", i_pQuery );
+	LogQueryInWrongState( "BombRoom" );
 }
 
 inline void

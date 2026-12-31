@@ -120,7 +120,7 @@ Lobby::OnClose( Memento * i_pMemento )
 void
 Lobby::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	LogLateQuery( "Lobby", i_pQuery );
+	LogQueryInWrongState( "Lobby" );
 }
 
 inline void

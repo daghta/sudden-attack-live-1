@@ -84,7 +84,7 @@ Init::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 		// Same class as Ready::OnResponse: an answer for a query this state never
 		// asked is a race the protocol allows, not a programmer's mistake. Log it
 		// and keep the server up.
-		LogLateQuery( "Init", i_pQuery );
+		LogQueryInWrongState( "Init" );
 		return;
 	}
 

@@ -60,7 +60,7 @@ NoneCharacter::OnClose( Memento * i_pMemento )
 void
 NoneCharacter::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 {
-	LogLateQuery( "NoneCharacter", i_pQuery );
+	LogQueryInWrongState( "NoneCharacter" );
 }
 
 inline void
