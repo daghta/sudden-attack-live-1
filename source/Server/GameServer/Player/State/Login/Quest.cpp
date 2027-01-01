@@ -53,6 +53,10 @@ Lobby::sendQuestAssigned( Memento * i_pMemento, int i_nSlot )
 	{
 		return;
 	}
+	if( stSlot.nSlotId <= 0 )
+	{
+		return;				// display only: it has no id the panel accepts
+	}
 
 	Q::SN_MissionAssigned *	pAck = ::Packet::Builder::Build< Q::SN_MissionAssigned >();
 	ZeroPacket( pAck, sizeof( Q::SN_MissionAssigned ) );
@@ -61,7 +65,13 @@ Lobby::sendQuestAssigned( Memento * i_pMemento, int i_nSlot )
 
 	pAck->m_byResult		= Q::SN_MissionAssigned::E_RESULT_SUCCESS;
 	pAck->m_nSlot			= i_nSlot + 1;
-	pAck->m_nQuestId		= stSlot.nQuestId;
+	//
+	// The panel wants an id from the client's own 2501xx block here, not our
+	// catalogue id: 722 range-checks it against 250100..250599 (0x100ada26)
+	// and then reads the mission's texts from that block. A row with no slot id
+	// is display only and never reaches this function.
+	//
+	pAck->m_nQuestId		= stSlot.nSlotId;
 	pAck->m_nTarget			= stSlot.nTarget;
 	pAck->m_nCurrent		= stSlot.nCurrent;
 	pAck->m_nTarget2		= stSlot.nTarget;
@@ -210,19 +220,24 @@ Lobby::sendQuestState( Memento * i_pMemento )
 	::Dispatcher::ICONSOLE()->Write( strLog );
 }
 
+
 //
-// 690: the catalog panel's own request. Mode 3 is what the panel sends when
-// it opens, and the client clears its validity bitmap there, so the whole
-// catalog has to go out again every time - a cached one will not do. Modes
-// 1 and 2 are the Accept and Claim buttons and are answered with the state
-// packet alone. Nothing may follow the 691 until the next 690.
+// 690: the catalog panel's button. Six bytes, mode at +4 and row at +5.
+//
+//   mode 3  the panel just opened (or the player asked for a refresh). The
+//           client cleared its validity bitmap on the way out (0x1002bf17), so
+//           the whole 692 set goes first and 691 last, which is the only order
+//           that commits the catalog.
+//   mode 1  accept the row, mode 2 claim it. Both answer with one 691: the
+//           catalog text is already live, and 691 alone carries the numbers and
+//           the state field the panel redraws from.
 //
 void
-Lobby::onQuestPanel( Memento * i_pMemento, PACKET * i_pPacket )
+Lobby::onQuestAction( Memento * i_pMemento, PACKET * i_pPacket )
 {
 	namespace				Q = ::Packet::Service::Quest;
 
-	Q::CN_QuestPanel *		pReq = static_cast< Q::CN_QuestPanel * >( i_pPacket );
+	Q::CN_QuestAction *		pReq = static_cast< Q::CN_QuestAction * >( i_pPacket );
 
 	Quest::User *			pUser = QuestMgr::FindOrCreate( i_pMemento->GetUserNo().GetCSTR() );
 	if( pUser == NULL )
@@ -230,49 +245,44 @@ Lobby::onQuestPanel( Memento * i_pMemento, PACKET * i_pPacket )
 		return;
 	}
 
-	Quest::RollDay( * pUser, QuestList::Definitions(), QuestList::Count(), QuestMgr::Today() );
-
-	STRING					strLog;
-	strLog.Printf( "Quest\tpanel user=%s mode=%d row=%d\r\n",
-				   i_pMemento->GetUserNo().GetCSTR(), ( int )pReq->m_byMode, ( int )pReq->m_byRow );
-	::Dispatcher::ICONSOLE()->Write( strLog );
-
-	if( pReq->m_byMode == Q::CN_QuestPanel::E_MODE_REFRESH )
+	if( pReq->m_byMode == Q::CN_QuestAction::E_MODE_REFRESH )
 	{
 		this->sendQuestCatalog( i_pMemento );
 		this->sendQuestState( i_pMemento );
 		return;
 	}
 
-	int						nRow = ( int )pReq->m_byRow - 1;
-	if( nRow < 0 || nRow >= QuestList::Count() )
+	int						nRow = static_cast< int >( pReq->m_byRow ) - 1;
+	int						nResult = QuestMgr::E_ROW::REFUSED;
+	int						nReward = 0;
+
+	if( pReq->m_byMode == Q::CN_QuestAction::E_MODE_ACCEPT )
 	{
-		this->sendQuestState( i_pMemento );
+		Quest::RollDay( * pUser, QuestList::Definitions(), QuestList::Count(), QuestMgr::Today() );
+		nResult				= QuestMgr::AcceptRow( * pUser, nRow );
+	}
+	else if( pReq->m_byMode == Q::CN_QuestAction::E_MODE_CLAIM )
+	{
+		nResult				= QuestMgr::ClaimRow( * pUser, nRow, & nReward );
+	}
+	else
+	{
+		//
+		// Unknown mode: say nothing rather than guess. The client only ever
+		// sends 1, 2 and 3.
+		//
 		return;
 	}
 
-	const Quest::Definition * pDef = & QuestList::Definitions()[ nRow ];
-
-	if( pReq->m_byMode == Q::CN_QuestPanel::E_MODE_CLAIM )
-	{
-		int					nReward = 0;
-		int					nSlot = -1;
-		if( QuestMgr::Claim( * pUser, pDef->nId, & nReward, & nSlot ) )
-		{
-			::LogicObject::Player::Result * pResult =
-				i_pMemento->GetPlayer()->GetResult()->GetTotalResult();
-			pResult->m_llMoney += nReward;
-
-			STRING				strClaim;
-			strClaim.Printf( "Quest\tclaim user=%s id=%d reward=%d money=%I64d\r\n",
-							 i_pMemento->GetUserNo().GetCSTR(), pDef->nId, nReward, pResult->m_llMoney );
-			::Dispatcher::ICONSOLE()->Write( strClaim );
-		}
-	}
+	STRING					strLog;
+	strLog.Printf( "Quest\taction user=%s mode=%d row=%d result=%d reward=%d\r\n",
+				   i_pMemento->GetUserNo().GetCSTR(), pReq->m_byMode, pReq->m_byRow,
+				   nResult, nReward );
+	::Dispatcher::ICONSOLE()->Write( strLog );
 
 	//
-	// Mode 1, accept: the mission is already sitting in a slot from the
-	// catalog, so accepting only refreshes what the panel shows.
+	// Answer every 690, accepted or refused: the panel is showing numbers we
+	// own, so it should be redrawn from the truth either way.
 	//
 	this->sendQuestState( i_pMemento );
 }
@@ -322,14 +332,17 @@ Lobby::onQuestRecord( Memento * i_pMemento, PACKET * i_pPacket )
 		int					nFilled = QuestMgr::AssignNext( * pUser );
 		if( nFilled >= 0 )
 		{
-			// TEST run: the assignment is suppressed so a panel frame shows
-			// whether the snafu comes from the catalog or from 722.
-			// this->sendQuestAssigned( i_pMemento, nFilled );
+			this->sendQuestAssigned( i_pMemento, nFilled );
 		}
 	}
 
-	// TEST run: same reason, the record is suppressed too.
-	// this->sendQuestRecord( i_pMemento, nSlot );
+	//
+	// No 724 here on purpose. The panel draws the mission from the 722 above,
+	// and a 724 sent after it blanks the row that was just assigned: proven on
+	// the real client, where 722 alone shows the mission and 722 followed by
+	// 724 leaves the panel empty. 724 stays in Quest.h for anything that needs
+	// the record later, but the panel path must not send it.
+	//
 }
 
 //
@@ -376,7 +389,6 @@ Lobby::onQuestAccept( Memento * i_pMemento, PACKET * i_pPacket )
 		return;
 	}
 	this->sendQuestAssigned( i_pMemento, nSlot );
-	this->sendQuestRecord( i_pMemento, nSlot );
 }
 
 //
@@ -410,7 +422,7 @@ Lobby::onQuestGiveUp( Memento * i_pMemento, PACKET * i_pPacket )
 
 	if( bOk )
 	{
-		this->sendQuestRecord( i_pMemento, nSlot );
+		// no 724: see onQuestRecord
 	}
 
 	STRING					strLog;
@@ -458,7 +470,7 @@ Lobby::onQuestComplete( Memento * i_pMemento, PACKET * i_pPacket )
 			i_pMemento->GetPlayer()->GetResult()->GetTotalResult();
 		pResult->m_llMoney	+= nReward;
 
-		this->sendQuestRecord( i_pMemento, nSlot );
+		// no 724: see onQuestRecord
 
 		STRING				strLog;
 		strLog.Printf( "Quest\tclaim user=%s id=%d reward=%d money=%I64d\r\n",
