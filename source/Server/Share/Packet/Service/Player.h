@@ -73,7 +73,7 @@ struct SN_Enter
 	unsigned char			m_byReservedD5;			// 0xd5
 	unsigned char			m_byReservedD6[ 2 ];	// 0xd6..0xd7
 	char					m_strNick[ 41 ];		// 0xd8..0x100, copied into record+0xb
-	char					m_szTail[ 1 ];			// 0x101, copied into record+0x34, variable length
+	char					m_szClan[ 1 ];			// 0x101, the clan line the room list draws under the nickname, variable length
 
 	void					SetNick( const char * i_strNick )
 	{
@@ -93,7 +93,7 @@ struct SN_Enter
 		// shorter than this struct: an empty tail keeps it at sizeof( SN_Enter ),
 	// which is 0x104 - 0x101 for the tail byte plus 2 bytes of tail padding.
 		//
-		m_szTail[ 0 ]		= '\0';
+		m_szClan[ 0 ]		= '\0';
 
 		this->SetLength( sizeof( SN_Enter ) );
 	}
@@ -103,8 +103,8 @@ static_assert( sizeof( ::Packet::Service::Player::SN_Enter ) == 0x104,
 			   "SN_Enter must be 0x104 bytes: 0x101 is the last byte the client reads, and the struct pads to 4" );
 static_assert( offsetof( ::Packet::Service::Player::SN_Enter, m_strNick ) == 0xd8,
 			   "SN_Enter::m_strNick must sit at 0xd8 - client 0x1015c8a7/0x1015c8ff" );
-static_assert( offsetof( ::Packet::Service::Player::SN_Enter, m_szTail ) == 0x101,
-			   "SN_Enter::m_szTail must sit at 0x101 - client 0x1015c8a1" );
+static_assert( offsetof( ::Packet::Service::Player::SN_Enter, m_szClan ) == 0x101,
+			   "SN_Enter::m_szClan must sit at 0x101 - client 0x1015c8a1; it is the clan line the room list draws" );
 static_assert( offsetof( ::Packet::Service::Player::SN_Enter, m_byReservedD5 ) == 0xd5,
 			   "SN_Enter byte at 0xd5 - client 0x1015c8b2" );
 
