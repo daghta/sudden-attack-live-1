@@ -230,16 +230,29 @@ inline bool					Load( const char * i_szPath )
 		memset( & stRow, 0, sizeof( stRow ) );
 
 		char				cClass1 = pF[ 0 ][ 0 ];
-		if( s_bAnyRow == false && cClass1 != 'w' && cClass1 != 'W' )
+		if( cClass1 >= 'A' && cClass1 <= 'Z' ) cClass1 = static_cast< char >( cClass1 + 32 );
+
+		// Two families are sold: w = weapon, c = character. The client proved
+		// both on its own screen - a w row lands in the weapon tabs, a c row
+		// lands on the Character tab, and an i row lands nowhere (runs
+		// 53071190242, 53071145279 and 53071151587). Anything else is refused.
+		const bool			bCharacter	= ( cClass1 == 'c' );
+
+		if( s_bAnyRow == false && cClass1 != 'w' && cClass1 != 'c' )
 		{
-			AddError( nLine, "class1 is not w (only weapons are sold in step 1)" );
+			AddError( nLine, "class1 is not w or c (weapons and characters are sold)" );
 			continue;
 		}
-		stRow.cClass1		= ( s_bAnyRow != false ) ? cClass1 : 'w';
+		stRow.cClass1		= ( s_bAnyRow != false ) ? cClass1 : cClass1;
 
-		if( s_bAnyRow == false && ( strlen( pF[ 1 ] ) != 2 || IsKnownClass2( pF[ 1 ] ) == false ) )
+		if( s_bAnyRow == false && bCharacter == false && ( strlen( pF[ 1 ] ) != 2 || IsKnownClass2( pF[ 1 ] ) == false ) )
 		{
 			AddError( nLine, "class2 is not one of PW SW KN ET" );
+			continue;
+		}
+		if( s_bAnyRow == false && bCharacter != false && strlen( pF[ 1 ] ) != 2 )
+		{
+			AddError( nLine, "character class2 is not two letters" );
 			continue;
 		}
 		stRow.szClass2[ 0 ]	= Upper( pF[ 1 ][ 0 ] );
@@ -247,7 +260,9 @@ inline bool					Load( const char * i_szPath )
 		stRow.szClass2[ 2 ]	= '\0';
 
 		stRow.nItemIndex	= atoi( pF[ 2 ] );
-		if( s_bAnyRow == false && IsKnownIndex( stRow.nItemIndex ) == false )
+		// The weapon map is the client's WEAPONS.TXT index set. A character
+		// index is a different space entirely, so it is not checked against it.
+		if( s_bAnyRow == false && bCharacter == false && IsKnownIndex( stRow.nItemIndex ) == false )
 		{
 			AddError( nLine, "item index is not in the weapon map (sql/07_weapon_map.sql)" );
 			continue;
