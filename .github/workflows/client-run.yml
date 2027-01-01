@@ -61,6 +61,10 @@ on:
         default: ''
       swap_object_lto:
         description: 'true = replace game\Object.lto with the 2.6 MB copy for this run'
+      relog:
+        description: 'true = after the phase captures, stop the client and sign the same account in again, writing screen-relog.bmp. This is how a purchase is shown to survive a restart: the second login reads GM_RESULT from the database, not from memory.'
+      buddy_seed:
+        description: 'true = before any client starts, write one accepted friendship between the two accounts this run signs in (both rows, state 1) into TB_BUDDY. Without it the buddy list has nothing to show and the test proves nothing.'
         required: false
         default: 'false'
 
@@ -95,6 +99,8 @@ jobs:
       CLICK_DIV: ${{ github.event.inputs.click_div }}
       CLICK_OVERRIDE: ${{ github.event.inputs.clicks }}
       CLICK_OVERRIDE_B: ${{ github.event.inputs.clicks_b }}
+      RELOG: ${{ github.event.inputs.relog }}
+      BUDDY_SEED: ${{ github.event.inputs.buddy_seed }}
 
     steps:
       - name: S1 Checkout
@@ -486,7 +492,7 @@ jobs:
           }
           # 003 and 004 come after 09: SA_EnsureGameRow in 003 reads MB_USR, and
           # both files are what the game server's login now depends on.
-          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','18_ach_client','18_clan','08_sap_login','09_accounts_schema','19_item_owned','10_level_seed','11_lowdb_procedures','003_launch_ticket','004_ticket_consume_by_ip') { Invoke-Script "sql\$f.sql" 'LOW_DB' }
+          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','18_ach_client','18_clan','08_sap_login','09_accounts_schema','19_item_owned','buddy','10_level_seed','11_lowdb_procedures','003_launch_ticket','004_ticket_consume_by_ip') { Invoke-Script "sql\$f.sql" 'LOW_DB' }
           foreach ($f in '12_salogdb_procedures','14_salogdb_room_log','15_salogdb_serverstatus_log') { Invoke-Script "sql\$f.sql" 'SALOGDB' }
           Invoke-Script 'sql\13_lowdb_procedures_adapted.sql' 'LOW_DB'
           Invoke-Script 'sql\16_mblogin_14params.sql' 'LOW_DB'
@@ -856,6 +862,30 @@ jobs:
           "SITE_TICKET_PREFIX_1=$($launches[0].ticket.Substring(0,6))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "SITE_TICKET_PREFIX_2=$($launches[1].ticket.Substring(0,6))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+          # ---- the friendship, before any client can look for it ------------
+          # A buddy list with nothing in it proves nothing: the panel would be
+          # empty whether the query ran or not. The two user numbers are the
+          # ones the site just minted for these two sessions, so the pair is
+          # whatever the accounts are, in this run, without guessing at names.
+          if ($env:BUDDY_SEED -eq 'true') {
+            #
+            # The two numbers come from $launches, not from the SITE_USER_NO_*
+            # environment variables: those are written to $env:GITHUB_ENV, which
+            # only reaches later STEPS, so inside this step they are still empty
+            # (run 53202959967 threw with '' and '' for exactly that reason).
+            #
+            $a = "$($launches[0].user_no)"
+            $b = "$($launches[1].user_no)"
+            if (-not $a -or -not $b -or $a -eq $b) { throw "BUDDY_SEED: the two session user numbers are '$a' and '$b'; without two distinct accounts there is no friendship to seed" }
+            Write-Host "---- seeding an accepted friendship between $a and $b ----"
+            $seedSql = "SET NOCOUNT ON; DELETE FROM dbo.TB_BUDDY WHERE user_no IN ('$a','$b') OR buddy_no IN ('$a','$b'); INSERT INTO dbo.TB_BUDDY (user_no, buddy_no, state) VALUES ('$a','$b',1),('$b','$a',1); SELECT user_no, buddy_no, state FROM dbo.TB_BUDDY ORDER BY user_no;"
+            & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -W -Q $seedSql | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw "BUDDY_SEED FAILED with exit code $LASTEXITCODE. Nothing below this line is testable: the buddy list would be empty for reasons that have nothing to do with the server code." }
+            $rows = & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.TB_BUDDY WHERE user_no IN ('$a','$b');"
+            Write-Host "TB_BUDDY rows for the pair: $($rows | Select-Object -First 1)"
+            "BUDDY_SEED_DONE=$a,$b" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+
           Write-Host "---- SA_LAUNCH_TICKET, after the site minted ----"
           $ticketBefore = & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -W -Q $ticketSql
           $ticketBefore | Write-Host
@@ -924,7 +954,27 @@ jobs:
             )
             Set-Content -Path "$run\sa-helper.ini" -Value $ini -Encoding ascii
 
-            $h = Start-Process -FilePath $helper -WorkingDirectory $run `
+            # ---- a loose map file, if the repo carries one ---------------------
+          # The client's MISSION.TXT names maps whose .dat files it does not
+          # ship. Dropping one in the world folder answers whether the client
+          # reads a loose .dat at all: no edit to MISSION.TXT, no upload, one
+          # file. The folder is found rather than assumed - the extracted tree
+          # has the world files under a sa_worlds directory whose exact depth
+          # differs between archives.
+          $loose = Get-ChildItem -Path 'run' -Filter '*.dat' -File -ErrorAction SilentlyContinue
+          if ($loose) {
+            $worlds = Get-ChildItem $game -Recurse -Directory -Filter 'sa_worlds' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $worlds) { throw "A .dat is in run\ but no sa_worlds directory exists under $game, so there is nowhere to put it" }
+            $project = Join-Path $worlds.FullName 'project'
+            New-Item -ItemType Directory -Force $project | Out-Null
+            foreach ($f in $loose) {
+              Copy-Item $f.FullName (Join-Path $project $f.Name) -Force
+              Write-Host "loose map: $($f.Name) -> $(Join-Path $project $f.Name)"
+            }
+            Get-ChildItem $project -File | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+          }
+
+          $h = Start-Process -FilePath $helper -WorkingDirectory $run `
                    -RedirectStandardOutput "$run\helper-$phase-out.txt" -RedirectStandardError "$run\helper-$phase-err.txt" `
                    -PassThru -NoNewWindow
             Write-Host "helper pid=$($h.Id)"
@@ -1139,6 +1189,58 @@ jobs:
             }
             Write-Host "==== server dbg.txt, last 40 lines ($phase) ===="
             if (Test-Path "$run\dbg.txt") { Get-Content "$run\dbg.txt" -Tail 40 | Write-Host }
+
+            # ---- relog: the same account signs in again ------------------
+            # A purchase has to survive a restart to be a purchase. The second
+            # login is a new client process reading GM_RESULT from the database,
+            # so the balance and the owned rows it shows are the database's, not
+            # the dead process's. No clicks: the capture is taken on 203, which
+            # is the first screen after the login completes.
+            if ($env:RELOG -eq 'true') {
+              Write-Host "==== relog: stopping the client and signing in again ===="
+              $cp0 = Get-Process -Name 'SuddenAttackFinal' -ErrorAction SilentlyContinue
+              if ($cp0) { Stop-Process -Id $cp0.Id -Force -ErrorAction SilentlyContinue; Write-Host "client stopped for the relog" }
+              Start-Sleep -Seconds 6
+
+              $relogIni = @(
+                "game_exe = $game\SuddenAttackFinal.exe",
+                "game_dir = $game",
+                "game_host = $($env:SERVER_IP)",
+                "game_port = $($env:SERVER_PORT)",
+                "user_no = $(if ($env:SITE_USER_NO_1) { $env:SITE_USER_NO_1 } else { '1041' })",
+                'user_token = 0123456789abcdef0123',
+                'window_x = 0',
+                'window_y = 0',
+                "click_mode = $(if ($env:CLICK_MODE) { $env:CLICK_MODE } else { 'post' })",
+                "click_div = $(if ($env:CLICK_DIV) { $env:CLICK_DIV } else { '1.28' })",
+                'local_port = 0',
+                "mode = $phase",
+                'run_seconds = 90',
+                'screenshot_every_seconds = 15',
+                "log_path = $run\sa-helper-relog.log",
+                'screenshot_after_cmd = 203',
+                'screenshot_delay_ms = 5000',
+                "screenshot_path = $run\screen-relog.bmp"
+              )
+              Set-Content -Path "$run\sa-helper-relog.ini" -Value $relogIni -Encoding ascii
+              $hr = Start-Process -FilePath $helper -WorkingDirectory $run -ArgumentList "$run\sa-helper-relog.ini" `
+                      -PassThru -NoNewWindow -RedirectStandardOutput "$run\helper-relog-out.txt" -RedirectStandardError "$run\helper-relog-err.txt"
+              Write-Host "relog helper pid=$($hr.Id)"
+              Start-Sleep -Seconds 75
+              if (-not $hr.HasExited) { Stop-Process -Id $hr.Id -Force -ErrorAction SilentlyContinue }
+
+              Write-Host "==== helper log (relog) ===="
+              if (Test-Path "$run\sa-helper-relog.log") { Get-Content "$run\sa-helper-relog.log" | Write-Host }
+              Write-Host "==== server Event.txt, lines since the relog started ===="
+              if (Test-Path "$run\Event.txt") {
+                $relogNew = Get-Content "$run\Event.txt" | Select-Object -Skip $before
+                $relogNew | Write-Host
+                $relogNew | Out-File -FilePath "$run\event-relog-new.txt" -Encoding utf8
+              }
+              Write-Host "==== the client's error.log after the relog ===="
+              if (Test-Path "$game\error.log") { Copy-Item "$game\error.log" "$run\client-error-relog.log" -Force; Get-Content "$game\error.log" | Write-Host }
+              "RELOG_RAN=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
 
             "CLIENT_ALIVE_$($phase.ToUpper())=$aliveAt" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
             $cp = Get-Process -Name 'SuddenAttackFinal' -ErrorAction SilentlyContinue
