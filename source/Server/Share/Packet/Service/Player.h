@@ -420,11 +420,26 @@ struct SN_Info
 	// something else when the name matches nothing, which is what printed as a long
 	// number in the identity line while we were sending zeros there.
 	//
-	// THE RECORD BLOCK IS AT 0x112. The handler takes `lea ecx,[edi+0xe8]; call
+	// THE RECORD LINE DOES NOT READ 0x112. The handler takes `lea ecx,[edi+0xe8]; call
 	// 0x10238f90` (0x10160d82); 0x10238f90 is `lea eax,[ecx+0x2a]; ret`, i.e.
 	// packet+0x112. 0x100913a0 reads five dwords off it - [eax], [eax+4], [eax+8],
-	// [eax+0xc], [eax+0x10] at 0x1009149c..0x10091490 - and passes them to the
-	// popup setup at 0x1004a070. Those five dwords are the Official Record numbers.
+	// [eax+0xc], [eax+0x10] at 0x1009149c..0x10091490 - and passes them to the popup
+	// setup at 0x1004a070 as its third argument. The panel moves that block elsewhere
+	// (0x1004a1ba..0x1004a1c6) and never prints it as the record: neither of the two
+	// record strings reads it. What it renders is not established, so the block stays
+	// in the layout and is sent as zero.
+	//
+	// THE RECORD LINE READS 0x50, 0x54, 0x60, 0x64 AND 0x68. The arithmetic in
+	// 0x1004a0d0..0x1004a1b5 proves what each one is:
+	//   - 0x10262698 '%u / %u (%u%%)' at 0x1004a1af prints [ebp+0x14] / [ebp+0x18], and
+	//     the percentage is [ebp+0x14]*100/([ebp+0x14]+[ebp+0x18]), computed at
+	//     0x1004a14a..0x1004a16c. Those two arguments are packet 0x50 and 0x54.
+	//   - 0x10262674 '%I64u Matches W:%u L:%u (%u%%)' at 0x1004a192 prints the 64-bit
+	//     sum of [ebp+0x1c]+[ebp+0x20]+[ebp+0x24] as the total (0x1004a0f9..0x1004a114),
+	//     [ebp+0x1c] as W, [ebp+0x20] as L, and the percentage as [ebp+0x1c]*100 divided
+	//     by that same sum (0x1004a11a..0x1004a13e). Those three arguments are packet
+	//     0x60, 0x64 and 0x68, so the third one is a third counted category - draws - and
+	//     not the total, which the client adds up itself.
 	//
 	// The byte at 0xe8 is NOT read on this path: the handler calls only +1 (name)
 	// and +0x2a (record block) on the object at 0xe8. Its getter 0x10238fe0 is
@@ -440,18 +455,25 @@ struct SN_Info
 	unsigned char			m_byReserved08[ 0x0c ];		// 0x08..0x13 (byte read at 0x08, see below)
 	unsigned char			m_byReserved14;				// 0x14  client byte
 	unsigned char			m_byReserved15[ 0x0b ];		// 0x15..0x1f
-	unsigned char			m_byRecord20[ 0x9d ];		// 0x20..0xbc  sub-struct, see the previous map
+	unsigned char			m_byReserved20[ 0x30 ];		// 0x20..0x4f  read as dwords, meaning not established
+	int						m_nKill;				// 0x50  first number of the '%u / %u' pair line
+	int						m_nDeath;				// 0x54  second number of that pair line
+	unsigned char			m_byReserved58[ 8 ];		// 0x58..0x5f  two dwords the handler reads, meaning not established
+	int						m_nWin;					// 0x60  W: on the record line
+	int						m_nLose;				// 0x64  L: on the record line
+	int						m_nDraw;				// 0x68  third term of the Matches total
+	unsigned char			m_byReserved6C[ 0x51 ];		// 0x6c..0xbc
 	unsigned char			m_byReservedBD[ 0x28 ];		// 0xbd..0xe4
 	unsigned char			m_byReservedE5;				// 0xe5  client byte
 	unsigned char			m_byReservedE6[ 2 ];		// 0xe6..0xe7
 	unsigned char			m_byReservedE8;				// 0xe8  not read on this path; sent zero
 	char					m_szName[ 41 ];				// 0xe9..0x111  the name the popup looks up
 	//
-	// The record block must sit at 0x112, which is not 4-byte aligned, so it is
-	// held as bytes and filled dword by dword: the client reads five dwords at
-	// 0x112, 0x116, 0x11a, 0x11e and 0x122 (0x10091490..0x1009149c).
+	// The block at 0x112 is not 4-byte aligned, so it is held as bytes. Nothing on
+	// the record line reads it: the client reads five dwords there (0x10091490..
+	// 0x1009149c) and hands them to the panel as its third argument. Sent as zero.
 	//
-	unsigned char			m_byRecord112[ 20 ];		// 0x112..0x125 the Official Record numbers
+	unsigned char			m_byRecord112[ 20 ];		// 0x112..0x125 read by the client, not the record line
 	unsigned char			m_byReserved126;			// 0x126
 	unsigned char			m_byReserved127;			// 0x127 client byte
 	char					m_szReserved128[ 8 ];		// 0x128..0x12f string, pointer taken at 0x10160d20

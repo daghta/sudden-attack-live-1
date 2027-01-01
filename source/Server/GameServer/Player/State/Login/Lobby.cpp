@@ -496,7 +496,7 @@ Lobby::onInfo( Memento * i_pMemento, PACKET * i_pPacket )
 	//
 	// Zero the payload before filling it. 517 is 0x130 bytes and we set five
 	// fields in it: everything else - the sub-struct at 0x20, the reserved
-	// runs, the five record dwords at 0x112 - would otherwise carry whatever
+	// runs, the block at 0x112 - would otherwise carry whatever
 	// the builder's buffer last held, and the popup prints what it reads. The
 	// first 4 bytes are the length and command the builder has just written,
 	// so the zeroing starts after them.
@@ -504,14 +504,21 @@ Lobby::onInfo( Memento * i_pMemento, PACKET * i_pPacket )
 	memset( reinterpret_cast< char * >( pAck ) + sizeof( CPacket ), 0, sizeof( * pAck ) - sizeof( CPacket ) );
 	pAck->m_nIndex			= pPlayer->GetIndex();
 	//
-	// 517 carries a name and a record block, and nothing else: the character
-	// and result blocks the old 88-byte packet had are not in this layout. The
-	// client looks the name up in its own player records, so a packet without
-	// it prints a number where the name belongs - that was the garbage in the
-	// identity line. The record dwords are still sent as zero until they are
-	// known to be kills, deaths and headshots.
+	// 517 carries a name and a record block. The character and result blocks the
+	// old 88-byte packet had are not in this layout. The client looks the name up
+	// in its own player records, so a packet without it prints a number where the
+	// name belongs - that was the garbage in the identity line.
 	//
+	// The record line reads five counts: kills and deaths on the '%u / %u' pair
+	// line at 0x50 and 0x54, wins, losses and draws at 0x60, 0x64 and 0x68. The
+	// client adds the three and divides for both percentages itself, so only the
+	// counts are sent.
 	pAck->SetName( pPlayer->GetMemento()->GetStock().GetNick() );
+	pAck->m_nKill			= pPlayer->GetResult()->GetTotalResult()->m_nKill;
+	pAck->m_nDeath			= pPlayer->GetResult()->GetTotalResult()->m_nDeath;
+	pAck->m_nWin			= pPlayer->GetResult()->GetTotalResult()->m_nWin;
+	pAck->m_nLose			= pPlayer->GetResult()->GetTotalResult()->m_nLose;
+	pAck->m_nDraw			= pPlayer->GetResult()->GetTotalResult()->m_nDraw;
 
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
 }
