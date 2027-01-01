@@ -351,11 +351,11 @@ Lobby::onQuestRecord( Memento * i_pMemento, PACKET * i_pPacket )
 		// panels, the id group is the category. If they all land in Combat,
 		// the category comes from somewhere else and we have learned that.
 		//
-		const int			aQuestId[ 1 ]	= { 250200 };
-		const int			aSlot[ 1 ]		= { 1 };
+		const int			aQuestId[ 4 ]	= { 250100, 250108, 250150, 250226 };
+		const int			aSlot[ 4 ]		= { 1, 2, 3, 4 };
 		const int			nTarget			= 3;
 
-		for( int k = 0; k < 1; k ++ )
+		for( int k = 0; k < 4; k ++ )
 		{
 			Q::SN_MissionAssigned * pAssign = ::Packet::Builder::Build< Q::SN_MissionAssigned >();
 			ZeroPacket( pAssign, sizeof( Q::SN_MissionAssigned ) );
