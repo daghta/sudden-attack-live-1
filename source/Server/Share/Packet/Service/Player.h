@@ -1,5 +1,8 @@
 #pragma once
 
+#include <stddef.h>
+
+
 #ifdef _SERVER
 
 	#include "../../../Jolyo/NJean/Application/Packet.h"
@@ -35,13 +38,21 @@ struct SN_Enter
 {
 	enum					{ s_nCode = s_nPlayerCode + 0 };
 
-	typedef					::LogicObject::Player::Type
-							TYPE;
+	//
+	// EXPERIMENT, not the final layout. The deployed client reads the nickname
+	// at +0xd8, not at +0xc: its handler is a thunk at 0x10157637 into
+	// 0x1015c870, which loads the packet at 0x1015c899 and passes
+	// `lea edi,[esi+0xd8]` to the player record builder at 0x1015c8a7, and the
+	// builder copies it byte by byte into the record name at +0xb. A second
+	// string sits at +0x101. Everything between the captain flag and the
+	// nickname is unnamed here and sent as zero.
+	//
+	enum					{ s_nNickSize = 0x29 };
 
 	void					SetNick( const char * i_strNick )
 	{
 		int i;
-		for( i = 0; i < TYPE::s_nUserNick; i++ )
+		for( i = 0; i < s_nNickSize - 1; i++ )
 		{
 			m_strNick[ i ]	= i_strNick[ i ];
 			if( m_strNick[ i ] == '\0' )
@@ -49,9 +60,12 @@ struct SN_Enter
 				break;
 			}
 		}
-		m_strNick[ TYPE::s_nUserNick - 1 ] = '\0';
-
-		this->SetLength( sizeof( SN_Enter ) - ( TYPE::s_nUserNick - 1 - i ) );
+		for( ; i < s_nNickSize; i++ )
+		{
+			m_strNick[ i ]	= '\0';
+		}
+		m_byClanNul			= '\0';
+		this->SetLength( sizeof( SN_Enter ) );
 	}
 
 	int						m_nIndex;
@@ -59,10 +73,15 @@ struct SN_Enter
 	unsigned char			m_byTeam;
 	unsigned char			m_byState;
 	bool					m_bCaptain;
-
-	char					m_strNick[ TYPE::s_nUserNick ];
-
+	unsigned char			m_aReserved[ 0xd8 - 0xc ];
+	char					m_strNick[ s_nNickSize ];
+	unsigned char			m_byClanNul;
 };
+
+static_assert( sizeof( ::Packet::Service::Player::SN_Enter ) == 0x102,
+			   "SN_Enter is 0x102 bytes: the client reads the nickname at +0xd8" );
+static_assert( offsetof( ::Packet::Service::Player::SN_Enter, m_strNick ) == 0xd8,
+			   "SN_Enter::m_strNick must sit at +0xd8 - lea edi,[esi+0xd8] at 0x1015c8a7" );
 
 struct SN_Leave
 :	public					CPacket
