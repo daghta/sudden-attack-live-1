@@ -32,6 +32,9 @@
 #include "../../../IPlayer.h"
 #include "../StateDebug.h"
 #include "./ShopList.h"
+#include "../../../../Share/Packet/Service/Buddy.h"
+#include "../../../Buddy/BuddyMgr.h"
+#include "../../../Buddy/BuddyPresence.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {
