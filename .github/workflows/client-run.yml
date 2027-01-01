@@ -560,6 +560,19 @@ jobs:
           Copy-Item 'run/dbgwin.ps1' -Destination $run -Force
           Copy-Item 'run/libcomservice2/libcomservice2.dll' -Destination $run -Force
 
+          # goldeneye.dat travels with this branch so that a map block naming it
+          # has a file to load. It goes exactly where the block points: Level0 is
+          # "SA_Worlds\test\<name>", so the payload is
+          # game\sa_worlds\test\<name>.dat in the client tree. Staged here, at
+          # run time, rather than committed into the client archive.
+          if (Test-Path 'run/goldeneye.dat') {
+            $worlds = Join-Path $env:CLIENT_DIR 'unpack\SAREVO\game\sa_worlds\test'
+            New-Item -ItemType Directory -Force $worlds | Out-Null
+            Copy-Item 'run/goldeneye.dat' -Destination (Join-Path $worlds 'goldeneye.dat') -Force
+            Write-Host ("goldeneye.dat staged: {0} bytes -> {1}" -f (Get-Item 'run/goldeneye.dat').Length, (Join-Path $worlds 'goldeneye.dat'))
+            Write-Host ("sa_worlds\test now holds: " + ((Get-ChildItem $worlds -File | ForEach-Object { $_.Name }) -join ', '))
+          } else { Write-Host "no run/goldeneye.dat on this branch - nothing staged" }
+
           $dsn = "Data Source=$($env:SERVER_IP),1433;Initial Catalog=LOW_DB;User ID=sa;Password=$($env:SA_PASSWORD)"
           $config = @(
             '[SERVER]',
