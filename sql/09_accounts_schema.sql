@@ -440,7 +440,7 @@ BEGIN
             INSERT INTO dbo.GM_RESULT (user_no, user_exp, user_money, kill_cnt, death_cnt,
                                        h_kill_cnt, h_death_cnt, win_cnt, lose_cnt, draw_cnt,
                                        ipt_time, upt_time, level_no, max_kill_cnt, max_h_kill_cnt, user_rank)
-            VALUES (@game_no, 0, 5000, 0, 0, 0, 0, 0, 0, 0,
+            VALUES (@game_no, 0, 43210, 0, 0, 0, 0, 0, 0, 0,
                     SYSDATETIME(), SYSDATETIME(), 0, 0, 0, 0)
 
         -- ROUND-TRIP CHECK. The row the game will look up has to exist and has to
