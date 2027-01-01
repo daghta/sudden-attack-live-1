@@ -359,7 +359,9 @@ Lobby::onQuestRecord( Memento * i_pMemento, PACKET * i_pPacket )
 		pRecord->m_nCurrent			= 0;
 		pRecord->m_nTarget			= nTestTarget;
 		pRecord->m_nCurrent2		= 0;
-		ICASTER()->Cast( i_pMemento->GetPlayer(), pRecord );
+		// ISOLATION RUN: 722 only. The record is built but not sent, so this run
+		// can only show what the assignment packet alone does.
+		// ICASTER()->Cast( i_pMemento->GetPlayer(), pRecord );
 
 		STRING				strTest;
 		strTest.Printf( "Quest\tassignTest user=%s slot=%d id=%d target=%d\r\n",
