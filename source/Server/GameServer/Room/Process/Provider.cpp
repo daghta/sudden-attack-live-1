@@ -112,6 +112,16 @@ Provider::ChangeCaptain( IRoom * i_pRoom )
 	ICASTER()->Cast( pRoom->GetChannel()->GetLobby(), pNotiLobby );
 }
 
+// Instrumentation for the room player list: every SN_Enter this casts is
+// logged with the reader and the player it is about, so a two-client join can
+// be read from the server log alone instead of inferred from a frame.
+static void LogCastEnter( const char * i_szTo, const char * i_szAbout, int i_nCode )
+{
+	STRING strLog;
+	strLog.Printf( "Room\tcastEnter\tto=%s\tabout=%s\tpacket=%d\r\n", i_szTo, i_szAbout, i_nCode );
+	::Dispatcher::ICONSOLE()->Write( strLog );
+}
+
 void
 Provider::CastEnter( IPlayer * i_pPlayer, IRoom * i_pRoom )
 {
@@ -214,6 +224,9 @@ Provider::CastEnter( IPlayer * i_pPlayer, IRoom * i_pRoom )
 			pHost->SetNick( pHostPlayer->GetMemento()->GetStock().GetNick() );
 
 			ICASTER()->Cast( i_pPlayer, pHost );
+			LogCastEnter( i_pPlayer->GetMemento()->GetStock().GetNick(),
+						  pHostPlayer->GetMemento()->GetStock().GetNick(),
+						  P::SN_Enter::s_nCode );
 
 //			if( pHostPlayer->GetState() < IPlayer::E_STATE::PLAY_READY )
 			{
@@ -233,6 +246,9 @@ Provider::CastEnter( IPlayer * i_pPlayer, IRoom * i_pRoom )
 				pGuest->SetNick( i_pPlayer->GetMemento()->GetStock().GetNick() );
 
 				ICASTER()->Cast( pHostPlayer, pGuest );
+				LogCastEnter( pHostPlayer->GetMemento()->GetStock().GetNick(),
+							  i_pPlayer->GetMemento()->GetStock().GetNick(),
+							  P::SN_Enter::s_nCode );
 			}
 		}
 
