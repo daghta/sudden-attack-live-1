@@ -54,6 +54,12 @@ public:
 	//
 	void					onBuddySync( Memento * i_pMemento );
 	void					onBuddyOffline( Memento * i_pMemento );
+	//
+	// answered from Player::Provider::OnResponse, not from a state: the
+	// friend queries are issued in the lobby and answered after the player
+	// has moved on, so a state's OnResponse would drop them.
+	//
+	void					onBuddyResponse( Memento * i_pMemento, int i_nCode, int i_nRtn, const char * i_pRows, const char * i_strBuddyNo, const char * i_strBuddyNick, int i_nAccept );
 
 private:
 	typedef					::LogicObject::Player::Type::E_TEAM
@@ -98,7 +104,6 @@ private:
 	void					onBuddyAdd( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onBuddyInviteAck( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onBuddyRemove( Memento * i_pMemento, PACKET * i_pPacket );
-	void					onBuddyResponse( Memento * i_pMemento, int i_nCode, int i_nRtn, const char * i_pRows, const char * i_strBuddyNo, const char * i_strBuddyNick, int i_nAccept );
 	void					sendBuddyList( Memento * i_pMemento, const char * i_pRows );
 	void					notifyBuddyPresence( Memento * i_pMemento, const char * i_pRows, unsigned short i_nStatus );
 	void					sendBuddyResult( IPlayer * i_pPlayer, unsigned char i_byResult, const char * i_strName );

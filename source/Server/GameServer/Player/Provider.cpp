@@ -28,6 +28,7 @@
 #include "../../Share/Packet/Service/Player.h"
 
 #include "../Query.h"
+#include "../Buddy/BuddyMgr.h"
 #include "../NoneResponser/OnAchievement.h"
 #include "../../Dispatcher/IQuery.h"
 #include "../../Dispatcher/IConsole.h"
@@ -159,6 +160,65 @@ Provider::OnResponse( IQUERY * i_pQuery )
 
 	default :
 		break;
+	}
+
+
+	//
+	// The friend answers have the same shape as the two above: they are
+	// issued from the lobby and come back after the player has moved on - to
+	// a room, into a match, or out of the server - so a state's OnResponse
+	// would drop them as "query in the wrong state" exactly like the
+	// achievements did. They are read here and handed to the lobby, which
+	// owns the friend records.
+	//
+	{
+		int				nBuddyCode	= (int)i_pQuery->GetCode();
+
+		if( nBuddyCode >= (int)::GameServer::Buddy::E_QUERY::REQ_LIST
+		 && nBuddyCode <= (int)::GameServer::Buddy::E_QUERY::REQ_DEL )
+		{
+			int			nRtn		= -99;
+			const char * pRows		= NULL;
+			const char * pBuddyNo	= NULL;
+			const char * pBuddyNick	= NULL;
+			int			nAccept		= 0;
+
+			try
+			{
+				nRtn			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_sp_rtn" ) );
+				if( nRtn == 0 )
+				{
+					pRows		= IQUERY::IRESPONSER()->ReadRawString( i_pQuery, STRING( "@o_result_str" ) );
+				}
+				//
+				// the client names a player only by nickname, so the database
+				// resolves it and hands back the user number as an output.
+				//
+				if( nBuddyCode == (int)::GameServer::Buddy::E_QUERY::REQ_ADD
+				 || nBuddyCode == (int)::GameServer::Buddy::E_QUERY::REQ_ACCEPT
+				 || nBuddyCode == (int)::GameServer::Buddy::E_QUERY::REQ_DEL )
+				{
+					pBuddyNo	= IQUERY::IRESPONSER()->ReadRawString( i_pQuery, STRING( "@o_target_user_no" ) );
+					pBuddyNick	= IQUERY::IRESPONSER()->ReadRawString( i_pQuery, STRING( "@o_target_nick" ) );
+				}
+				if( nBuddyCode == (int)::GameServer::Buddy::E_QUERY::REQ_ACCEPT )
+				{
+					nAccept		= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_accept" ) );
+				}
+			}
+			catch( ... )
+			{
+				nRtn			= -99;
+			}
+
+			if( i_pQuery->GetResult() == IQUERY::E_RESULT::FAIL )
+			{
+				nRtn			= -99;
+			}
+
+			LOBBY()->onBuddyResponse( m_pMemento, nBuddyCode, nRtn, pRows, pBuddyNo, pBuddyNick, nAccept );
+			return;
+		}
 	}
 
 	m_pMemento->GetState()->OnResponse( m_pMemento, i_pQuery );
