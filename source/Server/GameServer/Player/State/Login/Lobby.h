@@ -2,6 +2,7 @@
 
 #include "../../IState.h"
 #include "../../../IPlayer.h"
+#include "../../../../Share/Packet/Service/Buddy.h"
 
 namespace GameServer {
 class IRoom;
@@ -46,6 +47,20 @@ public:
 	// the command was a shop command.
 	CBOOL					OnItemPacket( Memento * i_pMemento, PACKET * i_pPacket );
 
+	//
+	// the friend list is pushed from Ready::onJoin, after the state is LOBBY,
+	// and the offline notice comes from Provider::LogoutProcess, because the
+	// client has no message to ask for its list (see Buddy.h).
+	//
+	void					onBuddySync( Memento * i_pMemento );
+	void					onBuddyOffline( Memento * i_pMemento );
+	//
+	// answered from Player::Provider::OnResponse, not from a state: the
+	// friend queries are issued in the lobby and answered after the player
+	// has moved on, so a state's OnResponse would drop them.
+	//
+	void					onBuddyResponse( Memento * i_pMemento, int i_nCode, int i_nRtn, const char * i_pRows, const char * i_strBuddyNo, const char * i_strBuddyNick, int i_nAccept );
+
 private:
 	typedef					::LogicObject::Player::Type::E_TEAM
 							E_TEAM;
@@ -85,6 +100,19 @@ private:
 	void					onClanName( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onClanSearch( Memento * i_pMemento, PACKET * i_pPacket );
 	void					castClanInfo( Memento * i_pMemento );
+
+	void					onBuddyAdd( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onBuddyInviteAck( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onBuddyRemove( Memento * i_pMemento, PACKET * i_pPacket );
+	void					sendBuddyList( Memento * i_pMemento, const char * i_pRows );
+	void					notifyBuddyPresence( Memento * i_pMemento, const char * i_pRows, unsigned short i_nStatus );
+	void					sendBuddyResult( IPlayer * i_pPlayer, unsigned char i_byResult, const char * i_strName );
+	void					sendBuddyInvite( IPlayer * i_pPlayer, const char * i_strName );
+	void					sendBuddyStatus( IPlayer * i_pPlayer, const char * i_strName, int i_nResult, int i_nIndex, unsigned short i_nStatus );
+	void					sendBuddyRemoveResult( IPlayer * i_pPlayer, unsigned char i_byResult, const char * i_strName );
+	void					clearBuddyUnknowns( ::Packet::Service::Buddy::SN_Buddy * io_pRow );
+	IPlayer *				findBuddyPlayer( const char * i_strUserNo );
+	bool					isBuddyOnline( const char * i_strUserNo );
 
 };
 static inline				Lobby *

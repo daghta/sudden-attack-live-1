@@ -32,6 +32,9 @@
 #include "../../../IPlayer.h"
 #include "../StateDebug.h"
 #include "./ShopList.h"
+#include "../../../../Share/Packet/Service/Buddy.h"
+#include "../../../Buddy/BuddyMgr.h"
+#include "../../../Buddy/BuddyPresence.h"
 
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {
@@ -105,6 +108,18 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 
 	case I::CQ_Buy::s_nCode :
 		this->onBuyItem( i_pMemento, i_pPacket );
+		break;
+
+	case ::Packet::Service::Buddy::CQ_Add::s_nCode :
+		this->onBuddyAdd( i_pMemento, i_pPacket );
+		break;
+
+	case ::Packet::Service::Buddy::CQ_InviteAck::s_nCode :
+		this->onBuddyInviteAck( i_pMemento, i_pPacket );
+		break;
+
+	case ::Packet::Service::Buddy::CQ_Remove::s_nCode :
+		this->onBuddyRemove( i_pMemento, i_pPacket );
 		break;
 
 	default :
@@ -1571,6 +1586,519 @@ Lobby::onBuyItem( Memento * i_pMemento, PACKET * i_pPacket )
 				   nIndex, pReq->m_nPeriod, llPrice,
 				   static_cast< int >( eResult ), pResult->m_llMoney, szWhy );
 	::Dispatcher::ICONSOLE()->Write( strLog );
+}
+
+
+//
+// ---- friends ---------------------------------------------------------------
+//
+// The revo client's friend protocol is in Share/Packet/Service/Buddy.h, with
+// the client address behind every field. The short version:
+//
+//   561  client -> server   add by nickname
+//   564  client -> server   answer to an invite, 1 accept, 0 decline
+//   566  client -> server   remove by nickname
+//   560  server -> client   empty the list
+//   525  server -> client   one friend record
+//   562  server -> client   "wants to add you as a Buddy"
+//   563  server -> client   result of an add
+//   565  server -> client   a friend changed, or an invite was declined
+//   567  server -> client   result of a remove
+//
+// Presence is not stored. It is read from the player container when a record
+// is sent, so a friend is online exactly when he is connected, and the list is
+// right even after a restart.
+//
+// The client never asks for the list: it has no message for it. 560 and the
+// 525 rows are pushed by Ready::onJoin once the player is in the lobby.
+//
+
+IPlayer *
+Lobby::findBuddyPlayer( const char * i_strUserNo )
+{
+	typedef					String< ::LogicObject::Player::Type::s_nUserNo >
+							USERNO;
+
+	if( i_strUserNo == NULL || i_strUserNo[ 0 ] == '\0' )
+	{
+		return NULL;
+	}
+	return IPlayer::ICONTAINER()->FindUserNo( USERNO( i_strUserNo ) );
+}
+
+bool
+Lobby::isBuddyOnline( const char * i_strUserNo )
+{
+	return ( this->findBuddyPlayer( i_strUserNo ) != NULL );
+}
+
+//
+// The fields the client reads into its friend entry but never names are sent
+// as zero, not filled with a guess. See Buddy.h.
+//
+void
+Lobby::clearBuddyUnknowns( ::Packet::Service::Buddy::SN_Buddy * io_pRow )
+{
+	int						i;
+
+	io_pRow->m_byPad0[ 0 ]	= 0;
+	io_pRow->m_byPad0[ 1 ]	= 0;
+	io_pRow->m_nField38		= 0;
+	io_pRow->m_nField3c		= 0;
+	io_pRow->m_nField40		= 0;
+	io_pRow->m_nField44		= 0;
+	io_pRow->m_nField48		= 0;
+	io_pRow->m_nField4c		= 0;
+	for( i = 0; i < (int)sizeof( io_pRow->m_strClan ); i++ )
+	{
+		io_pRow->m_strClan[ i ]	= 0;
+	}
+	io_pRow->m_byPad1		= 0;
+	io_pRow->m_byFlag		= 0;
+	io_pRow->m_byTail[ 0 ]	= 0;
+	io_pRow->m_byTail[ 1 ]	= 0;
+}
+
+void
+Lobby::sendBuddyResult( IPlayer * i_pPlayer, unsigned char i_byResult, const char * i_strName )
+{
+	namespace				B = ::Packet::Service::Buddy;
+
+	B::SN_AddResult * pAck	= ::Packet::Builder::Build< B::SN_AddResult >();
+	pAck->m_byResult		= i_byResult;
+	::GameServer::Buddy::CopyField( pAck->m_strName, i_strName, B::s_nNameLen );
+
+	ICASTER()->Cast( i_pPlayer, pAck );
+}
+
+void
+Lobby::sendBuddyInvite( IPlayer * i_pPlayer, const char * i_strName )
+{
+	namespace				B = ::Packet::Service::Buddy;
+
+	B::SN_Invite * pNoti	= ::Packet::Builder::Build< B::SN_Invite >();
+	::GameServer::Buddy::CopyField( pNoti->m_strName, i_strName, B::s_nNameLen );
+
+	ICASTER()->Cast( i_pPlayer, pNoti );
+}
+
+void
+Lobby::sendBuddyStatus( IPlayer * i_pPlayer, const char * i_strName, int i_nResult, int i_nIndex, unsigned short i_nStatus )
+{
+	namespace				B = ::Packet::Service::Buddy;
+
+	B::SN_BuddyStatus * pNoti = ::Packet::Builder::Build< B::SN_BuddyStatus >();
+	pNoti->m_nResult		= i_nResult;
+	pNoti->m_nIndex			= i_nIndex;
+	pNoti->m_nStatus		= i_nStatus;
+	pNoti->m_byPad0[ 0 ]	= 0;
+	pNoti->m_byPad0[ 1 ]	= 0;
+	::GameServer::Buddy::CopyField( pNoti->m_strName, i_strName, B::s_nNameLen );
+
+	ICASTER()->Cast( i_pPlayer, pNoti );
+}
+
+void
+Lobby::sendBuddyRemoveResult( IPlayer * i_pPlayer, unsigned char i_byResult, const char * i_strName )
+{
+	namespace				B = ::Packet::Service::Buddy;
+
+	B::SN_RemoveResult * pAck = ::Packet::Builder::Build< B::SN_RemoveResult >();
+	int						i;
+
+	pAck->m_byResult		= i_byResult;
+	for( i = 0; i < (int)sizeof( pAck->m_byPad0 ); i++ )
+	{
+		pAck->m_byPad0[ i ]	= 0;
+	}
+	::GameServer::Buddy::CopyField( pAck->m_strName, i_strName, B::s_nNameLen );
+
+	ICASTER()->Cast( i_pPlayer, pAck );
+}
+
+void
+Lobby::sendBuddyList( Memento * i_pMemento, const char * i_pRows )
+{
+	namespace				B = ::Packet::Service::Buddy;
+	namespace				F = ::GameServer::Buddy;
+
+	F::Friend				stFriends[ F::s_nMaxFriends ];
+	int						nCount;
+	int						i;
+
+	nCount					= F::ParseRows( i_pRows, stFriends, F::s_nMaxFriends );
+
+	B::SN_ListReset * pReset = ::Packet::Builder::Build< B::SN_ListReset >();
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pReset );
+
+	for( i = 0; i < nCount; i++ )
+	{
+		B::SN_Buddy * pRow	= ::Packet::Builder::Build< B::SN_Buddy >();
+
+		pRow->m_nResult		= 0;
+		pRow->m_nIndex		= i;
+		pRow->m_nStatus		= this->isBuddyOnline( stFriends[ i ].szUserNo ) ? 1 : 0;
+		F::CopyField( pRow->m_strName, stFriends[ i ].szNick, B::s_nNameLen );
+		this->clearBuddyUnknowns( pRow );
+
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pRow );
+	}
+}
+
+void
+Lobby::notifyBuddyPresence( Memento * i_pMemento, const char * i_pRows, unsigned short i_nStatus )
+{
+	namespace				F = ::GameServer::Buddy;
+
+	F::Friend				stList[ F::s_nMaxFriends ];
+	int						nCount;
+	int						i;
+
+	STRING					strMine( i_pMemento->GetStock().GetNick() );
+
+	nCount					= F::ParseRows( i_pRows, stList, F::s_nMaxFriends );
+
+	for( i = 0; i < nCount; i++ )
+	{
+		IPlayer * pTarget	= this->findBuddyPlayer( stList[ i ].szUserNo );
+		if( pTarget == NULL )
+		{
+			continue;
+		}
+		this->sendBuddyStatus( pTarget, strMine.GetCSTR(), 0, 0, i_nStatus );
+	}
+}
+
+//
+// Ask the database for the list and for the players who have this one as a
+// friend. Both are answered in onBuddyResponse.
+//
+void
+Lobby::onBuddySync( Memento * i_pMemento )
+{
+	// E_QUERY is a struct holding an enum, not a namespace, so a namespace
+	// alias to it is not a constant expression in a case label. The cases below
+	// name the enumerators in full instead.
+
+	try
+	{
+		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( ::GameServer::Buddy::E_QUERY::REQ_LIST );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_BUDDY_LIST_R" ) );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
+
+		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+	}
+	catch( ... )
+	{
+	}
+
+	try
+	{
+		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( ::GameServer::Buddy::E_QUERY::REQ_WATCH );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_BUDDY_WATCH_R" ) );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
+
+		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+	}
+	catch( ... )
+	{
+	}
+}
+
+//
+// The player is leaving. Provider::LogoutProcess calls this, which is the one
+// place every state's OnClose funnels through, so a player who quits from a
+// match tells his friends exactly like one who quits from the lobby.
+//
+// No query here: who has this player as a friend was cached when he came
+// online, and a query started while the session is torn down has no state left
+// to answer into.
+//
+void
+Lobby::onBuddyOffline( Memento * i_pMemento )
+{
+	namespace				P = ::GameServer::Buddy;
+
+	P::Watcher				stWatchers[ P::s_nMaxFriends ];
+	STRING					strMine( i_pMemento->GetStock().GetNick() );
+	const char *			pMine	= strMine.GetCSTR();
+	const char *			pUserNo	= i_pMemento->GetUserNo().GetCSTR();
+	int						nCount;
+	int						i;
+
+	nCount					= P::GetWatchers( pUserNo, stWatchers, P::s_nMaxFriends );
+
+	for( i = 0; i < nCount; i++ )
+	{
+		IPlayer * pTarget	= this->findBuddyPlayer( stWatchers[ i ].szOwner );
+		if( pTarget == NULL )
+		{
+			continue;
+		}
+		this->sendBuddyStatus( pTarget, pMine, 0, 0, 0 );
+	}
+
+	P::ClearWatchers( pUserNo );
+}
+
+//
+// 561. The client sends a nickname; the database resolves it, so the server
+// never has to guess a user number from a name.
+//
+void
+Lobby::onBuddyAdd( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				B = ::Packet::Service::Buddy;
+
+	char					szName[ B::s_nNameLen ];
+	STRING					strMine( i_pMemento->GetStock().GetNick() );
+
+	B::CopyName( i_pPacket, szName, sizeof( szName ) );
+	if( szName[ 0 ] == '\0' )
+	{
+		return;
+	}
+	if( strcmp( szName, strMine.GetCSTR() ) == 0 )
+	{
+		return;
+	}
+
+	try
+	{
+		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( ::GameServer::Buddy::E_QUERY::REQ_ADD );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_BUDDY_ADD" ) );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_nick" ), STRING( szName ), TRUE, 40 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_target_user_no" ), STRING( "" ), FALSE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_target_nick" ), STRING( "" ), FALSE, 40 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
+
+		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+	}
+	catch( ... )
+	{
+		//
+		// "Error: Failed to send Buddy request."
+		//
+		this->sendBuddyResult( i_pMemento->GetPlayer(), 8, szName );
+	}
+}
+
+//
+// 564. The answer to the popup the client showed on 562.
+//
+void
+Lobby::onBuddyInviteAck( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				B = ::Packet::Service::Buddy;
+
+	B::CQ_InviteAck * pReq	= static_cast< B::CQ_InviteAck * >( i_pPacket );
+	char					szName[ B::s_nNameLen ];
+
+	B::CopyName( i_pPacket, szName, sizeof( szName ) );
+	if( szName[ 0 ] == '\0' )
+	{
+		return;
+	}
+
+	try
+	{
+		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( ::GameServer::Buddy::E_QUERY::REQ_ACCEPT );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_BUDDY_ACCEPT" ) );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_nick" ), STRING( szName ), TRUE, 40 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_accept" ), (int)pReq->m_byAccept, TRUE );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_target_user_no" ), STRING( "" ), FALSE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_target_nick" ), STRING( "" ), FALSE, 40 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_accept" ), 0, FALSE );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
+
+		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+	}
+	catch( ... )
+	{
+	}
+}
+
+//
+// 566. The client already dropped the row from its own list before sending
+// this, so an answer is what puts the two ends back in agreement.
+//
+void
+Lobby::onBuddyRemove( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				B = ::Packet::Service::Buddy;
+
+	char					szName[ B::s_nNameLen ];
+
+	B::CopyName( i_pPacket, szName, sizeof( szName ) );
+	if( szName[ 0 ] == '\0' )
+	{
+		return;
+	}
+
+	try
+	{
+		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( ::GameServer::Buddy::E_QUERY::REQ_DEL );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_BUDDY_DEL" ) );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_nick" ), STRING( szName ), TRUE, 40 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_target_user_no" ), STRING( "" ), FALSE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_target_nick" ), STRING( "" ), FALSE, 40 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), 0, FALSE );
+
+		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+	}
+	catch( ... )
+	{
+	}
+}
+
+//
+// The answers. i_strBuddyNo is the player the database resolved from the
+// nickname, so a notification can reach him even though the client only knows
+// names.
+//
+void
+Lobby::onBuddyResponse( Memento * i_pMemento, int i_nCode, int i_nRtn, const char * i_pRows, const char * i_strBuddyNo, const char * i_strBuddyNick, int i_nAccept )
+{
+
+	STRING					strMine( i_pMemento->GetStock().GetNick() );
+	const char *			pNick	= ( i_strBuddyNick != NULL ) ? i_strBuddyNick : "";
+	const char *			pMine	= strMine.GetCSTR();
+	IPlayer *				pTarget;
+
+	switch( i_nCode )
+	{
+	case ::GameServer::Buddy::E_QUERY::REQ_LIST :
+		{
+			if( i_nRtn != 0 || i_pRows == NULL )
+			{
+				break;
+			}
+			this->sendBuddyList( i_pMemento, i_pRows );
+		}
+		break;
+
+	case ::GameServer::Buddy::E_QUERY::REQ_WATCH :
+		{
+			if( i_nRtn != 0 || i_pRows == NULL )
+			{
+				break;
+			}
+			this->notifyBuddyPresence( i_pMemento, i_pRows, 1 );
+			::GameServer::Buddy::SetWatchers( i_pMemento->GetUserNo().GetCSTR(), i_pRows );
+		}
+		break;
+
+	case ::GameServer::Buddy::E_QUERY::REQ_ADD :
+		{
+			//
+			// every code the database can return has a sentence in the
+			// client's own GameText.xml, so the player always reads why.
+			//
+			switch( i_nRtn )
+			{
+			case 0 :
+				this->sendBuddyResult( i_pMemento->GetPlayer(), 0, pNick );
+
+				pTarget		= this->findBuddyPlayer( i_strBuddyNo );
+				if( pTarget != NULL )
+				{
+					this->sendBuddyInvite( pTarget, pMine );
+				}
+				break;
+
+			case -1 :	// "Error: User not found."
+				this->sendBuddyResult( i_pMemento->GetPlayer(), 1, pNick );
+				break;
+
+			case -2 :	// "You are already Buddy with this user."
+				this->sendBuddyResult( i_pMemento->GetPlayer(), 2, pNick );
+				break;
+
+			case -3 :	// "Please wait a few seconds before sending another invite."
+				this->sendBuddyResult( i_pMemento->GetPlayer(), 7, pNick );
+				break;
+
+			case -4 :	// "You cannot add yourself as a Buddy."
+				this->sendBuddyResult( i_pMemento->GetPlayer(), 3, pNick );
+				break;
+
+			case -5 :	// "You can't have more than 50 buddies."
+				this->sendBuddyResult( i_pMemento->GetPlayer(), 4, pNick );
+				break;
+
+			default :	// "Error: Failed to send Buddy request."
+				this->sendBuddyResult( i_pMemento->GetPlayer(), 8, pNick );
+				break;
+			}
+		}
+		break;
+
+	case ::GameServer::Buddy::E_QUERY::REQ_ACCEPT :
+		{
+			if( i_nRtn == -99 )
+			{
+				this->sendBuddyResult( i_pMemento->GetPlayer(), 8, pNick );
+				break;
+			}
+			if( i_nRtn != 0 )
+			{
+				break;
+			}
+
+			pTarget			= this->findBuddyPlayer( i_strBuddyNo );
+
+			if( i_nAccept == 1 )
+			{
+				this->sendBuddyStatus( i_pMemento->GetPlayer(), pNick, 0, 0, this->isBuddyOnline( i_strBuddyNo ) ? 1 : 0 );
+				if( pTarget != NULL )
+				{
+					this->sendBuddyStatus( pTarget, pMine, 0, 0, 1 );
+				}
+			}
+			else if( pTarget != NULL )
+			{
+				//
+				// -1 in the result field is what makes the client print
+				// "doesn't want to be your Buddy" (CShell.dll 0x1015dcdf).
+				//
+				this->sendBuddyStatus( pTarget, pMine, -1, 0, 0 );
+			}
+		}
+		break;
+
+	case ::GameServer::Buddy::E_QUERY::REQ_DEL :
+		{
+			if( i_nRtn == 0 )
+			{
+				this->sendBuddyRemoveResult( i_pMemento->GetPlayer(), 0, pNick );
+
+				pTarget		= this->findBuddyPlayer( i_strBuddyNo );
+				if( pTarget != NULL )
+				{
+					this->sendBuddyRemoveResult( pTarget, 0, pMine );
+				}
+			}
+			else if( i_nRtn == -1 )
+			{
+				this->sendBuddyRemoveResult( i_pMemento->GetPlayer(), 1, pNick );
+			}
+			else if( i_nRtn == -2 )
+			{
+				this->sendBuddyRemoveResult( i_pMemento->GetPlayer(), 2, pNick );
+			}
+		}
+		break;
+
+	default :
+		break;
+	}
 }
 
 } /* Login */
