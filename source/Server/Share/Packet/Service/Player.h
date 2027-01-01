@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stddef.h>	// offsetof, for the static_assert pins below
+
 #ifdef _SERVER
 
 	#include "../../../Jolyo/NJean/Application/Packet.h"
@@ -35,13 +37,48 @@ struct SN_Enter
 {
 	enum					{ s_nCode = s_nPlayerCode + 0 };
 
-	typedef					::LogicObject::Player::Type
-							TYPE;
+	//
+	// Field order taken from the deployed client, opcode 500. Its handler is a
+	// thunk at 0x10157637 (`push edi; call 0x1015c870`); that callee loads the
+	// packet with `mov esi,[ebp+8]` at 0x1015c899 and reads exactly these
+	// offsets: dword +0x4 (0x1015c900), byte +0x8, +0x9, +0xa, +0xb
+	// (0x1015c8f4, 0x1015c8ee, 0x1015c8e9, 0x1015c8e4), dwords +0x10, +0x14,
+	// +0x18, +0x1c, +0x20 (0x1015c8c6..0x1015c8ba), dwords +0x28, +0x2c
+	// (0x1015c8cc, 0x1015c8c9), dwords +0x40, +0x44, +0x48 (0x1015c8e1,
+	// 0x1015c8de, 0x1015c8d2), dwords +0x50, +0x54, +0x58, +0x5c (0x1015c8db,
+	// 0x1015c8d8, 0x1015c8d5, 0x1015c8cf), dwords +0x6c, +0x70 (0x1015c8fc,
+	// 0x1015c8f9), a pointer taken to +0xac (0x1015c915), a byte at +0xd5
+	// (0x1015c8b2), a pointer taken to +0xd8 (0x1015c8a7) and a pointer taken to
+	// +0x101 (0x1015c8a1).
+	//
+	// The nickname is the string at +0xd8, not the old +0xc: the callee pushes
+	// that pointer at 0x1015c8ff and the player-record builder at 0x10099740
+	// copies it byte by byte into its record at +0xb (loop 0x10099800..0x1009980b).
+	// The string at +0x101 is copied into the same record at +0x34
+	// (loop 0x10099814..0x1009981f). Both are NUL terminated.
+	//
+	// The two 41-byte fields at 0xac and 0xd8 are exactly 0x29 bytes apart, and
+	// 41 is the game's own nick size (LogicObject::Player::Type::s_nUserNick),
+	// which is why they are sized that way here. Everything between +0xc and
+	// +0xab is unread by name but holds the dwords the client reads above, so it
+	// stays a reserved block rather than being invented as fields.
+	//
+	int						m_nIndex;				// 0x04  client dword
+	unsigned char			m_byGrade;				// 0x08  client byte
+	unsigned char			m_byTeam;				// 0x09  client byte
+	unsigned char			m_byState;				// 0x0a  client byte
+	bool					m_bCaptain;				// 0x0b  client byte
+	unsigned char			m_byReserved0C[ 0xa0 ];	// 0x0c..0xab, dwords read at 0x10..0x70
+	unsigned char			m_szReservedAC[ 41 ];	// 0xac..0xd4, pointer taken at 0x1015c915
+	unsigned char			m_byReservedD5;			// 0xd5
+	unsigned char			m_byReservedD6[ 2 ];	// 0xd6..0xd7
+	char					m_strNick[ 41 ];		// 0xd8..0x100, copied into record+0xb
+	char					m_szTail[ 1 ];			// 0x101, copied into record+0x34, variable length
 
 	void					SetNick( const char * i_strNick )
 	{
 		int i;
-		for( i = 0; i < TYPE::s_nUserNick; i++ )
+		for( i = 0; i < 41; i ++ )
 		{
 			m_strNick[ i ]	= i_strNick[ i ];
 			if( m_strNick[ i ] == '\0' )
@@ -49,20 +86,27 @@ struct SN_Enter
 				break;
 			}
 		}
-		m_strNick[ TYPE::s_nUserNick - 1 ] = '\0';
+		m_strNick[ 40 ]		= '\0';
 
-		this->SetLength( sizeof( SN_Enter ) - ( TYPE::s_nUserNick - 1 - i ) );
+		//
+		// The client reads +0x101 unconditionally, so the packet is never sent
+		// shorter than this struct: an empty tail keeps it at sizeof( SN_Enter ),
+	// which is 0x104 - 0x101 for the tail byte plus 2 bytes of tail padding.
+		//
+		m_szTail[ 0 ]		= '\0';
+
+		this->SetLength( sizeof( SN_Enter ) );
 	}
-
-	int						m_nIndex;
-	unsigned char			m_byGrade;
-	unsigned char			m_byTeam;
-	unsigned char			m_byState;
-	bool					m_bCaptain;
-
-	char					m_strNick[ TYPE::s_nUserNick ];
-
 };
+
+static_assert( sizeof( ::Packet::Service::Player::SN_Enter ) == 0x104,
+			   "SN_Enter must be 0x104 bytes: 0x101 is the last byte the client reads, and the struct pads to 4" );
+static_assert( offsetof( ::Packet::Service::Player::SN_Enter, m_strNick ) == 0xd8,
+			   "SN_Enter::m_strNick must sit at 0xd8 - client 0x1015c8a7/0x1015c8ff" );
+static_assert( offsetof( ::Packet::Service::Player::SN_Enter, m_szTail ) == 0x101,
+			   "SN_Enter::m_szTail must sit at 0x101 - client 0x1015c8a1" );
+static_assert( offsetof( ::Packet::Service::Player::SN_Enter, m_byReservedD5 ) == 0xd5,
+			   "SN_Enter byte at 0xd5 - client 0x1015c8b2" );
 
 struct SN_Leave
 :	public					CPacket
@@ -362,16 +406,59 @@ struct SN_Info
 {
 	enum					{ s_nCode = s_nPlayerCode + 17 };
 
-	typedef					::LogicObject::Player::Result
-							RESULT;
-	typedef					::LogicObject::Player::Character
-							CHARACTER;
-
-	int						m_nIndex;
-	CHARACTER				m_stRed;
-	CHARACTER				m_stBlue;
-	RESULT					m_stResult;
+	//
+	// Layout taken from the deployed client, opcode 517. The handler is a thunk
+	// at 0x10159053 (`push edi; call 0x10160cb0`); the callee takes the packet
+	// with `mov edi,[ebp+8]` at 0x10160cce and never reassigns edi.
+	//
+	// FIRST IT CHECKS THE SIZE: `mov eax,0x130` / `cmp word ptr [edi],ax` at
+	// 0x10160cd1..0x10160cd6, bailing to 0x10160e6d on any other length. So the
+	// client discards an SN_Info that is not exactly 0x130 bytes, which is what
+	// our old 88-byte struct was doing on every send.
+	//
+	// Reads on the packet, all edi-relative:
+	//   0x04  dword  0x10160cdf        (index)
+	//   0x08  byte   0x10160d68
+	//   0x14  byte   0x10160d57
+	//   0x20  pointer taken at 0x10160d14 - the sub-struct below
+	//   0xe5  byte   0x10160d0d
+	//   0xe8  pointer taken at 0x10160cee and 0x10160d4d - a string
+	//   0x127 byte   0x10160d8f
+	//   0x128 pointer taken at 0x10160d20 and 0x10160dd9 - a string
+	//
+	// The sub-struct at 0x20 is reached through `lea esi,[edi+0x20]` and read at
+	// esi+0x18, +0x1c (dwords), esi+0x30, +0x34, +0x38, +0x40, +0x44, +0x48,
+	// +0x60, +0x64, +0x68, +0x6c, +0x70 (dwords), esi+0x74 (byte) and pointers
+	// taken at esi+0x76, esi+0x86 and esi+0x9c - absolute 0x38, 0x3c, 0x50, 0x54,
+	// 0x58, 0x60, 0x64, 0x68, 0x80, 0x84, 0x88, 0x8c, 0x90, 0x94, 0x96, 0xa6,
+	// 0xbc. There is no backward jump anywhere in the handler, so it is one fixed
+	// record, not a repeated array: no stride applies.
+	//
+	// What the fields MEAN is not established, so nothing is named beyond the
+	// index. Every other byte is a named reserved array stating the offset range
+	// it holds. Fill them in only from evidence.
+	//
+	int						m_nIndex;					// 0x04  client dword
+	unsigned char			m_byReserved08[ 0x0c ];		// 0x08..0x13
+	unsigned char			m_byReserved14;				// 0x14  client byte
+	unsigned char			m_byReserved15[ 0x0b ];		// 0x15..0x1f
+	unsigned char			m_byRecord20[ 0x9d ];		// 0x20..0xbc  sub-struct, reads listed above
+	unsigned char			m_byReservedBD[ 0x28 ];		// 0xbd..0xe4
+	unsigned char			m_byReservedE5;				// 0xe5  client byte
+	unsigned char			m_byReservedE6[ 2 ];		// 0xe6..0xe7
+	char					m_szReservedE8[ 0x3f ];		// 0xe8..0x126  string, pointer taken at 0x10160cee
+	unsigned char			m_byReserved127;			// 0x127 client byte
+	char					m_szReserved128[ 8 ];		// 0x128..0x12f string, pointer taken at 0x10160d20
 };
+
+static_assert( sizeof( ::Packet::Service::Player::SN_Info ) == 0x130,
+			   "SN_Info must be exactly 0x130 bytes - client 0x10160cd6 discards any other length" );
+static_assert( offsetof( ::Packet::Service::Player::SN_Info, m_byRecord20 ) == 0x20,
+			   "SN_Info sub-struct must start at 0x20 - client 0x10160d14" );
+static_assert( offsetof( ::Packet::Service::Player::SN_Info, m_szReservedE8 ) == 0xe8,
+			   "SN_Info string must start at 0xe8 - client 0x10160cee" );
+static_assert( offsetof( ::Packet::Service::Player::SN_Info, m_szReserved128 ) == 0x128,
+			   "SN_Info second string must start at 0x128 - client 0x10160d20" );
 
 struct SN_Result
 :	public					CPacket
