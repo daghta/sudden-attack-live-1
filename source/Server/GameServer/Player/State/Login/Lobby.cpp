@@ -1776,7 +1776,9 @@ Lobby::notifyBuddyPresence( Memento * i_pMemento, const char * i_pRows, unsigned
 void
 Lobby::onBuddySync( Memento * i_pMemento )
 {
-	namespace				E = ::GameServer::Buddy::E_QUERY;
+	// E_QUERY is a struct holding an enum, not a namespace, so a namespace
+	// alias to it is not a constant expression in a case label. The cases below
+	// name the enumerators in full instead.
 
 	try
 	{
@@ -1976,7 +1978,7 @@ Lobby::onBuddyResponse( Memento * i_pMemento, int i_nCode, int i_nRtn, const cha
 
 	switch( i_nCode )
 	{
-	case E::REQ_LIST :
+	case ::GameServer::Buddy::E_QUERY::REQ_LIST :
 		{
 			if( i_nRtn != 0 || i_pRows == NULL )
 			{
@@ -1986,7 +1988,7 @@ Lobby::onBuddyResponse( Memento * i_pMemento, int i_nCode, int i_nRtn, const cha
 		}
 		break;
 
-	case E::REQ_WATCH :
+	case ::GameServer::Buddy::E_QUERY::REQ_WATCH :
 		{
 			if( i_nRtn != 0 || i_pRows == NULL )
 			{
@@ -1997,7 +1999,7 @@ Lobby::onBuddyResponse( Memento * i_pMemento, int i_nCode, int i_nRtn, const cha
 		}
 		break;
 
-	case E::REQ_ADD :
+	case ::GameServer::Buddy::E_QUERY::REQ_ADD :
 		{
 			//
 			// every code the database can return has a sentence in the
@@ -2042,7 +2044,7 @@ Lobby::onBuddyResponse( Memento * i_pMemento, int i_nCode, int i_nRtn, const cha
 		}
 		break;
 
-	case E::REQ_ACCEPT :
+	case ::GameServer::Buddy::E_QUERY::REQ_ACCEPT :
 		{
 			if( i_nRtn == -99 )
 			{
@@ -2075,7 +2077,7 @@ Lobby::onBuddyResponse( Memento * i_pMemento, int i_nCode, int i_nRtn, const cha
 		}
 		break;
 
-	case E::REQ_DEL :
+	case ::GameServer::Buddy::E_QUERY::REQ_DEL :
 		{
 			if( i_nRtn == 0 )
 			{
