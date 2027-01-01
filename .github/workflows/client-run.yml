@@ -868,8 +868,14 @@ jobs:
           # ones the site just minted for these two sessions, so the pair is
           # whatever the accounts are, in this run, without guessing at names.
           if ($env:BUDDY_SEED -eq 'true') {
-            $a = $env:SITE_USER_NO_1
-            $b = $env:SITE_USER_NO_2
+            #
+            # The two numbers come from $launches, not from the SITE_USER_NO_*
+            # environment variables: those are written to $env:GITHUB_ENV, which
+            # only reaches later STEPS, so inside this step they are still empty
+            # (run 53202959967 threw with '' and '' for exactly that reason).
+            #
+            $a = "$($launches[0].user_no)"
+            $b = "$($launches[1].user_no)"
             if (-not $a -or -not $b -or $a -eq $b) { throw "BUDDY_SEED: the two session user numbers are '$a' and '$b'; without two distinct accounts there is no friendship to seed" }
             Write-Host "---- seeding an accepted friendship between $a and $b ----"
             $seedSql = "SET NOCOUNT ON; DELETE FROM dbo.TB_BUDDY WHERE user_no IN ('$a','$b') OR buddy_no IN ('$a','$b'); INSERT INTO dbo.TB_BUDDY (user_no, buddy_no, state) VALUES ('$a','$b',1),('$b','$a',1); SELECT user_no, buddy_no, state FROM dbo.TB_BUDDY ORDER BY user_no;"
