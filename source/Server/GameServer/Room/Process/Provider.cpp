@@ -803,7 +803,7 @@ Provider::castFinishGame( IRoom * i_pRoom )
 		// One finished match, for the mission side. A match that never starts
 		// never reaches here, which is why mission progress is still unproven.
 		//
-		QuestMgr::OnMatchFinished( pPlayer->GetMemento()->GetUserNo().GetCSTR(),
+		::GameServer::Player::State::Login::QuestMgr::OnMatchFinished( pPlayer->GetMemento()->GetUserNo().GetCSTR(),
 								   i_pRoom->GetResult()->GetWinnerTeam()
 										== pPlayer->GetMemento()->GetTeam(),
 								   pPlayer == i_pRoom->GetCaptain(),

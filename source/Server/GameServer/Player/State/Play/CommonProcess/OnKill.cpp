@@ -79,7 +79,7 @@ OnKill::onRespawn( Memento * i_pMemento, PACKET * i_pPacket )
 	::Dispatcher::ICONSOLE()->Write( strLog );
 
 	pKiller->GetResult()->Kill( pReq->m_bHeadShot );
-	QuestMgr::OnKill( pKiller->GetMemento()->GetUserNo().GetCSTR(),
+	Login::QuestMgr::OnKill( pKiller->GetMemento()->GetUserNo().GetCSTR(),
 					  pReq->m_bHeadShot != FALSE,
 					  static_cast< int >( pRoom->GetOption().GetMode() ),
 					  static_cast< int >( pRoom->GetOption().GetMapIndex() ) );
@@ -176,7 +176,7 @@ OnKill::onBomb( Memento * i_pMemento, PACKET * i_pPacket )
 	pVictim->GetMemento()->SetSpectator( TRUE );
 
 	pKiller->GetResult()->Kill( pReq->m_bHeadShot );
-	QuestMgr::OnKill( pKiller->GetMemento()->GetUserNo().GetCSTR(),
+	Login::QuestMgr::OnKill( pKiller->GetMemento()->GetUserNo().GetCSTR(),
 					  pReq->m_bHeadShot != FALSE,
 					  static_cast< int >( pRoom->GetOption().GetMode() ),
 					  static_cast< int >( pRoom->GetOption().GetMapIndex() ) );

@@ -4,6 +4,8 @@
 #include "../../../ICaster.h"
 #include "../../../ILog.h"
 #include "../../../Player/IResult.h"
+#include "../../Memento.h"
+#include "../../../IPlayer.h"
 #include "../../../../Share/Packet/Builder.h"
 #include "../../../../Share/Packet/Service/Quest.h"
 #include "../../../../Dispatcher/IConsole.h"
