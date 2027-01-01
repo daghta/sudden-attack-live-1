@@ -333,38 +333,47 @@ Lobby::onQuestRecord( Memento * i_pMemento, PACKET * i_pPacket )
 	//
 	{
 		namespace			Q = ::Packet::Service::Quest;
-		const int			nTestQuestId = 250100;
-		const int			nTestSlot    = 1;
-		const int			nTestTarget  = 3;
 
-		Q::SN_MissionAssigned * pAssign = ::Packet::Builder::Build< Q::SN_MissionAssigned >();
-		ZeroPacket( pAssign, sizeof( Q::SN_MissionAssigned ) );
-		pAssign->SetLength( sizeof( Q::SN_MissionAssigned ) );
-		pAssign->SetCommand( Q::SN_MissionAssigned::s_nCode );
-		pAssign->m_byResult		= Q::SN_MissionAssigned::E_RESULT_SUCCESS;
-		pAssign->m_nSlot		= nTestSlot;
-		pAssign->m_nQuestId		= nTestQuestId;
-		pAssign->m_nTarget		= nTestTarget;
-		pAssign->m_nCurrent		= 0;
-		pAssign->m_nTarget2		= nTestTarget;
-		ICASTER()->Cast( i_pMemento->GetPlayer(), pAssign );
+		//
+		// ASSIGNMENT RUN 2: three missions, three slots, three categories, and
+		// no record packet at all.
+		//
+		// The isolation runs settled it: 722 alone fills the Combat panel and
+		// moves the counter to 0/3, while 724 alone leaves the panel empty and
+		// the counter at 0/5. The combined run was empty too - the record went
+		// out last and wiped what the assignment had drawn. So the panel path
+		// now sends assignments and nothing else.
+		//
+		// The three ids are the first id of the first three groups in the
+		// client's own table (250100, 250200, 250300). Which panel each one
+		// lands in is exactly what this run is asking: if the titles come out
+		// as Headshot, something else and something else in three different
+		// panels, the id group is the category. If they all land in Combat,
+		// the category comes from somewhere else and we have learned that.
+		//
+		const int			aQuestId[ 3 ]	= { 250100, 250200, 250300 };
+		const int			aSlot[ 3 ]		= { 1, 2, 3 };
+		const int			nTarget			= 3;
 
-		Q::SN_QuestRecord * pRecord = ::Packet::Builder::Build< Q::SN_QuestRecord >();
-		ZeroPacket( pRecord, sizeof( Q::SN_QuestRecord ) );
-		pRecord->SetLength( sizeof( Q::SN_QuestRecord ) );
-		pRecord->SetCommand( Q::SN_QuestRecord::s_nCode );
-		pRecord->m_byType			= Q::SN_QuestRecord::E_TYPE_ACTIVE;
-		pRecord->m_nSlot			= nTestSlot;
-		pRecord->m_nQuestIdMinusOne	= nTestQuestId - 1;
-		pRecord->m_nCurrent			= 0;
-		pRecord->m_nTarget			= nTestTarget;
-		pRecord->m_nCurrent2		= 0;
-		ICASTER()->Cast( i_pMemento->GetPlayer(), pRecord );
+		for( int k = 0; k < 3; k ++ )
+		{
+			Q::SN_MissionAssigned * pAssign = ::Packet::Builder::Build< Q::SN_MissionAssigned >();
+			ZeroPacket( pAssign, sizeof( Q::SN_MissionAssigned ) );
+			pAssign->SetLength( sizeof( Q::SN_MissionAssigned ) );
+			pAssign->SetCommand( Q::SN_MissionAssigned::s_nCode );
+			pAssign->m_byResult		= Q::SN_MissionAssigned::E_RESULT_SUCCESS;
+			pAssign->m_nSlot		= aSlot[ k ];
+			pAssign->m_nQuestId		= aQuestId[ k ];
+			pAssign->m_nTarget		= nTarget;
+			pAssign->m_nCurrent		= 0;
+			pAssign->m_nTarget2		= nTarget;
+			ICASTER()->Cast( i_pMemento->GetPlayer(), pAssign );
 
-		STRING				strTest;
-		strTest.Printf( "Quest\tassignTest user=%s slot=%d id=%d target=%d\r\n",
-						i_pMemento->GetUserNo().GetCSTR(), nTestSlot, nTestQuestId, nTestTarget );
-		::Dispatcher::ICONSOLE()->Write( strTest );
+			STRING				strOne;
+			strOne.Printf( "Quest\tassignTest user=%s slot=%d id=%d target=%d\r\n",
+						   i_pMemento->GetUserNo().GetCSTR(), aSlot[ k ], aQuestId[ k ], nTarget );
+			::Dispatcher::ICONSOLE()->Write( strOne );
+		}
 	}
 }
 
