@@ -492,7 +492,14 @@ jobs:
           }
           # 003 and 004 come after 09: SA_EnsureGameRow in 003 reads MB_USR, and
           # both files are what the game server's login now depends on.
-          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','18_ach_client','18_clan','08_sap_login','09_accounts_schema','19_item_owned','buddy','10_level_seed','11_lowdb_procedures','003_launch_ticket','004_ticket_consume_by_ip') { Invoke-Script "sql\$f.sql" 'LOW_DB' }
+          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','18_ach_client','18_clan','08_sap_login','09_accounts_schema','19_item_owned','buddy','10_level_seed','11_lowdb_procedures','003_launch_ticket','004_ticket_consume_by_ip') {
+            # A branch that does not carry a script is not a failure: the file
+            # list is shared by every branch, and a missing one means that
+            # branch has not got that feature. Run 53210240835 died here because
+            # this branch is main and main has no sql/buddy.sql.
+            if (Test-Path "sql\$f.sql") { Invoke-Script "sql\$f.sql" 'LOW_DB' }
+            else { Write-Host "no sql\$f.sql on this branch - skipped" }
+          }
           foreach ($f in '12_salogdb_procedures','14_salogdb_room_log','15_salogdb_serverstatus_log') { Invoke-Script "sql\$f.sql" 'SALOGDB' }
           Invoke-Script 'sql\13_lowdb_procedures_adapted.sql' 'LOW_DB'
           Invoke-Script 'sql\16_mblogin_14params.sql' 'LOW_DB'
@@ -1201,6 +1208,22 @@ jobs:
               $cp0 = Get-Process -Name 'SuddenAttackFinal' -ErrorAction SilentlyContinue
               if ($cp0) { Stop-Process -Id $cp0.Id -Force -ErrorAction SilentlyContinue; Write-Host "client stopped for the relog" }
               Start-Sleep -Seconds 6
+
+              # A fresh launch ticket for the same account, before the second
+              # sign-in. Identity here is the ticket the site mints for this
+              # address, and the first client consumed the one it was given: run
+              # 53208498830 relogged, the client started and reached the relay,
+              # and the server never logged a second LOGIN - because there was no
+              # ticket left to consume. Minting one is the whole fix.
+              try {
+                $relogLaunch = Invoke-RestMethod -Uri 'http://127.0.0.1:8443/api/launch' -Method Post `
+                                  -Body @{ account = 'pilot@sa.test'; password = 'Sa-Ticket-2026' } `
+                                  -ContentType 'application/x-www-form-urlencoded' -TimeoutSec 30
+                Write-Host ("relog ticket: ok={0} user_no={1} expires_in={2} ticket={3}..." -f $relogLaunch.ok, $relogLaunch.user_no, $relogLaunch.expires_in, $relogLaunch.ticket.Substring(0,6))
+                if (-not $relogLaunch.ok) { Write-Host "relog ticket REFUSED: $($relogLaunch.code) $($relogLaunch.message_en)" }
+              } catch {
+                Write-Host "relog ticket request failed: $($_.Exception.Message)"
+              }
 
               $relogIni = @(
                 "game_exe = $game\SuddenAttackFinal.exe",
