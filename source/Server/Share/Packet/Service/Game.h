@@ -121,13 +121,37 @@ struct SN_ResultPlayer
 {
 	enum					{ s_nCode = s_nGameCode + 6 };
 
-	typedef					::LogicObject::Player::Type
-							TYPE;
+	//
+	// Field order taken from the deployed client, opcode 306. The handler is a
+	// thunk at 0x1015858e (`push edi; call 0x1015e5f0`); the callee takes the
+	// packet with `mov ebx,[ebp+8]` at 0x1015e5f7 and reads:
+	//   word 0x0c (0x1015e5ff), word 0x0a (0x1015e60d), word 0x08 (0x1015e612),
+	//   word 0x06 (0x1015e619), byte 0x0e (0x1015e61e), byte 0x04 (0x1015e623),
+	//   and the nickname as `lea esi,[ebx+0x11]` at 0x1015e603, pushed at
+	//   0x1015e628, 0x1015e671 and 0x1015e694.
+	//
+	// Everything matched except the nickname, which sat at 0x0f - two bytes early.
+	// The client read the name of every player in the result screen from 0x11, so
+	// the two bytes at 0x0f..0x10 are reserved rather than a named field.
+	//
+	// The nickname is a fixed 41 bytes ending at 0x39, and the packet is always
+	// sent at sizeof: the client takes a pointer and reads until NUL, so a fixed
+	// field with a terminator is safe, and a constant length removes the
+	// variable-length trim that has already cost us one name elsewhere.
+	//
+	unsigned char			m_byTeam;				// 0x04  client byte
+	unsigned short			m_nKill;				// 0x06  client word
+	unsigned short			m_nDead;				// 0x08  client word
+	short					m_nExp;					// 0x0a  client word
+	short					m_nMoney;				// 0x0c  client word
+	unsigned char			m_byGrade;				// 0x0e  client byte
+	unsigned char			m_byReserved0F[ 2 ];	// 0x0f..0x10, not read by the client
+	char					m_strNick[ 41 ];		// 0x11..0x39, pointer taken at 0x1015e603
 
 	void					SetNick( const char * i_strNick )
 	{
 		int i;
-		for( i = 0; i < TYPE::s_nUserNick; i++ )
+		for( i = 0; i < 41; i ++ )
 		{
 			m_strNick[ i ]	= i_strNick[ i ];
 			if( m_strNick[ i ] == '\0' )
@@ -135,19 +159,10 @@ struct SN_ResultPlayer
 				break;
 			}
 		}
-		m_strNick[ TYPE::s_nUserNick - 1 ] = '\0';
+		m_strNick[ 40 ]		= '\0';
 
-		this->SetLength( sizeof( SN_ResultPlayer ) - ( TYPE::s_nUserNick - 1 - i ) );
+		this->SetLength( sizeof( SN_ResultPlayer ) );
 	}
-
-	unsigned char			m_byTeam;
-	unsigned short			m_nKill;
-	unsigned short			m_nDead;
-	short					m_nExp;
-	short					m_nMoney;
-	unsigned char			m_byGrade;
-
-	char					m_strNick[ TYPE::s_nUserNick ];
 };
 
 struct SS_End
