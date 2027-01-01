@@ -1604,7 +1604,7 @@ Lobby::requestItemBuy( Memento * i_pMemento, int i_nItemIndex, int i_nPeriod, __
 {
 	try
 	{
-		IQUERY *			pQuery = IQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_ITEM_BUY );
+		IQUERY *			pQuery = IQUERY::IFACTORY()->Create( Query::Result::E_CODE::REQ_ITEM_BUY );
 		if( pQuery == NULL )
 		{
 			return false;
