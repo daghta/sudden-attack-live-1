@@ -559,9 +559,25 @@ static void ClickCentre(HWND hwnd, const ClickStep& s) {
         PostMessageA(hwnd, WM_MOUSEMOVE, 0, lp);
         Sleep(30);
         if (s.isRight) {
-            PostMessageA(hwnd, WM_RBUTTONDOWN, MK_RBUTTON, lp);
-            Sleep(60);
-            PostMessageA(hwnd, WM_RBUTTONUP, 0, lp);
+            // A posted right click does not reach the client's list controls: the
+            // room screen opens its player menu from CSaListTeam::OnRButtonDown ->
+            // CLTGUIListView::OnRButtonDown, and run 53167168197 posted the button
+            // at the row and the menu never appeared. So a right step goes in as
+            // real input: raise the window, put the cursor on the row, click.
+            ShowWindow(hwnd, SW_RESTORE);
+            SetForegroundWindow(hwnd);
+            SetFocus(hwnd);
+            Sleep(150);
+            POINT rpt;
+            rpt.x = x;
+            rpt.y = y;
+            ClientToScreen(hwnd, &rpt);
+            SetCursorPos(rpt.x, rpt.y);
+            Sleep(80);
+            mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0);
+            Sleep(90);
+            mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0);
+            Log("right click: real input at screen (%ld,%ld) for client (%d,%d)", rpt.x, rpt.y, x, y);
         } else {
             PostMessageA(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, lp);
             Sleep(60);
