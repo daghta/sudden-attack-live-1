@@ -352,7 +352,7 @@ Lobby::onQuestRecord( Memento * i_pMemento, PACKET * i_pPacket )
 		// the category comes from somewhere else and we have learned that.
 		//
 		const int			aQuestId[ 1 ]	= { 250200 };
-		const int			aSlot[ 1 ]		= { 1 };
+		const int			aSlot[ 1 ]		= { 2 };
 		const int			nTarget			= 3;
 
 		for( int k = 0; k < 1; k ++ )
