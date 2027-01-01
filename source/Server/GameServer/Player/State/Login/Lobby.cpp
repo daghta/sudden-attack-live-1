@@ -1604,7 +1604,7 @@ Lobby::requestItemBuy( Memento * i_pMemento, int i_nItemIndex, int i_nPeriod, __
 {
 	try
 	{
-		IQUERY *			pQuery = IQUERY::IFACTORY()->Create( ::Query::Result::E_CODE::REQ_ITEM_BUY );
+		IQUERY *			pQuery = IQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_ITEM_BUY );
 		if( pQuery == NULL )
 		{
 			return false;
@@ -1634,7 +1634,10 @@ Lobby::requestItemBuy( Memento * i_pMemento, int i_nItemIndex, int i_nPeriod, __
 	}
 	catch( ... )
 	{
-		::Dispatcher::ICONSOLE()->Write( "Shop\tbuyQueryErr unknown\r\n" );
+		STRING				strUnknown;
+		strUnknown.Printf( "Shop\tbuyQueryErr user=%s unknown exception\r\n",
+						   i_pMemento->GetUserNo().GetCSTR() );
+		::Dispatcher::ICONSOLE()->Write( strUnknown );
 	}
 	return false;
 }
