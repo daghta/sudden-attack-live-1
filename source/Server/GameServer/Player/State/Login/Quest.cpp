@@ -347,7 +347,8 @@ Lobby::onQuestRecord( Memento * i_pMemento, PACKET * i_pPacket )
 		pAssign->m_nTarget		= nTestTarget;
 		pAssign->m_nCurrent		= 0;
 		pAssign->m_nTarget2		= nTestTarget;
-		ICASTER()->Cast( i_pMemento->GetPlayer(), pAssign );
+		// ISOLATION RUN: 724 only. The assignment is built but not sent.
+		// ICASTER()->Cast( i_pMemento->GetPlayer(), pAssign );
 
 		Q::SN_QuestRecord * pRecord = ::Packet::Builder::Build< Q::SN_QuestRecord >();
 		ZeroPacket( pRecord, sizeof( Q::SN_QuestRecord ) );
