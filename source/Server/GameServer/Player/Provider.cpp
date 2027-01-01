@@ -216,7 +216,7 @@ Provider::OnResponse( IQUERY * i_pQuery )
 				nRtn			= -99;
 			}
 
-			LOBBY()->onBuddyResponse( m_pMemento, nBuddyCode, nRtn, pRows, pBuddyNo, pBuddyNick, nAccept );
+			::GameServer::Player::State::Login::Lobby::GetInstance()->onBuddyResponse( m_pMemento, nBuddyCode, nRtn, pRows, pBuddyNo, pBuddyNick, nAccept );
 			return;
 		}
 	}
@@ -299,7 +299,7 @@ Provider::LogoutProcess()
 	// Every state's OnClose calls LogoutProcess, so this covers a player who
 	// quits from a room as well as one who quits from the lobby (see Buddy.h).
 	//
-	LOBBY()->onBuddyOffline( m_pMemento );
+	::GameServer::Player::State::Login::Lobby::GetInstance()->onBuddyOffline( m_pMemento );
 	typedef					Query::Session
 							SESSION;
 
