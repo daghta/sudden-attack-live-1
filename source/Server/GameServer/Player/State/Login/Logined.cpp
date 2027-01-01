@@ -281,10 +281,12 @@ Logined::castUserResult( Memento * i_pMemento )
 	strncpy( pNoti->m_strNick, stStock.GetNick(), sizeof( pNoti->m_strNick ) - 1 );
 
 	pNoti->m_llExp			= stResult.m_llExp;
-	// +0x80 is drawn as the NX balance, +0x88 as POINT - the currency the
-	// shop prices are in. So the money the database holds goes to +0x88.
-	pNoti->m_llMoney		= 0;
-	pNoti->m_llCash			= stResult.m_llMoney;
+	// Which slot is POINT was settled by a frame, not by the print labels: with
+	// the money in +0x88 the shop header showed it as NX Prepaid 5,000 and left
+	// POINT at 0 (run 53137107545). So the money the database holds goes to
+	// +0x80, which is the POINT the shop prices are drawn in.
+	pNoti->m_llMoney		= stResult.m_llMoney;
+	pNoti->m_llCash			= 0;
 
 	pNoti->m_nKill			= stResult.m_nKill;
 	pNoti->m_nDeath			= stResult.m_nDeath;

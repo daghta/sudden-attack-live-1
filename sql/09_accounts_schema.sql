@@ -90,7 +90,9 @@ IF NOT EXISTS (SELECT 1 FROM sys.default_constraints
                 WHERE name = 'DF_GM_RESULT_user_money'
                   AND parent_object_id = OBJECT_ID(N'dbo.GM_RESULT'))
     ALTER TABLE dbo.GM_RESULT
-        ADD CONSTRAINT DF_GM_RESULT_user_money DEFAULT (5000) FOR user_money;
+        -- 43210, not the 2009 default of 5000: an odd number makes it obvious in a
+-- frame whether the balance the database holds is the one the client shows.
+        ADD CONSTRAINT DF_GM_RESULT_user_money DEFAULT (43210) FOR user_money;
 GO
 
 -- MB_USR, verbatim from the dump
