@@ -255,11 +255,14 @@ Lobby::onQuestRecord( Memento * i_pMemento, PACKET * i_pPacket )
 		int					nFilled = QuestMgr::AssignNext( * pUser );
 		if( nFilled >= 0 )
 		{
-			this->sendQuestAssigned( i_pMemento, nFilled );
+			// TEST run: the assignment is suppressed so a panel frame shows
+			// whether the snafu comes from the catalog or from 722.
+			// this->sendQuestAssigned( i_pMemento, nFilled );
 		}
 	}
 
-	this->sendQuestRecord( i_pMemento, nSlot );
+	// TEST run: same reason, the record is suppressed too.
+	// this->sendQuestRecord( i_pMemento, nSlot );
 }
 
 //
