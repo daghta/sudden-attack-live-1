@@ -258,8 +258,12 @@ BUDDY_PIN( SN_RemoveResult, m_strName,  0x0c );
 // struct (the client sizes 561 and 566 to the name it sent).
 //
 inline void
-CopyName( const CPacket * i_pPacket, char * o_strName, int i_nCap )
+CopyName( CPacket * i_pPacket, char * o_strName, int i_nCap )
 {
+	//
+	// GetLength() is not const on this engine's CPacket, so the pointer is not
+	// const either: CopyName only reads the block, it never writes it.
+	//
 	int nLen				= (int)i_pPacket->GetLength() - 4;
 	int nMax				= ( i_nCap < nLen ) ? i_nCap : nLen;
 	int i					= 0;

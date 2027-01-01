@@ -682,21 +682,6 @@ copyClanText( char * i_strDst, size_t i_nSize, const char * i_strSrc )
 		{
 			i_strDst[i]		= i_strSrc[i];
 		}
-		//
-		// the buddy calls carry the resolved player as outputs, because the
-		// client only ever names a player by nickname.
-		//
-		if( nBuddyCode == (int)::GameServer::Buddy::E_QUERY::REQ_ADD
-		 || nBuddyCode == (int)::GameServer::Buddy::E_QUERY::REQ_ACCEPT
-		 || nBuddyCode == (int)::GameServer::Buddy::E_QUERY::REQ_DEL )
-		{
-			pBuddyNo		= IQUERY::IRESPONSER()->ReadRawString( i_pQuery, STRING( "@o_target_user_no" ) );
-			pBuddyNick		= IQUERY::IRESPONSER()->ReadRawString( i_pQuery, STRING( "@o_target_nick" ) );
-		}
-		if( nBuddyCode == (int)::GameServer::Buddy::E_QUERY::REQ_ACCEPT )
-		{
-			nBuddyAccept	= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_accept" ) );
-		}
 	}
 	i_strDst[i]				= 0;
 }
