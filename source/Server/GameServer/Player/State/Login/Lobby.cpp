@@ -103,6 +103,10 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		this->onExitShop( i_pMemento, i_pPacket );
 		break;
 
+	case I::CQ_Buy::s_nCode :
+		this->onBuyItem( i_pMemento, i_pPacket );
+		break;
+
 	default :
 		// The record screen's requests can arrive here too: see
 		// OnAchievementPacket.
@@ -615,7 +619,8 @@ Lobby::OnClanPacket( Memento * i_pMemento, PACKET * i_pPacket )
 	case CL::CQ_ClanEffect::s_nCode :
 		this->onClanEffect( i_pMemento, i_pPacket );
 		break;
-	case CL::CQ_ClanKick::s_nCode :
+
+	case CL::CQ_ClanKick::s_nCode :
 		this->onClanKick( i_pMemento, i_pPacket );
 		break;
 
@@ -1332,6 +1337,10 @@ Lobby::OnItemPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		this->onExitShop( i_pMemento, i_pPacket );
 		return TRUE;
 
+	case I::CQ_Buy::s_nCode :
+		this->onBuyItem( i_pMemento, i_pPacket );
+		return TRUE;
+
 	default :
 		break;
 	}
@@ -1466,6 +1475,101 @@ Lobby::onExitShop( Memento * i_pMemento, PACKET * i_pPacket )
 				   static_cast< int >( pAck->m_byResult ),
 				   pResult->m_llMoney,
 				   static_cast< int >( pReq->m_byReturnScreen ) );
+	::Dispatcher::ICONSOLE()->Write( strLog );
+}
+
+
+// ---------------------------------------------------------------------------
+//  707 CQ_Buy - a purchase. The client sends back the row it was shown, and
+//  it sits on "Purchasing [item] ..." until 708 arrives, so every path here
+//  answers: a refusal the client can read is better than a silence it cannot.
+//
+//  The sale is made against the catalogue row, not against the price in the
+//  request. A request naming a row that was never sent, or a period the row
+//  does not sell, is refused as not exist.
+// ---------------------------------------------------------------------------
+void
+Lobby::onBuyItem( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				I = ::Packet::Service::Item;
+
+	I::CQ_Buy *				pReq = static_cast< I::CQ_Buy * >( i_pPacket );
+	::LogicObject::Player::Result * pResult = i_pMemento->GetPlayer()->GetResult()->GetTotalResult();
+
+	ShopList::EnsureLoaded();
+
+	const char				cClass1		= ShopList::Upper( static_cast< char >( pReq->m_byClass1 ) );
+	const char				cClass2A	= ShopList::Upper( static_cast< char >( pReq->m_stClass2[ 0 ] ) );
+	const char				cClass2B	= ShopList::Upper( static_cast< char >( pReq->m_stClass2[ 1 ] ) );
+	const int				nIndex		= static_cast< int >( pReq->m_nIndex );
+
+	const ShopList::Row *	pFound		= NULL;
+
+	for( int i = 0; i < ShopList::GetRowCount(); i++ )
+	{
+		const ShopList::Row * pRow = ShopList::GetRow( i );
+		if( pRow == NULL )
+		{
+			continue;
+		}
+		if( ShopList::Upper( pRow->cClass1 ) != cClass1 )
+		{
+			continue;
+		}
+		if( ShopList::Upper( pRow->szClass2[ 0 ] ) != cClass2A ||
+			ShopList::Upper( pRow->szClass2[ 1 ] ) != cClass2B )
+		{
+			continue;
+		}
+		if( pRow->nItemIndex != nIndex || pRow->nPeriod != pReq->m_nPeriod )
+		{
+			continue;
+		}
+		pFound = pRow;
+		break;
+	}
+
+	I::SA_Buy::E_RESULT		eResult		= I::SA_Buy::FAIL_NOT_EXIST;
+	const char *			szWhy		= "no such row in the catalogue";
+	__int64					llPrice		= 0;
+
+	if( pFound != NULL )
+	{
+		llPrice							= static_cast< __int64 >( pFound->nPrice );
+
+		if( pFound->bOnSale == false )
+		{
+			eResult						= I::SA_Buy::FAIL_NOT_EXIST;
+			szWhy						= "row is not for sale";
+		}
+		else if( pResult->m_llMoney < llPrice )
+		{
+			eResult						= I::SA_Buy::FAIL_DEFICIT;
+			szWhy						= "not enough money";
+		}
+		else
+		{
+			pResult->m_llMoney			-= llPrice;
+			eResult						= I::SA_Buy::SUCCESS;
+			szWhy						= "sold";
+		}
+	}
+
+	I::SA_Buy *				pAck = ::Packet::Builder::Build< I::SA_Buy >();
+	pAck->m_byResult		= static_cast< unsigned char >( eResult );
+	pAck->m_byPad4[ 0 ]		= 0;
+	pAck->m_byPad4[ 1 ]		= 0;
+	pAck->m_byPad4[ 2 ]		= 0;
+	pAck->m_llMoney			= pResult->m_llMoney;
+	pAck->m_llCash			= 0;
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+
+	STRING					strLog;
+	strLog.Printf( "Shop\tbuy user=%s class=%c|%c%c idx=%d period=%d price=%I64d result=%d money=%I64d why=%s\r\n",
+				   i_pMemento->GetUserNo().GetCSTR(),
+				   cClass1, cClass2A, cClass2B,
+				   nIndex, pReq->m_nPeriod, llPrice,
+				   static_cast< int >( eResult ), pResult->m_llMoney, szWhy );
 	::Dispatcher::ICONSOLE()->Write( strLog );
 }
 

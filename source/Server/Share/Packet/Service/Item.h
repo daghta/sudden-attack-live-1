@@ -180,6 +180,72 @@ struct SN_ExitShop
 	unsigned char			m_byPad19[ 3 ];
 };
 
+
+// ---------------------------------------------------------------------------
+//  707 CQ_Buy - the client's purchase request, 28 bytes.
+//  Sender 0x1014ee60 (CNetwork::CS_BuyItem): the log string it carries is
+//  "[NETWORK] Send BuyItem %c|%c%c Idx(%d) Period(%d) Price(%d) Default(%d),
+//  Display(%d), Cash(%d)". The client builds this packet in the command block
+//  at +0xee0, and its own command table registers that block as
+//  (OPCODE<<16)|SIZE = 0x02c3001c, i.e. opcode 707, size 28.
+//
+//  +4 class1, +5/+6 the class pair, +7 pad, +8 item index (16-bit), +0xa pad,
+//  +0xc period in days, +0x10 default flag ('Y'/'N'), +0x11 display flag
+//  ('Y'/'N'), +0x12 pad, +0x14 the price the client was shown, +0x18 cash
+//  flag.
+//
+//  The price is carried, but the sale is made against the catalogue row the
+//  server itself sent: a client-supplied price is a claim, not a price.
+// ---------------------------------------------------------------------------
+struct CQ_Buy
+:	public					CPacket
+{
+	enum					{ s_nCode = s_nItemCode + 7 };
+
+	unsigned char			m_byClass1;
+	unsigned char			m_stClass2[ 2 ];
+	unsigned char			m_byPad7;
+
+	unsigned short			m_nIndex;
+	unsigned char			m_byPad0A[ 2 ];
+
+	int						m_nPeriod;
+
+	unsigned char			m_cDefault;
+	unsigned char			m_cDisplay;
+	unsigned char			m_byPad12[ 2 ];
+
+	int						m_nPrice;
+
+	unsigned char			m_cCash;
+	unsigned char			m_byPad19[ 3 ];
+};
+
+// ---------------------------------------------------------------------------
+//  708 SA_Buy - the answer the client waits for, 24 bytes.
+//  Handler 0x101595d8 logs "[NETWORK] Recv BuyItem  Result(%d)  Money(%.0f)
+//  Cash(%.0f)": +4 result byte, +8 money after the sale (int64), +0x10 cash
+//  after the sale (int64). Until it arrives the client sits on the
+//  "Purchasing [item] ..." notice it opened when it sent 707.
+//
+//  Result codes are the client's own: 0 success, 1 not exist, 2 already
+//  owned, 3 not enough money, 4..6 database failures.
+// ---------------------------------------------------------------------------
+struct SA_Buy
+:	public					CPacket
+{
+	enum					{ s_nCode = s_nItemCode + 8 };
+
+	enum					E_RESULT { SUCCESS = 0, FAIL_NOT_EXIST, FAIL_OWN, FAIL_DEFICIT,
+									   FAIL_DB1, FAIL_DB2, FAIL_DB3 };
+
+	unsigned char			m_byResult;
+	unsigned char			m_byPad4[ 3 ];
+
+	__int64					m_llMoney;
+	__int64					m_llCash;
+};
+
 // ---------------------------------------------------------------------------
 //  The lengths the client expects, checked at compile time so a later edit
 //  cannot quietly move a field. Each number is the client's own: 6 for an
@@ -193,6 +259,8 @@ static_assert( sizeof( SN_ShopItem ) == 36,		"588 must stay 36 bytes" );
 static_assert( sizeof( SN_ShopEnd ) == 6,		"589 must stay 6 bytes" );
 static_assert( sizeof( SN_EnterShop ) == 6,		"702 must stay 6 bytes" );
 static_assert( sizeof( SN_ExitShop ) == 32,		"704 must stay 32 bytes" );
+static_assert( sizeof( CQ_Buy ) == 28,			"707 must stay 28 bytes" );
+static_assert( sizeof( SA_Buy ) == 24,			"708 must stay 24 bytes" );
 #endif
 
 } /* Item */				} /* Service */				} /* Packet */
