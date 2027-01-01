@@ -57,6 +57,9 @@ struct E_OBJECTIVE {		enum ENUM {
 	CLAN_JOIN,
 	FRIENDS,
 	RANK,
+	BOMB_DEFUSED,			// OnBomb, the blue player who defused
+	BOMB_PLANTED,			// OnBombPlanted, the red player who planted
+	BOMB_OBJECTIVE,			// either of the two, counted together
 	__MAX__,
 }; /* ENUM */				}; /* E_OBJECTIVE */
 
@@ -79,8 +82,22 @@ struct E_STATE {			enum ENUM {
 //
 struct Definition
 {
-	int						nIndex;			// 0..14, the client's own order
-	int						nId;			// 250100 + nIndex
+	int						nIndex;			// 0..14, the panel order
+	int						nId;			// the catalogue id, 401100 + 2*index
+	//
+	// The id the client is given in 722, from its own 2501xx block. Zero means
+	// the mission cannot go in a slot: it is display only. Only blocks whose
+	// progress text is %d only may appear here - the client dies on a %s fed a
+	// number (250300 took the process down, 250200 survived).
+	//
+	int						nSlotId;
+	//
+	// Which of the four boards the mission belongs to: 1 Combat, 2 Intelligence,
+	// 3 Recon, 4 Black Ops. The client picks the board from the slot index in
+	// the assignment packet, not from the id, so this is what decides where a
+	// mission appears. Zero means display only, never assigned.
+	//
+	int						nCategory;
 	int						nObjective;		// E_OBJECTIVE
 	int						nTarget;
 	int						nRewardMoney;
@@ -99,6 +116,8 @@ struct Definition
 struct Slot
 {
 	int						nQuestId;
+	int						nSlotId;			// the 2501xx id sent in 722
+	int						nCategory;			// which board this mission belongs to
 	int						nCurrent;
 	int						nTarget;
 	int						nState;
@@ -135,6 +154,10 @@ struct User
 // be greater than zero (0x10029740), and rows are written positionally into
 // 0x10303c48 (0x10029823), so a mission with no progress stops the list: the
 // rows after it cannot be described in this packet.
+//
+//
+// Nothing sends this any more: the client has no window that draws the blob.
+// Kept with its test because the layout is proven and documented here.
 //
 enum						{ s_nStateHeaderCount = 9, s_nStateFieldsPerRow = 6,
 							  s_nStateRowCount = 15, s_nStateTextSize = 0x280 };
@@ -352,6 +375,8 @@ inline bool					Assign( User & o_stUser, int i_nSlot, const Definition & i_stDef
 
 	Slot &					stSlot = o_stUser.aSlot[ i_nSlot ];
 	stSlot.nQuestId			= i_stDef.nId;
+	stSlot.nSlotId			= i_stDef.nSlotId;
+	stSlot.nCategory		= i_stDef.nCategory;
 	stSlot.nCurrent			= 0;
 	//
 	// A target of 0 means the mission cannot be counted yet: it is shown, and

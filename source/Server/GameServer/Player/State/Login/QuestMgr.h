@@ -87,43 +87,90 @@ inline void					Reset()
 // Fills the first empty slot with the next mission the player is allowed to
 // take. Returns the slot index, or -1 when there is nothing to give.
 //
+//
+// Fill every board that has a mission of its own. The client draws one mission
+// per board and picks the board from the slot index, so a mission can only go in
+// its own category's slot: four Combat missions compete for the Combat board.
+//
 inline int					AssignNext( Quest::User & o_stUser )
 {
-	int						nSlot = Quest::FindFreeSlot( o_stUser );
-	if( nSlot < 0 )
-	{
-		return -1;
-	}
-
 	int						nCount = QuestList::Count();
 	const Quest::Definition * pDefs = QuestList::Definitions();
+	int						nAssigned = 0;
 
-	for( int i = 0; i < nCount; i++ )
+	for( int nCategory = 1; nCategory <= Quest::s_nMaxSlots; nCategory++ )
 	{
-		if( pDefs[ i ].bEnabled == false )
+		int					nSlot = nCategory - 1;
+		if( o_stUser.aSlot[ nSlot ].nState != Quest::E_STATE::EMPTY )
 		{
 			continue;
 		}
-		if( Quest::Held( o_stUser, pDefs[ i ].nId ) )
+
+		for( int i = 0; i < nCount; i++ )
 		{
-			continue;
-		}
-		if( pDefs[ i ].nReset == Quest::E_RESET::ONCE
-			&& Quest::DoneBefore( o_stUser, pDefs[ i ].nId ) )
-		{
-			continue;
-		}
-		if( Quest::Assign( o_stUser, nSlot, pDefs[ i ] ) )
-		{
-			return nSlot;
+			if( pDefs[ i ].bEnabled == false )
+			{
+				continue;
+			}
+			//
+			// Display only, or a mission for a different board.
+			//
+			if( pDefs[ i ].nSlotId <= 0 || pDefs[ i ].nTarget <= 0 )
+			{
+				continue;
+			}
+			if( pDefs[ i ].nCategory != nCategory )
+			{
+				continue;
+			}
+			if( Quest::Held( o_stUser, pDefs[ i ].nId ) )
+			{
+				continue;
+			}
+			if( pDefs[ i ].nReset == Quest::E_RESET::ONCE
+				&& Quest::DoneBefore( o_stUser, pDefs[ i ].nId ) )
+			{
+				continue;
+			}
+			if( Quest::Assign( o_stUser, nSlot, pDefs[ i ] ) )
+			{
+				nAssigned++;
+				break;
+			}
 		}
 	}
-	return -1;
+
+	return ( nAssigned > 0 ) ? nAssigned : -1;
 }
 
 //
-// One kill. Objective KILLS always moves, HEADSHOTS only on a head shot.
+// A finished mission does not wait for a claim. The slot board has no claim
+// button: the client shows Receive or Forfeit and nothing else, so a mission
+// that reaches its target is settled here, its board is freed and the next
+// mission of that category can be handed out on the next request.
 //
+// The payout is recorded, not paid: this server has no wallet in the path
+// (LogicObject::Player::Stock holds a nick and a grade and nothing else), so the
+// number is logged and the mission is remembered as done.
+//
+inline int					Settle( Quest::User & o_stUser )
+{
+	int						nPaid = 0;
+	for( int i = 0; i < Quest::s_nMaxSlots; i++ )
+	{
+		Quest::Slot &		stSlot = o_stUser.aSlot[ i ];
+		if( stSlot.nState != Quest::E_STATE::DONE )
+		{
+			continue;
+		}
+		nPaid			   += stSlot.nReward;
+		Quest::MarkDone( o_stUser, stSlot.nQuestId );
+		memset( & stSlot, 0, sizeof( stSlot ) );
+		stSlot.nState		= Quest::E_STATE::EMPTY;
+	}
+	return nPaid;
+}
+
 inline int					OnKill( const char * i_szUserNo, bool i_bHeadShot, int i_nMode, int i_nMap )
 {
 	Quest::User *			pUser = FindOrCreate( i_szUserNo );
@@ -144,6 +191,7 @@ inline int					OnKill( const char * i_szUserNo, bool i_bHeadShot, int i_nMode, i
 											 Quest::E_OBJECTIVE::HEADSHOTS, 1,
 											 i_nMode, i_nMap );
 	}
+	Settle( * pUser );
 	return nMoved;
 }
 
@@ -152,6 +200,50 @@ inline int					OnKill( const char * i_szUserNo, bool i_bHeadShot, int i_nMode, i
 // on: until a match is started and finished on the real client, nothing here
 // has ever run for real.
 //
+
+//
+// The bomb events. OnBomb gives the defuse (blue player), OnBombPlanted gives
+// the plant (red player). A mission on BOMB_OBJECTIVE moves on either, which is
+// what "Bomb Objectives Completed" means on the client's side.
+//
+inline int					OnBombDefused( const char * i_szUserNo )
+{
+	Quest::User *			pUser = FindOrCreate( i_szUserNo );
+	if( pUser == NULL )
+	{
+		return 0;
+	}
+	Quest::RollDay( * pUser, QuestList::Definitions(), QuestList::Count(), Today() );
+
+	const Quest::Definition * pDefs = QuestList::Definitions();
+	int						nCount = QuestList::Count();
+	int						nMoved = 0;
+
+	nMoved				   += Quest::Advance( * pUser, pDefs, nCount, Quest::E_OBJECTIVE::BOMB_DEFUSED, 1, -1, -1 );
+	nMoved				   += Quest::Advance( * pUser, pDefs, nCount, Quest::E_OBJECTIVE::BOMB_OBJECTIVE, 1, -1, -1 );
+	Settle( * pUser );
+	return nMoved;
+}
+
+inline int					OnBombPlanted( const char * i_szUserNo )
+{
+	Quest::User *			pUser = FindOrCreate( i_szUserNo );
+	if( pUser == NULL )
+	{
+		return 0;
+	}
+	Quest::RollDay( * pUser, QuestList::Definitions(), QuestList::Count(), Today() );
+
+	const Quest::Definition * pDefs = QuestList::Definitions();
+	int						nCount = QuestList::Count();
+	int						nMoved = 0;
+
+	nMoved				   += Quest::Advance( * pUser, pDefs, nCount, Quest::E_OBJECTIVE::BOMB_PLANTED, 1, -1, -1 );
+	nMoved				   += Quest::Advance( * pUser, pDefs, nCount, Quest::E_OBJECTIVE::BOMB_OBJECTIVE, 1, -1, -1 );
+	Settle( * pUser );
+	return nMoved;
+}
+
 inline int					OnMatchFinished( const char * i_szUserNo, bool i_bWon,
 											bool i_bHost, int i_nMode, int i_nMap )
 {
@@ -176,6 +268,7 @@ inline int					OnMatchFinished( const char * i_szUserNo, bool i_bWon,
 	{
 		nMoved			   += Quest::Advance( * pUser, pDefs, nCount, Quest::E_OBJECTIVE::HOST_MATCHES, 1, i_nMode, i_nMap );
 	}
+	Settle( * pUser );
 	return nMoved;
 }
 
@@ -232,5 +325,6 @@ inline bool					Claim( Quest::User & o_stUser, int i_nQuestId,
 	stSlot.nState			= Quest::E_STATE::EMPTY;
 	return true;
 }
+
 
 } /* QuestMgr */			} /* Login */			} /* State */			} /* Player */			} /* GameServer */

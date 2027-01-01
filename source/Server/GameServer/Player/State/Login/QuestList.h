@@ -45,6 +45,7 @@ inline int					ParseObjective( const char * i_szName )
 	static const char *		s_aNames[ Quest::E_OBJECTIVE::__MAX__ ] = {
 		"kills", "headshots", "matches", "wins",
 		"map_matches", "host_matches", "clan", "friends", "rank",
+		"bomb_defused", "bomb_planted", "bomb_objective",
 	};
 	for( int i = 0; i < Quest::E_OBJECTIVE::__MAX__; i++ )
 	{
@@ -118,10 +119,10 @@ inline bool					ParseLine( const char * i_szLine )
 		return false;
 	}
 
-	char *					aField[ 11 ];
+	char *					aField[ 13 ];
 	int						nField = 0;
 	aField[ nField++ ]		= p;
-	for( char * q = p; *q != '\0' && nField < 11; q++ )
+	for( char * q = p; *q != '\0' && nField < 13; q++ )
 	{
 		if( *q == '|' )
 		{
@@ -160,6 +161,14 @@ inline bool					ParseLine( const char * i_szLine )
 	{
 		strncpy( stDef.szDesc, aField[ 10 ], sizeof( stDef.szDesc ) - 1 );
 	}
+	if( nField >= 12 )
+	{
+		stDef.nSlotId		= atoi( aField[ 11 ] );
+	}
+	if( nField >= 13 )
+	{
+		stDef.nCategory		= atoi( aField[ 12 ] );
+	}
 
 	if( stDef.nObjective < 0 || stDef.nReset < 0 )
 	{
@@ -172,6 +181,27 @@ inline bool					ParseLine( const char * i_szLine )
 	if( stDef.nTarget < 0 )
 	{
 		stDef.nTarget		= 0;
+	}
+	//
+	// A slot id is only meaningful inside the block 722 accepts, and only when
+	// the mission can actually be counted: a display row keeps zero.
+	//
+	if( stDef.nSlotId < 250100 || stDef.nSlotId > 250299 )
+	{
+		stDef.nSlotId		= 0;
+	}
+	if( stDef.nTarget <= 0 )
+	{
+		stDef.nSlotId		= 0;
+	}
+	//
+	// A category outside the four boards, or a row with no slot id, is display
+	// only.
+	//
+	if( stDef.nCategory < 1 || stDef.nCategory > 4 || stDef.nSlotId <= 0 )
+	{
+		stDef.nCategory		= 0;
+		stDef.nSlotId		= 0;
 	}
 
 	s_aDefs[ s_nDefCount++ ] = stDef;

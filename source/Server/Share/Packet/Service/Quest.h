@@ -62,21 +62,6 @@ struct CN_RequestMission
 // slots. The payload is the 1 based slot number (the client calls this right
 // after a give up result with slot + 1).
 //
-//
-// 690 QuestPanel. The catalog panel's own request: the client sends mode 3
-// when the panel opens (rate limited to one every 15 s), and mode 1 or 2
-// from the Accept and Claim buttons. Six bytes.
-//
-struct CN_QuestPanel
-:	public					CPacket
-{
-	enum					{ s_nCode = 690 };
-	enum					{ E_MODE_ACCEPT = 1, E_MODE_CLAIM = 2, E_MODE_REFRESH = 3 };
-
-	unsigned char			m_byMode;			// +4, 3 refresh, 1 accept, 2 claim
-	unsigned char			m_byRow;			// +5, 1 based row, 0 on refresh
-};
-
 struct CN_RequestQuestRecord
 :	public					CPacket
 {
@@ -165,6 +150,13 @@ struct SN_MissionAssigned
 //   +0x14 int           target
 //   +0x18 int           current   (the panel's text uses this copy)
 //   +0x1c..+0x24        reserved
+//
+//
+// 724. NOT SENT by the panel path any more, and it must stay that way: on the
+// real client a 724 arriving after the 722 blanks the mission the panel was
+// just told about (722 alone shows it, 722 then 724 leaves the panel empty).
+// The layout is kept here because the client still parses it and because a
+// record packet may be wanted for something other than the panel later.
 //
 struct SN_QuestRecord
 :	public					CPacket
@@ -290,6 +282,13 @@ struct SN_QuestCatalog
 // 0x10029805). Their meaning is not established; zero is accepted and the draw
 // path only adds them into a summary line.
 //
+//
+// NOT SENT. The client accepts this packet and has no window that draws it: a
+// run with the full catalogue and this blob answered six clicks and drew
+// nothing but the lobby. The layout is kept because it was proven against the
+// binary and the day may come when a window exists, but nothing in this tree
+// sends it.
+//
 struct SN_QuestState
 :	public					CPacket
 {
@@ -300,6 +299,37 @@ struct SN_QuestState
 
 	char					m_szPad[ s_nPadSize ];
 	char					m_szText[ s_nTextSize ];
+};
+
+//
+// 690 QuestAction. The catalog panel's only outgoing packet: six bytes.
+//
+// The panel builds it at 0x103085c0 (`mov dword ptr [0x103085c0],0x2b20006` at
+// 0x1002bef4: size 6, opcode 0x2b2) and sends it with the raw sender at
+// 0x1002bf4d. +4 is the mode, +5 the row.
+//
+//   mode 3  refresh. Sent when the panel opens (0x1002a0a7, rate limited by the
+//           client itself to one every 15 s, and to 2 s after a failed send).
+//           It clears the client's catalog validity bitmap at 0x1002bf17, so
+//           the whole 692 set has to be sent again before 691 can commit.
+//   mode 1  accept the row (0x1002a139: element 0x28, state field zero).
+//   mode 2  claim the row (same element, state field not zero).
+//
+// The row is one based. Mode 3 always carries row 0.
+//
+//
+// NOT HANDLED. It is the catalogue panel's button, and that panel does not exist
+// in this client. Kept for the same reason as the state packet above.
+//
+struct CN_QuestAction
+:	public					CPacket
+{
+	enum					{ s_nCode = 690 };
+	enum					{ s_nSize = 6 };
+	enum					{ E_MODE_ACCEPT = 1, E_MODE_CLAIM = 2, E_MODE_REFRESH = 3 };
+
+	unsigned char			m_byMode;
+	unsigned char			m_byRow;
 };
 
 } /* Quest */				} /* Service */				} /* Packet */

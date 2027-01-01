@@ -113,10 +113,6 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		this->onBuyItem( i_pMemento, i_pPacket );
 		break;
 
-	case ::Packet::Service::Quest::CN_QuestPanel::s_nCode :
-		this->onQuestPanel( i_pMemento, i_pPacket );
-		break;
-
 	case ::Packet::Service::Quest::CN_RequestQuestRecord::s_nCode :
 		this->onQuestRecord( i_pMemento, i_pPacket );
 		break;
