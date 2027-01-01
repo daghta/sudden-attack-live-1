@@ -43,6 +43,12 @@ struct Result
 		REQ_CLAN_SEARCH,
 		REQ_CLAN_MARK,
 		REQ_CLAN_NAME,
+		// The shop purchase. SP_GS_ITEM_BUY (sql/19_item_owned.sql) checks the
+		// money in GM_RESULT, deducts it and records the owned item in one
+		// transaction, so a crash cannot charge a player for nothing. The
+		// answer is read in Player/Provider.cpp's OnResponse: every query in
+		// this server is asynchronous.
+		REQ_ITEM_BUY,
 
 	}; /* ENUM */			}; /* E_CODE */
 };

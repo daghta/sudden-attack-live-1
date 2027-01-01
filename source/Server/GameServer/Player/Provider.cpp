@@ -26,6 +26,7 @@
 #include "../../Share/Packet/Login.h"
 #include "../../Share/Packet/Service/Game.h"
 #include "../../Share/Packet/Service/Player.h"
+#include "../../Share/Packet/Service/Item.h"
 
 #include "../Query.h"
 #include "../NoneResponser/OnAchievement.h"
@@ -156,6 +157,69 @@ Provider::OnResponse( IQUERY * i_pQuery )
 	case Query::Result::E_CODE::REQ_ACH_WRITE :
 		::GameServer::NoneResponser::OnAchievement::OnWrite( i_pQuery );
 		return;
+
+	case Query::Result::E_CODE::REQ_ITEM_BUY :
+	{
+		//
+		// SP_GS_ITEM_BUY has already decided the sale: 0 sold, 1 no such
+		// account, 2 not enough money, 3 refused by its own validation, -1
+		// threw. Only 0 is a success, and anything this mapping does not
+		// recognise is a failure - a purchase must never be reported as sold
+		// on a result nobody has read.
+		//
+		namespace			I = ::Packet::Service::Item;
+
+		int					nResult = 3;
+		__int64				llMoney = 0;
+		try
+		{
+			nResult			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_result" ) );
+			llMoney			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_money" ) );
+		}
+		catch( _com_error & e )
+		{
+			::_bstr_t		clsDetail( e.Description() );
+			STRING			strErr;
+			strErr.Printf( "Shop\tbuyRespErr user=%s detail=%s\r\n",
+						   m_pMemento->GetUserNo().GetCSTR(), static_cast< const char * >( clsDetail ) );
+			::Dispatcher::ICONSOLE()->Write( strErr );
+			nResult			= -1;
+		}
+
+		unsigned char		byResult = static_cast< unsigned char >( I::SA_Buy::FAIL_DB1 );
+		switch( nResult )
+		{
+		case 0 :			byResult = static_cast< unsigned char >( I::SA_Buy::SUCCESS );			break;
+		case 1 :			byResult = static_cast< unsigned char >( I::SA_Buy::FAIL_NOT_EXIST );	break;
+		case 2 :			byResult = static_cast< unsigned char >( I::SA_Buy::FAIL_DEFICIT );		break;
+		case 3 :			byResult = static_cast< unsigned char >( I::SA_Buy::FAIL_NOT_EXIST );	break;
+		default :			byResult = static_cast< unsigned char >( I::SA_Buy::FAIL_DB1 );			break;
+		}
+
+		// The procedure's balance is the truth; take it, so the client and the
+		// server agree the moment the answer is built.
+		::LogicObject::Player::Result * pTotal = m_pResult->GetTotalResult();
+		if( pTotal != NULL )
+		{
+			pTotal->m_llMoney	= llMoney;
+		}
+
+		I::SA_Buy *			pAck = ::Packet::Builder::Build< I::SA_Buy >();
+		pAck->m_byResult	= byResult;
+		pAck->m_byPad4[ 0 ]	= 0;
+		pAck->m_byPad4[ 1 ]	= 0;
+		pAck->m_byPad4[ 2 ]	= 0;
+		pAck->m_llMoney		= llMoney;
+		pAck->m_llCash		= 0;
+		ICASTER()->Cast( m_pMemento->GetPlayer(), pAck );
+
+		STRING				strLog;
+		strLog.Printf( "Shop\tbuyAnswer user=%s sp=%d result=%d money=%I64d\r\n",
+					   m_pMemento->GetUserNo().GetCSTR(), nResult,
+					   static_cast< int >( byResult ), llMoney );
+		::Dispatcher::ICONSOLE()->Write( strLog );
+		return;
+	}
 
 	default :
 		break;

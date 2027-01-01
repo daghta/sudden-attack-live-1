@@ -69,6 +69,10 @@ private:
 	void					onEnterShop( Memento * i_pMemento );
 	void					onExitShop( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onBuyItem( Memento * i_pMemento, PACKET * i_pPacket );
+	// Sends the purchase to the database. FALSE means the request could not
+	// be registered at all, so no answer will ever arrive and the caller must
+	// answer the client itself.
+	bool					requestItemBuy( Memento * i_pMemento, int i_nItemIndex, int i_nPeriod, __int64 i_llPrice );
 
 	// The clan page. The client opens it with 539 and fills it from 540 and the
 	// 541 rows; the rest are the buttons on that page. See Share/Packet/Service/Clan.h and flows/04-clan.md.

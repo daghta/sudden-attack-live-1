@@ -1549,9 +1549,27 @@ Lobby::onBuyItem( Memento * i_pMemento, PACKET * i_pPacket )
 		}
 		else
 		{
-			pResult->m_llMoney			-= llPrice;
-			eResult						= I::SA_Buy::SUCCESS;
-			szWhy						= "sold";
+			//
+			// The sale is decided by the database, not here. SP_GS_ITEM_BUY
+			// checks the money in GM_RESULT, deducts it and records the owned
+			// row in one transaction; this server keeps no wallet of its own
+			// to fall out of step with it. The client's answer goes out from
+			// Provider's OnResponse when the procedure returns, so nothing is
+			// sent on this path - unless the request could not be registered
+			// at all, in which case no answer would ever come and the client
+			// would sit on "Purchasing ..." until it was killed.
+			//
+			if( this->requestItemBuy( i_pMemento, nIndex, pReq->m_nPeriod, llPrice ) == true )
+			{
+				STRING				strSent;
+				strSent.Printf( "Shop\tbuySent user=%s idx=%d period=%d price=%I64d\r\n",
+								i_pMemento->GetUserNo().GetCSTR(), nIndex, pReq->m_nPeriod, llPrice );
+				::Dispatcher::ICONSOLE()->Write( strSent );
+				return;
+			}
+
+			eResult						= I::SA_Buy::FAIL_DB1;
+			szWhy						= "the buy query could not be sent";
 		}
 	}
 
@@ -1571,6 +1589,54 @@ Lobby::onBuyItem( Memento * i_pMemento, PACKET * i_pPacket )
 				   nIndex, pReq->m_nPeriod, llPrice,
 				   static_cast< int >( eResult ), pResult->m_llMoney, szWhy );
 	::Dispatcher::ICONSOLE()->Write( strLog );
+}
+
+// ---------------------------------------------------------------------------
+//  The purchase request. Built here, answered in Provider::OnResponse: the
+//  query layer is asynchronous and Regist() only queues the work.
+//
+//  FALSE means the query could not be built or queued. That return value is
+//  load bearing: a false means no OnResponse will ever arrive, so the caller
+//  answers the client itself instead of leaving it waiting.
+// ---------------------------------------------------------------------------
+bool
+Lobby::requestItemBuy( Memento * i_pMemento, int i_nItemIndex, int i_nPeriod, __int64 i_llPrice )
+{
+	try
+	{
+		IQUERY *			pQuery = IQUERY::IFACTORY()->Create( ::Query::Result::E_CODE::REQ_ITEM_BUY );
+		if( pQuery == NULL )
+		{
+			return false;
+		}
+
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_ITEM_BUY" ) );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_item_index" ), i_nItemIndex, TRUE );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_period_days" ), i_nPeriod, TRUE );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_price" ), i_llPrice, TRUE );
+
+		int					nResult = 3;
+		__int64				llMoney = 0;
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result" ), nResult, FALSE );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_money" ), llMoney, FALSE );
+
+		IQUERY::IREQUESTER()->Regist( pQuery );
+		return true;
+	}
+	catch( _com_error & e )
+	{
+		::_bstr_t			clsDetail( e.Description() );
+		STRING				strErr;
+		strErr.Printf( "Shop\tbuyQueryErr user=%s detail=%s\r\n",
+					   i_pMemento->GetUserNo().GetCSTR(), static_cast< const char * >( clsDetail ) );
+		::Dispatcher::ICONSOLE()->Write( strErr );
+	}
+	catch( ... )
+	{
+		::Dispatcher::ICONSOLE()->Write( "Shop\tbuyQueryErr unknown\r\n" );
+	}
+	return false;
 }
 
 } /* Login */
