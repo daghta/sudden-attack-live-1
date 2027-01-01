@@ -113,13 +113,37 @@ Provider::ChangeCaptain( IRoom * i_pRoom )
 }
 
 // Instrumentation for the room player list: every SN_Enter this casts is
-// logged with the reader and the player it is about, so a two-client join can
-// be read from the server log alone instead of inferred from a frame.
-static void LogCastEnter( const char * i_szTo, const char * i_szAbout, int i_nCode )
+// logged with the reader, the player it is about, and the exact bytes that go
+// on the wire next to the stock values they were filled from. A row that draws
+// a grade icon with no nickname under it is either a bad field value or a name
+// that never reached the wire, and this line says which one it is.
+static void LogCastEnter( const char * i_szTo, const char * i_szAbout, int i_nCode,
+                          ::Packet::Service::Player::SN_Enter * i_pPacket,
+                          IPlayer * i_pSubject, IPlayer * i_pReader )
 {
 	STRING strLog;
-	strLog.Printf( "Room\tcastEnter\tto=%s\tabout=%s\tpacket=%d\r\n", i_szTo, i_szAbout, i_nCode );
+	STRING strStock;
+	STRING strReader;
+	int nNickLen = 0;
+	while( nNickLen < 40 && i_pPacket->m_strNick[ nNickLen ] != '\0' )
+	{
+		nNickLen++;
+	}
+	strLog.Printf( "Room\tcastEnter\tto=%s\tabout=%s\tpacket=%d\tlen=%d\tidx=%d\tgrade=%d\tteam=%d\tstate=%d\tcap=%d\tnickLen=%d\tnick=[%s]\r\n",
+				   i_szTo, i_szAbout, i_nCode, ( int )i_pPacket->GetLength(), i_pPacket->m_nIndex,
+				   ( int )i_pPacket->m_byGrade, ( int )i_pPacket->m_byTeam, ( int )i_pPacket->m_byState,
+				   ( int )i_pPacket->m_bCaptain, nNickLen, i_pPacket->m_strNick );
 	::Dispatcher::ICONSOLE()->Write( strLog );
+	strStock.Printf( "Room\tcastEnterStock\trole=subject\tidx=%d\tstockGrade=%d\tstockTeam=%d\tstockState=%d\tstockNick=[%s]\r\n",
+					 ( int )i_pSubject->GetIndex(), ( int )i_pSubject->GetMemento()->GetStock().m_byGrade,
+					 ( int )i_pSubject->GetMemento()->GetTeam(), ( int )i_pSubject->GetState(),
+					 i_pSubject->GetMemento()->GetStock().GetNick() );
+	::Dispatcher::ICONSOLE()->Write( strStock );
+	strReader.Printf( "Room\tcastEnterStock\trole=reader\tidx=%d\tstockGrade=%d\tstockTeam=%d\tstockState=%d\tstockNick=[%s]\r\n",
+					  ( int )i_pReader->GetIndex(), ( int )i_pReader->GetMemento()->GetStock().m_byGrade,
+					  ( int )i_pReader->GetMemento()->GetTeam(), ( int )i_pReader->GetState(),
+					  i_pReader->GetMemento()->GetStock().GetNick() );
+	::Dispatcher::ICONSOLE()->Write( strReader );
 }
 
 void
@@ -226,7 +250,7 @@ Provider::CastEnter( IPlayer * i_pPlayer, IRoom * i_pRoom )
 			ICASTER()->Cast( i_pPlayer, pHost );
 			LogCastEnter( i_pPlayer->GetMemento()->GetStock().GetNick(),
 						  pHostPlayer->GetMemento()->GetStock().GetNick(),
-						  P::SN_Enter::s_nCode );
+						  P::SN_Enter::s_nCode, pHost, pHostPlayer, i_pPlayer );
 
 //			if( pHostPlayer->GetState() < IPlayer::E_STATE::PLAY_READY )
 			{
@@ -248,7 +272,7 @@ Provider::CastEnter( IPlayer * i_pPlayer, IRoom * i_pRoom )
 				ICASTER()->Cast( pHostPlayer, pGuest );
 				LogCastEnter( pHostPlayer->GetMemento()->GetStock().GetNick(),
 							  i_pPlayer->GetMemento()->GetStock().GetNick(),
-							  P::SN_Enter::s_nCode );
+							  P::SN_Enter::s_nCode, pGuest, i_pPlayer, pHostPlayer );
 			}
 		}
 
