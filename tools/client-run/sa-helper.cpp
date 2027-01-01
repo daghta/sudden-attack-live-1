@@ -170,6 +170,7 @@ struct ClickStep {
     bool isEnter = false;   // a Return key press
     bool isEscape = false;  // an Escape key press
     bool isCapture = false; // write a picture now, named by text
+    bool isRight = false;   // post a right click instead of a left one
     std::string text;       // what to type
 };
 
@@ -348,6 +349,15 @@ static ClickStep ParseClick(const std::string& v, bool& ok) {
     if (p4 != std::string::npos) s.label = v.substr(p4 + 1);
     if (s.waitMs < 0) s.waitMs = 0;
     if (s.label.empty()) s.label = "click";
+
+    // "right:<label>" posts a right click. The room screen opens its player menu
+    // from CSaListUser::OnRButtonDown, so a left click there selects the row and
+    // opens nothing (ScreenRoom.cpp: CMD_SHOW_POPUP comes from OnRButtonDown).
+    if (s.label.compare(0, 6, "right:") == 0) {
+        s.isRight = true;
+        s.label = s.label.substr(6);
+        if (s.label.empty()) s.label = "right click";
+    }
 
     // Two forms for the rect field:
     //   rect:<left>,<top>,<right>,<bottom>   plain numbers, client coordinates
@@ -548,9 +558,15 @@ static void ClickCentre(HWND hwnd, const ClickStep& s) {
     } else {
         PostMessageA(hwnd, WM_MOUSEMOVE, 0, lp);
         Sleep(30);
-        PostMessageA(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, lp);
-        Sleep(60);
-        PostMessageA(hwnd, WM_LBUTTONUP, 0, lp);
+        if (s.isRight) {
+            PostMessageA(hwnd, WM_RBUTTONDOWN, MK_RBUTTON, lp);
+            Sleep(60);
+            PostMessageA(hwnd, WM_RBUTTONUP, 0, lp);
+        } else {
+            PostMessageA(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, lp);
+            Sleep(60);
+            PostMessageA(hwnd, WM_LBUTTONUP, 0, lp);
+        }
     }
 
     DWORD wpid = 0;
