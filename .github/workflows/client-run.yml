@@ -978,6 +978,8 @@ jobs:
                   'window_y = 90',
                   'local_port = 0',
                   'mode = direct',
+                  "click_mode = $(if ($env:CLICK_MODE) { $env:CLICK_MODE } else { 'post' })",
+                  "click_div = $(if ($env:CLICK_DIV) { $env:CLICK_DIV } else { '1.28' })",
                   "run_seconds = $secs",
                   'screenshot_every_seconds = 15',
                   'instance = b',
