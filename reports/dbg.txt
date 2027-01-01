@@ -1,75 +1,76 @@
 [dbgwin] listening
-1704	Provider=SQLOLEDB;Data Source=127.0.0.1,1433;Initial Catalog=LOW_DB;User ID=sa;Password=SaTest!2026pw;Network=DBMSSOCN
-1704	\r\n
-1704	DB Connect Success\r\n
-1704	127.0.0.1	12000\r\n
-1704	300:{ call SP_GS_GM_ServerStatus_R(?, ?, ?, ?, ?) }\n
-1704	Parameter name = '@o_ServerName'
-1704	value = '-99'\n
-1704	OnServer Start\r\n
-1704	\r\n
-1704	301:{ call SP_GS_GM_LEVEL_R(?, ?) }\n
-1704	value = '-99'\n
-1704	OnLevel Success\r\n
-1704	TABLE 0, 0 = 0\r\n
-1704	TABLE 1, 2 = 3001\r\n
-1704	TABLE 3, 0 = 3\r\n
-1704	TABLE 3, 4 = 0.018\r\n
-1704	TABLE 5, 1 = ??\r\n
-1704	TABLE 6, 3 = 75000\r\n
-1704	TABLE 8, 0 = 8\r\n
-1704	TABLE 9, 2 = 255001\r\n
-1704	TABLE 10, 3 = 775000\r\n
-1704	TABLE 11, 3 = 1275000\r\n
-1704	TABLE 19, 4 = 100.000\r\n
-1704	303:{ call SP_GS_GM_RANK_R(?, ?) }\n
-1704	value = '-99'\n
-1704	100:{ call SP_GS_MB_LOGIN(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-1704	value = '127.0.0.1'\n
-1704	Parameter name = '@o_user_nick'
-1704	value = '-99'\n
-1704	Parameter name = '@o_b_headskin_id'
-1704	Parameter name = '@o_conn_no'
-1704	value = '-99'\n
-1704	200:{ call SP_GS_GM_RESULT_R(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-1704	Parameter name = '@o_user_exp'
-1704	Parameter name = '@o_death_cnt'
-1704	Parameter name = '@o_h_death_cnt'
-1704	value = '-99'\n
-1704	Parameter name = '@o_max_h_kill_cnt'
-1704	value = '-99'\n
-1704	203:{ call SP_GS_GM_ACH_CLIENT_R(?, ?, ?) }\n
-1704	value = ''\n
-1704	value = '-99'\n
-1704	WARNNING : OnReady ²»ÄÜÓÃÓÚcaption\n
-1704	100:{ call SP_GS_MB_LOGIN(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-1704	value = ''\n
-1704	value = '-99'\n
-1704	Parameter name = '@o_sp_rtn'
-1704	value = '-99'\n
-1704	200:{ call SP_GS_GM_RESULT_R(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-1704	value = '0'\n
-1704	Parameter name = '@o_h_kill_cnt'
-1704	value = '-99'\n
-1704	Parameter name = '@o_max_kill_cnt'
-1704	Parameter name = '@o_user_rank'
-1704	value = '-99'\n
-1704	203:{ call SP_GS_GM_ACH_CLIENT_R(?, ?, ?) }\n
-1704	value = ''\n
-1704	value = '-99'\n
-1704	202:{ call SP_GS_GM_ROOM_LOG_C(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
-1704	Parameter name = '@i_room_secret_flag'
-1704	Parameter name = '@i_map_code'
-1704	Parameter name = '@i_round_limit'
-1704	value = '0'\n
-1704	Parameter name = '@i_host_user_no'
-1704	value = '127.0.0.1'\n
-1704	value = '-99'\n
-1704	104:{ call SP_GS_MB_LOGOUT(?, ?, ?, ?, ?, ?) }\n
-1704	value = '0'\n
-1704	value = '-99'\n
-1704	104:{ call SP_GS_MB_LOGOUT(?, ?, ?, ?, ?, ?) }\n
-1704	value = '0'\n
-1704	value = '-99'\n
-1704	302:{ call SP_GS_GM_ServerStatus_U(?, ?, ?) }\n
-1704	value = '-99'\n
+1772	\r\n
+1772	\r\n
+1772	DB Connect Success\r\n
+1772	127.0.0.1	12000\r\n
+1772	300:{ call SP_GS_GM_ServerStatus_R(?, ?, ?, ?, ?) }\n
+1772	value = '12000'\n
+1772	Parameter name = '@o_sp_rtn'
+1772	value = '-99'\n
+1772	OnServer Start\r\n
+1772	\r\n
+1772	301:{ call SP_GS_GM_LEVEL_R(?, ?) }\n
+1772	value = '-99'\n
+1772	OnLevel Success\r\n
+1772	TABLE 0, 0 = 0\r\n
+1772	TABLE 3, 1 = ??\r\n
+1772	TABLE 5, 0 = 5\r\n
+1772	TABLE 6, 3 = 75000\r\n
+1772	TABLE 8, 0 = 8\r\n
+1772	TABLE 9, 2 = 255001\r\n
+1772	TABLE 10, 4 = 0.775\r\n
+1772	TABLE 12, 2 = 1275001\r\n
+1772	TABLE 13, 4 = 3.575\r\n
+1772	TABLE 15, 0 = 15\r\n
+1772	TABLE 16, 2 = 8075001\r\n
+1772	TABLE 18, 0 = 18\r\n
+1772	TABLE 19, 2 = 27075001\r\n
+1772	TABLE 19, 4 = 100.000\r\n
+1772	303:{ call SP_GS_GM_RANK_R(?, ?) }\n
+1772	value = '-99'\n
+1772	100:{ call SP_GS_MB_LOGIN(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
+1772	Parameter name = '@i_ServerID'
+1772	value = ''\n
+1772	Parameter name = '@o_a_bodyskin_id'
+1772	Parameter name = '@o_b_headskin_id'
+1772	Parameter name = '@o_sp_rtn'
+1772	value = '-99'\n
+1772	200:{ call SP_GS_GM_RESULT_R(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
+1772	value = '0'\n
+1772	Parameter name = '@o_death_cnt'
+1772	Parameter name = '@o_h_death_cnt'
+1772	value = '-99'\n
+1772	Parameter name = '@o_max_h_kill_cnt'
+1772	value = '-99'\n
+1772	203:{ call SP_GS_GM_ACH_CLIENT_R(?, ?, ?) }\n
+1772	value = ''\n
+1772	value = '-99'\n
+1772	WARNNING : OnReady ²»ÄÜÓÃÓÚcaption\n
+1772	100:{ call SP_GS_MB_LOGIN(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
+1772	Parameter name = '@i_comm'
+1772	value = '-99'\n
+1772	value = '-99'\n
+1772	value = '-99'\n
+1772	200:{ call SP_GS_GM_RESULT_R(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
+1772	value = '-99'\n
+1772	value = '-99'\n
+1772	Parameter name = '@o_max_kill_cnt'
+1772	Parameter name = '@o_sp_rtn'
+1772	value = '-99'\n
+1772	203:{ call SP_GS_GM_ACH_CLIENT_R(?, ?, ?) }\n
+1772	value = ''\n
+1772	value = '-99'\n
+1772	202:{ call SP_GS_GM_ROOM_LOG_C(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }\n
+1772	Parameter name = '@i_room_secret_flag'
+1772	value = '20'\n
+1772	Parameter name = '@i_host_ip_addr'
+1772	value = '-99'\n
+1772	104:{ call SP_GS_MB_LOGOUT(?, ?, ?, ?, ?, ?) }\n
+1772	value = '0'\n
+1772	value = '-99'\n
+1772	104:{ call SP_GS_MB_LOGOUT(?, ?, ?, ?, ?, ?) }\n
+1772	value = '0'\n
+1772	Parameter name = '@o_sp_rtn'
+1772	value = '-99'\n
+1772	302:{ call SP_GS_GM_ServerStatus_U(?, ?, ?) }\n
+1772	value = '-99'\n
