@@ -263,17 +263,37 @@ struct CN_Character
 	CHARACTER				stBlue;
 };
 
+// ---------------------------------------------------------------------------
+//  106 SN_MyProperty - the account block the client loads at login.
+//
+//  The layout is NOT the one in this file's history, and not the one in the
+//  client source under source/Game/ClientShellDLL either: that source is an
+//  older variant with no Cash, Clan or Emblem fields. The deployed CShell.dll
+//  is the authority. Its 106 handler (0x1015fa40, reached from the 101-207
+//  table at 0x1015a7b8 / 0x1015a784) reads, and prints, these offsets:
+//
+//      +0x04 Model_A x3      +0x10 Model_B x3
+//      +0x1c Grade (byte)    +0x1d Nick (string)
+//      +0x64 Emblems x5
+//      +0x78 Exp    (64-bit) +0x80 Money (64-bit)  +0x88 Cash (64-bit)
+//      +0x90 Kill  +0x94 Death  +0x98 HeadKill  +0x9c HeadDead
+//      +0xa0 Win   +0xa4 Lose   +0xa8 Draw
+//      +0xac MaxKill +0xb0 MaxHeadKill +0xb4 Rank
+//      +0x128 Age  +0x129 RealName  +0x12a ServerLen  +0x12b name then ID
+//
+//  The client prints +0x80 as "Money" and +0x88 as "Cash", but it stores
+//  +0x80 into the NX balance (player +0x4e8) and +0x88 into the POINT balance
+//  (player +0x4f0) that the shop header draws with "%d P". Our prices are in P,
+//  so m_llCash carries the money the shop spends and m_llMoney is left zero.
+//
+//  The previous struct put Result right after two 12-byte Characters, so the
+//  client read our achievement array as its balance and every account showed
+//  0 P no matter what the database said. See reports/ for the run that proved it.
+// ---------------------------------------------------------------------------
 struct SN_MyProperty
 :	public					CPacket
 {
-	enum					{ s_nCode = s_nLoginCode + 6, };
-
-	typedef					::LogicObject::Player::Stock
-							STOCK;
-	typedef					::LogicObject::Player::Result
-							RESULT;
-	typedef					::LogicObject::Player::Character
-							CHARACTER;
+	enum					{ s_nCode = s_nLoginCode + 6 };
 
 	void					Set( const char * strServerName, const char * strID )
 	{
@@ -286,9 +306,9 @@ struct SN_MyProperty
 				break;
 			}
 		}
-		m_strBuff[ i++ ] = 0;
-		m_byServerLen	= i;
-		for( i; i < 41; i++)
+		m_byServerLen		= static_cast< unsigned char >( i + 1 );
+
+		for( i = m_byServerLen; i < 61; i++ )
 		{
 			m_strBuff[ i ]	= strID[ i - m_byServerLen ];
 			if( m_strBuff[ i ] == '\0' )
@@ -297,20 +317,54 @@ struct SN_MyProperty
 			}
 		}
 		m_strBuff[ i ] = '\0';
-
-		this->SetLength( sizeof( SN_MyProperty ) - ( 40 - i ) );
 	}
 
-	CHARACTER				m_stRed;
-	CHARACTER				m_stBlue;
-	RESULT					m_stResult;
-	STOCK					m_stStock;
-	unsigned char			m_byAge;
-	unsigned char			m_bRealName;
+	const char *			GetServerName()	{ return m_strBuff; }
+	const char *			GetID()			{ return & m_strBuff[ m_byServerLen ]; }
 
-	unsigned char			m_byServerLen;
-	char					m_strBuff[ 41 ];
+	int						m_nModelA[ 3 ];			// +0x04
+	int						m_nModelB[ 3 ];			// +0x10
+	unsigned char			m_byGrade;				// +0x1c
+	char					m_strNick[ 0x47 ];		// +0x1d
+	int						m_nEmblem[ 5 ];			// +0x64
+	__int64					m_llExp;				// +0x78
+	__int64					m_llMoney;				// +0x80  NX
+	__int64					m_llCash;				// +0x88  POINT (the shop's P)
+	int						m_nKill;				// +0x90
+	int						m_nDeath;				// +0x94
+	int						m_nHeadKill;			// +0x98
+	int						m_nHeadDead;			// +0x9c
+	int						m_nWin;					// +0xa0
+	int						m_nLose;				// +0xa4
+	int						m_nDraw;				// +0xa8
+	int						m_nMaxKill;				// +0xac
+	int						m_nMaxHeadKill;			// +0xb0
+	int						m_nRank;				// +0xb4
+	unsigned char			m_byUnread[ 0x70 ];		// +0xb8 .. +0x127
+	unsigned char			m_byAge;				// +0x128
+	unsigned char			m_bRealName;			// +0x129
+	unsigned char			m_byServerLen;			// +0x12a
+	char					m_strBuff[ 21 + 41 ];	// +0x12b
 };
+
+static_assert( offsetof( SN_MyProperty, m_nModelA )		== 0x04, "Model_A at 0x04" );
+static_assert( offsetof( SN_MyProperty, m_nModelB )		== 0x10, "Model_B at 0x10" );
+static_assert( offsetof( SN_MyProperty, m_byGrade )		== 0x1c, "grade at 0x1c" );
+static_assert( offsetof( SN_MyProperty, m_strNick )		== 0x1d, "nick at 0x1d" );
+static_assert( offsetof( SN_MyProperty, m_nEmblem )		== 0x64, "emblems at 0x64" );
+static_assert( offsetof( SN_MyProperty, m_llExp )		== 0x78, "exp at 0x78" );
+static_assert( offsetof( SN_MyProperty, m_llMoney )		== 0x80, "money at 0x80" );
+static_assert( offsetof( SN_MyProperty, m_llCash )		== 0x88, "cash at 0x88" );
+static_assert( offsetof( SN_MyProperty, m_nKill )		== 0x90, "kill at 0x90" );
+static_assert( offsetof( SN_MyProperty, m_nDeath )		== 0x94, "death at 0x94" );
+static_assert( offsetof( SN_MyProperty, m_nWin )			== 0xa0, "win at 0xa0" );
+static_assert( offsetof( SN_MyProperty, m_nLose )		== 0xa4, "lose at 0xa4" );
+static_assert( offsetof( SN_MyProperty, m_nDraw )		== 0xa8, "draw at 0xa8" );
+static_assert( offsetof( SN_MyProperty, m_nRank )		== 0xb4, "rank at 0xb4" );
+static_assert( offsetof( SN_MyProperty, m_byAge )		== 0x128, "age at 0x128" );
+static_assert( offsetof( SN_MyProperty, m_bRealName )	== 0x129, "real name at 0x129" );
+static_assert( offsetof( SN_MyProperty, m_byServerLen )	== 0x12a, "server length at 0x12a" );
+static_assert( offsetof( SN_MyProperty, m_strBuff )		== 0x12b, "strings at 0x12b" );
 
 struct SN_GameResultFail
 :	public					CPacket

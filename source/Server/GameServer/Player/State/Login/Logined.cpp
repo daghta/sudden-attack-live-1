@@ -258,12 +258,47 @@ Logined::castUserResult( Memento * i_pMemento )
 
 	SN_MYPROPERTY * pNoti	= ::Packet::Builder::Build<SN_MYPROPERTY>();
 
-	pNoti->m_stResult		= * i_pMemento->GetPlayer()->GetResult()->GetTotalResult();
-	pNoti->m_stStock		= i_pMemento->GetStock();
-	pNoti->m_stRed			= i_pMemento->GetCharacters()[ E_TEAM::RED ];
-	pNoti->m_stBlue			= i_pMemento->GetCharacters()[ E_TEAM::BLUE ];
-	pNoti->m_byAge			= i_pMemento->GetAge();
-	pNoti->m_bRealName		= i_pMemento->IsRealName();
+	// The packet is a fixed-layout block with fields at the offsets the
+	// deployed client reads. Everything is written explicitly, including the
+	// gaps, so no stale bytes from the pool can reach the wire.
+	::memset( pNoti, 0, sizeof( SN_MYPROPERTY ) );
+	pNoti->SetLength( sizeof( SN_MYPROPERTY ) );
+	pNoti->SetCommand( SN_MYPROPERTY::s_nCode );
+
+	RESULT & stResult		= * i_pMemento->GetPlayer()->GetResult()->GetTotalResult();
+	const ::LogicObject::Player::Stock & stStock = i_pMemento->GetStock();
+	const ::LogicObject::Player::Character & stRed	= i_pMemento->GetCharacters()[ E_TEAM::RED ];
+	const ::LogicObject::Player::Character & stBlue	= i_pMemento->GetCharacters()[ E_TEAM::BLUE ];
+
+	pNoti->m_nModelA[ 0 ]	= stRed.m_nModel;
+	pNoti->m_nModelA[ 1 ]	= stRed.m_nHeadSkin;
+	pNoti->m_nModelA[ 2 ]	= stRed.m_nBodySkin;
+	pNoti->m_nModelB[ 0 ]	= stBlue.m_nModel;
+	pNoti->m_nModelB[ 1 ]	= stBlue.m_nHeadSkin;
+	pNoti->m_nModelB[ 2 ]	= stBlue.m_nBodySkin;
+
+	pNoti->m_byGrade		= stStock.m_byGrade;
+	strncpy( pNoti->m_strNick, stStock.GetNick(), sizeof( pNoti->m_strNick ) - 1 );
+
+	pNoti->m_llExp			= stResult.m_llExp;
+	// +0x80 is drawn as the NX balance, +0x88 as POINT - the currency the
+	// shop prices are in. So the money the database holds goes to +0x88.
+	pNoti->m_llMoney		= 0;
+	pNoti->m_llCash			= stResult.m_llMoney;
+
+	pNoti->m_nKill			= stResult.m_nKill;
+	pNoti->m_nDeath			= stResult.m_nDeath;
+	pNoti->m_nHeadKill		= stResult.m_nHeadKill;
+	pNoti->m_nHeadDead		= stResult.m_nHeadDead;
+	pNoti->m_nWin			= stResult.m_nWin;
+	pNoti->m_nLose			= stResult.m_nLose;
+	pNoti->m_nDraw			= stResult.m_nDraw;
+	pNoti->m_nMaxKill		= stResult.m_nMaxKill;
+	pNoti->m_nMaxHeadKill	= stResult.m_nMaxHeadKill;
+	pNoti->m_nRank			= stResult.m_nRank;
+
+	pNoti->m_byAge			= static_cast< unsigned char >( i_pMemento->GetAge() );
+	pNoti->m_bRealName		= static_cast< unsigned char >( i_pMemento->IsRealName() ? 1 : 0 );
 
 	pNoti->Set( ISERVER()->GetName().GetCSTR(), i_pMemento->GetConnectID());
 
