@@ -211,6 +211,73 @@ Lobby::sendQuestState( Memento * i_pMemento )
 }
 
 //
+// 690: the catalog panel's own request. Mode 3 is what the panel sends when
+// it opens, and the client clears its validity bitmap there, so the whole
+// catalog has to go out again every time - a cached one will not do. Modes
+// 1 and 2 are the Accept and Claim buttons and are answered with the state
+// packet alone. Nothing may follow the 691 until the next 690.
+//
+void
+Lobby::onQuestPanel( Memento * i_pMemento, PACKET * i_pPacket )
+{
+	namespace				Q = ::Packet::Service::Quest;
+
+	Q::CN_QuestPanel *		pReq = static_cast< Q::CN_QuestPanel * >( i_pPacket );
+
+	Quest::User *			pUser = QuestMgr::FindOrCreate( i_pMemento->GetUserNo().GetCSTR() );
+	if( pUser == NULL )
+	{
+		return;
+	}
+
+	Quest::RollDay( * pUser, QuestList::Definitions(), QuestList::Count(), QuestMgr::Today() );
+
+	STRING					strLog;
+	strLog.Printf( "Quest\tpanel user=%s mode=%d row=%d\r\n",
+				   i_pMemento->GetUserNo().GetCSTR(), ( int )pReq->m_byMode, ( int )pReq->m_byRow );
+	::Dispatcher::ICONSOLE()->Write( strLog );
+
+	if( pReq->m_byMode == Q::CN_QuestPanel::E_MODE_REFRESH )
+	{
+		this->sendQuestCatalog( i_pMemento );
+		this->sendQuestState( i_pMemento );
+		return;
+	}
+
+	int						nRow = ( int )pReq->m_byRow - 1;
+	if( nRow < 0 || nRow >= QuestList::Count() )
+	{
+		this->sendQuestState( i_pMemento );
+		return;
+	}
+
+	const Quest::Definition * pDef = & QuestList::Definitions()[ nRow ];
+
+	if( pReq->m_byMode == Q::CN_QuestPanel::E_MODE_CLAIM )
+	{
+		int					nReward = 0;
+		int					nSlot = -1;
+		if( QuestMgr::Claim( * pUser, pDef->nId, & nReward, & nSlot ) )
+		{
+			::LogicObject::Player::Result * pResult =
+				i_pMemento->GetPlayer()->GetResult()->GetTotalResult();
+			pResult->m_llMoney += nReward;
+
+			STRING				strClaim;
+			strClaim.Printf( "Quest\tclaim user=%s id=%d reward=%d money=%I64d\r\n",
+							 i_pMemento->GetUserNo().GetCSTR(), pDef->nId, nReward, pResult->m_llMoney );
+			::Dispatcher::ICONSOLE()->Write( strClaim );
+		}
+	}
+
+	//
+	// Mode 1, accept: the mission is already sitting in a slot from the
+	// catalog, so accepting only refreshes what the panel shows.
+	//
+	this->sendQuestState( i_pMemento );
+}
+
+//
 // 723: the client asks for one slot. An empty slot is filled from Quest.ini
 // first, so opening the panel is what hands out missions - no login hook and
 // no timer needed.

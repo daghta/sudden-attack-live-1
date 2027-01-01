@@ -62,6 +62,21 @@ struct CN_RequestMission
 // slots. The payload is the 1 based slot number (the client calls this right
 // after a give up result with slot + 1).
 //
+//
+// 690 QuestPanel. The catalog panel's own request: the client sends mode 3
+// when the panel opens (rate limited to one every 15 s), and mode 1 or 2
+// from the Accept and Claim buttons. Six bytes.
+//
+struct CN_QuestPanel
+:	public					CPacket
+{
+	enum					{ s_nCode = 690 };
+	enum					{ E_MODE_ACCEPT = 1, E_MODE_CLAIM = 2, E_MODE_REFRESH = 3 };
+
+	unsigned char			m_byMode;			// +4, 3 refresh, 1 accept, 2 claim
+	unsigned char			m_byRow;			// +5, 1 based row, 0 on refresh
+};
+
 struct CN_RequestQuestRecord
 :	public					CPacket
 {

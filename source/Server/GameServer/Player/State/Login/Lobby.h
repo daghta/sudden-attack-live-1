@@ -80,6 +80,7 @@ private:
 	void					sendQuestRecord( Memento * i_pMemento, int i_nSlot );
 	void					sendQuestCatalog( Memento * i_pMemento );
 	void					sendQuestState( Memento * i_pMemento );
+	void					onQuestPanel( Memento * i_pMemento, PACKET * i_pPacket );
 
 	// The clan page. The client opens it with 539 and fills it from 540 and the
 	// 541 rows; the rest are the buttons on that page. See Share/Packet/Service/Clan.h and flows/04-clan.md.
