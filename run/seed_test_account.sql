@@ -106,3 +106,12 @@ GO
 SELECT user_no, account, banned, email_verified FROM dbo.SA_USERS;
 SELECT user_no, user_id, user_nick, login_flag FROM dbo.MB_USR;
 GO
+
+-- ---------------------------------------------------------------------------
+--  A test balance, so the shop's Purchase Window can clear its own balance
+--  check. The value is deliberately odd (43210) so a frame showing it proves
+--  the number travelled from this row to the client, and a frame showing 0
+--  proves it did not. In-game points on a throwaway test server; no cash.
+-- ---------------------------------------------------------------------------
+UPDATE dbo.GM_RESULT SET user_money = 43210 WHERE user_no IN ('1041', '1042');
+GO
