@@ -494,9 +494,14 @@ Lobby::onInfo( Memento * i_pMemento, PACKET * i_pPacket )
 
 	P::SN_Info * pAck		= ::Packet::Builder::Build<P::SN_Info>();
 	pAck->m_nIndex			= pPlayer->GetIndex();
-	pAck->m_stRed			= pPlayer->GetMemento()->GetCharacters()[ E_TEAM::RED ];
-	pAck->m_stBlue			= pPlayer->GetMemento()->GetCharacters()[ E_TEAM::BLUE ];
-	pAck->m_stResult		= * pPlayer->GetResult()->GetTotalResult();
+	//
+	// SN_Info is 0x130 bytes and carries no Character and no result block:
+	// the client checks the length word against exactly 0x130 at 0x10160cd6
+	// and discards anything else, so the packet has to be the full size.
+	// Which fields the client reads inside it is not established yet, so they
+	// go out as the zeros Builder::Build leaves - a record with no values is
+	// better than a record with guessed ones. Fill them once they are pinned.
+	//
 
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
 }
