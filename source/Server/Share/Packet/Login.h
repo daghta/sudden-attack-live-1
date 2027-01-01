@@ -325,8 +325,9 @@ struct SN_MyProperty
 	int						m_nModelA[ 3 ];			// +0x04
 	int						m_nModelB[ 3 ];			// +0x10
 	unsigned char			m_byGrade;				// +0x1c
-	char					m_strNick[ 0x47 ];		// +0x1d
-	int						m_nEmblem[ 5 ];			// +0x64
+	char					m_strNick[ 0x43 ];		// +0x1d .. +0x5f
+	int						m_nEmblem[ 5 ];			// +0x60 .. +0x73
+	int						m_nPad74;				// +0x74
 	__int64					m_llExp;				// +0x78
 	__int64					m_llMoney;				// +0x80  NX
 	__int64					m_llCash;				// +0x88  POINT (the shop's P)
@@ -340,7 +341,8 @@ struct SN_MyProperty
 	int						m_nMaxKill;				// +0xac
 	int						m_nMaxHeadKill;			// +0xb0
 	int						m_nRank;				// +0xb4
-	unsigned char			m_byUnread[ 0x70 ];		// +0xb8 .. +0x127
+	unsigned char			m_byUnread[ 0x44 ];		// +0xb8 .. +0xfb
+	char					m_strServer[ 0x2c ];	// +0xfc .. +0x127
 	unsigned char			m_byAge;				// +0x128
 	unsigned char			m_bRealName;			// +0x129
 	unsigned char			m_byServerLen;			// +0x12a
@@ -351,7 +353,7 @@ static_assert( offsetof( SN_MyProperty, m_nModelA )		== 0x04, "Model_A at 0x04" 
 static_assert( offsetof( SN_MyProperty, m_nModelB )		== 0x10, "Model_B at 0x10" );
 static_assert( offsetof( SN_MyProperty, m_byGrade )		== 0x1c, "grade at 0x1c" );
 static_assert( offsetof( SN_MyProperty, m_strNick )		== 0x1d, "nick at 0x1d" );
-static_assert( offsetof( SN_MyProperty, m_nEmblem )		== 0x64, "emblems at 0x64" );
+static_assert( offsetof( SN_MyProperty, m_nEmblem )		== 0x60, "emblems at 0x60" );
 static_assert( offsetof( SN_MyProperty, m_llExp )		== 0x78, "exp at 0x78" );
 static_assert( offsetof( SN_MyProperty, m_llMoney )		== 0x80, "money at 0x80" );
 static_assert( offsetof( SN_MyProperty, m_llCash )		== 0x88, "cash at 0x88" );
@@ -361,6 +363,7 @@ static_assert( offsetof( SN_MyProperty, m_nWin )			== 0xa0, "win at 0xa0" );
 static_assert( offsetof( SN_MyProperty, m_nLose )		== 0xa4, "lose at 0xa4" );
 static_assert( offsetof( SN_MyProperty, m_nDraw )		== 0xa8, "draw at 0xa8" );
 static_assert( offsetof( SN_MyProperty, m_nRank )		== 0xb4, "rank at 0xb4" );
+static_assert( offsetof( SN_MyProperty, m_strServer )	== 0xfc, "server name at 0xfc" );
 static_assert( offsetof( SN_MyProperty, m_byAge )		== 0x128, "age at 0x128" );
 static_assert( offsetof( SN_MyProperty, m_bRealName )	== 0x129, "real name at 0x129" );
 static_assert( offsetof( SN_MyProperty, m_byServerLen )	== 0x12a, "server length at 0x12a" );

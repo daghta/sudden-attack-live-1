@@ -300,6 +300,9 @@ Logined::castUserResult( Memento * i_pMemento )
 	pNoti->m_byAge			= static_cast< unsigned char >( i_pMemento->GetAge() );
 	pNoti->m_bRealName		= static_cast< unsigned char >( i_pMemento->IsRealName() ? 1 : 0 );
 
+	// The client reads the server name from +0xfc and the ID from the buffer
+	// after m_byServerLen, so the name goes in both places.
+	strncpy( pNoti->m_strServer, ISERVER()->GetName().GetCSTR(), sizeof( pNoti->m_strServer ) - 1 );
 	pNoti->Set( ISERVER()->GetName().GetCSTR(), i_pMemento->GetConnectID());
 
 	STRING strLog;
