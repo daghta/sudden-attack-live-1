@@ -127,6 +127,13 @@ Ready::onJoin( Memento * i_pMemento, PACKET * i_pPacket )
 	i_pMemento->SetChannel( pChannel );
 	i_pMemento->SetState( LOBBY() );
 
+	//
+	// the friend list goes out here, after the state change, so the database
+	// answers land on the lobby. The client has no message to ask for it, so
+	// this push is the only way it ever learns its friends (see Buddy.h).
+	//
+	LOBBY()->onBuddySync( i_pMemento );
+
 	this->castJoinSuccess( i_pMemento, pChannel );
 }
 
