@@ -406,15 +406,69 @@ struct SN_Info
 {
 	enum					{ s_nCode = s_nPlayerCode + 17 };
 
-	typedef					::LogicObject::Player::Result
-							RESULT;
-	typedef					::LogicObject::Player::Character
-							CHARACTER;
+	//
+	// Layout re-derived from the deployed client, opcode 517, after the first
+	// version proved the size but not the offsets (the popup printed a number
+	// where the name goes). Handler: thunk 0x10159053 -> 0x10160cb0, which
+	// requires the length word to be exactly 0x130 (0x10160cd1..0x10160cd6).
+	//
+	// THE NAME IS AT 0xe9. The handler does `lea ecx,[edi+0xe8]; call 0x10238fa0`
+	// at 0x10160cee/0x10160cf4; 0x10238fa0 is `lea eax,[ecx+1]; ret`, so it hands
+	// 0x100913a0 a pointer to packet+0xe9 as the first argument. That function then
+	// uses it as a lookup key - it compares it against every player record's name
+	// at [record+4] via 0x10259574 (0x100913fe..0x10091441) - and falls back to
+	// something else when the name matches nothing, which is what printed as a long
+	// number in the identity line while we were sending zeros there.
+	//
+	// THE RECORD BLOCK IS AT 0x112. The handler takes `lea ecx,[edi+0xe8]; call
+	// 0x10238f90` (0x10160d82); 0x10238f90 is `lea eax,[ecx+0x2a]; ret`, i.e.
+	// packet+0x112. 0x100913a0 reads five dwords off it - [eax], [eax+4], [eax+8],
+	// [eax+0xc], [eax+0x10] at 0x1009149c..0x10091490 - and passes them to the
+	// popup setup at 0x1004a070. Those five dwords are the Official Record numbers.
+	//
+	// The byte at 0xe8 is NOT read on this path: the handler calls only +1 (name)
+	// and +0x2a (record block) on the object at 0xe8. Its getter 0x10238fe0 is
+	// used elsewhere, on other objects, so nothing here says whether it is a count
+	// or a length - it is reserved and sent as zero. The getters at +2 and +3 read
+	// the bytes at 0xea and 0xeb, which fall inside the name buffer, so they are
+	// the name's second and third characters, not separate fields.
+	//
+	// 41 bytes of name from 0xe9 end exactly at 0x112, which is where the record
+	// block starts - that is why the name is sized 41.
+	//
+	int						m_nIndex;					// 0x04  client dword
+	unsigned char			m_byReserved08[ 0x0c ];		// 0x08..0x13 (byte read at 0x08, see below)
+	unsigned char			m_byReserved14;				// 0x14  client byte
+	unsigned char			m_byReserved15[ 0x0b ];		// 0x15..0x1f
+	unsigned char			m_byRecord20[ 0x9d ];		// 0x20..0xbc  sub-struct, see the previous map
+	unsigned char			m_byReservedBD[ 0x28 ];		// 0xbd..0xe4
+	unsigned char			m_byReservedE5;				// 0xe5  client byte
+	unsigned char			m_byReservedE6[ 2 ];		// 0xe6..0xe7
+	unsigned char			m_byReservedE8;				// 0xe8  not read on this path; sent zero
+	char					m_szName[ 41 ];				// 0xe9..0x111  the name the popup looks up
+	//
+	// The record block must sit at 0x112, which is not 4-byte aligned, so it is
+	// held as bytes and filled dword by dword: the client reads five dwords at
+	// 0x112, 0x116, 0x11a, 0x11e and 0x122 (0x10091490..0x1009149c).
+	//
+	unsigned char			m_byRecord112[ 20 ];		// 0x112..0x125 the Official Record numbers
+	unsigned char			m_byReserved126;			// 0x126
+	unsigned char			m_byReserved127;			// 0x127 client byte
+	char					m_szReserved128[ 8 ];		// 0x128..0x12f string, pointer taken at 0x10160d20
 
-	int						m_nIndex;
-	CHARACTER				m_stRed;
-	CHARACTER				m_stBlue;
-	RESULT					m_stResult;
+	void					SetName( const char * i_strName )
+	{
+		int i;
+		for( i = 0; i < 41; i ++ )
+		{
+			m_szName[ i ]	= i_strName[ i ];
+			if( m_szName[ i ] == '\0' )
+			{
+				break;
+			}
+		}
+		m_szName[ 40 ]		= '\0';
+	}
 };
 
 struct SN_Result

@@ -494,9 +494,15 @@ Lobby::onInfo( Memento * i_pMemento, PACKET * i_pPacket )
 
 	P::SN_Info * pAck		= ::Packet::Builder::Build<P::SN_Info>();
 	pAck->m_nIndex			= pPlayer->GetIndex();
-	pAck->m_stRed			= pPlayer->GetMemento()->GetCharacters()[ E_TEAM::RED ];
-	pAck->m_stBlue			= pPlayer->GetMemento()->GetCharacters()[ E_TEAM::BLUE ];
-	pAck->m_stResult		= * pPlayer->GetResult()->GetTotalResult();
+	//
+	// 517 carries a name and a record block, and nothing else: the character
+	// and result blocks the old 88-byte packet had are not in this layout. The
+	// client looks the name up in its own player records, so a packet without
+	// it prints a number where the name belongs - that was the garbage in the
+	// identity line. The record dwords are still sent as zero until they are
+	// known to be kills, deaths and headshots.
+	//
+	pAck->SetName( pPlayer->GetMemento()->GetStock().GetNick() );
 
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
 }
