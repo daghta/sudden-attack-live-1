@@ -1243,7 +1243,14 @@ jobs:
                 "log_path = $run\sa-helper-relog.log",
                 'screenshot_after_cmd = 203',
                 'screenshot_delay_ms = 5000',
-                "screenshot_path = $run\screen-relog.bmp"
+                "screenshot_path = $run\screen-relog.bmp",
+                '# The second session is photographed twice: once on 203 as the lobby',
+                '# comes up, and once with the shop open, because the owned weapon',
+                '# has to be visible on a screen drawn by this session, from the',
+                '# database this session just read - not from the dead process.',
+                'click_1 = 1|rect:460,437,110,25|201|1500|dismiss the notice if one is up',
+                'click_2 = 1|rect:168,48,70,24|0|8000|shop inventory',
+                'click_3 = capture|0|3000|relog-inventory'
               )
               Set-Content -Path "$run\sa-helper-relog.ini" -Value $relogIni -Encoding ascii
               $hr = Start-Process -FilePath $helper -WorkingDirectory $run -ArgumentList "$run\sa-helper-relog.ini" `
@@ -1271,6 +1278,14 @@ jobs:
             Start-Sleep -Seconds 3
           }
 
+          # ---- what the database says the account owns ------------------------
+          # A purchase is a purchase only if a row exists. This reads the table
+          # the shop writes, after the client has been stopped, so none of it can
+          # be an in-process cache.
+          Write-Host "---- SA_ITEM_OWNED after the buy ----"
+          & $env:SQLCMD -S "tcp:$($env:SERVER_IP),1433" -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -Q "SET NOCOUNT OFF; SELECT user_no, item_index, period_days, CONVERT(varchar(19), buy_time, 120) AS buy_time, CONVERT(varchar(19), expire_time, 120) AS expire_time FROM dbo.SA_ITEM_OWNED ORDER BY user_no, item_index; SELECT user_no, user_money FROM dbo.GM_RESULT ORDER BY user_no;"
+          Write-Host "---- end SA_ITEM_OWNED ----"
+
           # ---- the ticket after the client ran --------------------------------
           Write-Host "---- SA_LAUNCH_TICKET, after the client ran ----"
           $ticketAfter = & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -W -Q $ticketSql
@@ -1291,7 +1306,7 @@ jobs:
           $loginUsers = @($loginLines | ForEach-Object { ($_ -split "`t")[-1].Trim() } | Where-Object { $_ -ne '' })
           if ($loginUsers.Count -eq 0) { Write-Host "the login procedure was never called" }
           else { Write-Host ("the login procedure was called with user_no: " + ($loginUsers -join ', ')) }
-          if ($loginUsers.Count -gt 1 -and (($loginUsers | Sort-Object -Unique).Count -ne $loginUsers.Count)) {
+          if ($env:RELOG -ne 'true' -and $loginUsers.Count -gt 1 -and (($loginUsers | Sort-Object -Unique).Count -ne $loginUsers.Count)) {
             throw ("TWO CLIENTS LANDED ON THE SAME ACCOUNT (" + ($loginUsers -join ', ') + "). That is the swap this run exists to catch, not a success.")
           }
           if (@($loginUsers | Where-Object { $_ -eq '1' }).Count -gt 0) {
