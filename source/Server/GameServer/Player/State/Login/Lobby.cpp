@@ -493,6 +493,15 @@ Lobby::onInfo( Memento * i_pMemento, PACKET * i_pPacket )
 							E_TEAM;
 
 	P::SN_Info * pAck		= ::Packet::Builder::Build<P::SN_Info>();
+	//
+	// Zero the payload before filling it. 517 is 0x130 bytes and we set five
+	// fields in it: everything else - the sub-struct at 0x20, the reserved
+	// runs, the five record dwords at 0x112 - would otherwise carry whatever
+	// the builder's buffer last held, and the popup prints what it reads. The
+	// first 4 bytes are the length and command the builder has just written,
+	// so the zeroing starts after them.
+	//
+	memset( reinterpret_cast< char * >( pAck ) + sizeof( CPacket ), 0, sizeof( * pAck ) - sizeof( CPacket ) );
 	pAck->m_nIndex			= pPlayer->GetIndex();
 	//
 	// 517 carries a name and a record block, and nothing else: the character
