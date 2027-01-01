@@ -1621,7 +1621,16 @@ Lobby::requestItemBuy( Memento * i_pMemento, int i_nItemIndex, int i_nPeriod, __
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result" ), nResult, FALSE );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_money" ), llMoney, FALSE );
 
-		IQUERY::IREQUESTER()->Regist( pQuery );
+		//
+		// Regist with the player, not without: the two overloads are not the
+		// same call. Regist(pQuery) queues the work with a NULL peer, so the
+		// answer is handed to the global observer - which knows nothing about
+		// this purchase - and the player never hears back. Run 53205343341 is
+		// exactly that: the procedure ran (`214:{ call SP_GS_ITEM_BUY ... }` in
+		// dbg.txt) and no answer ever reached Provider::OnResponse. The clan
+		// calls that do work all pass the client here.
+		//
+		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
 		return true;
 	}
 	catch( _com_error & e )
