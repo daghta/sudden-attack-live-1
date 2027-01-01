@@ -1,11 +1,15 @@
 #include "StdAfx.h"
 
 #include "./Lobby.h"
+//
+// Lobby.h only forward declares Memento, so the type has to be complete here:
+// GetUserNo() and GetPlayer() are called on it below.
+//
+#include "../../Memento.h"
+#include "../../../IPlayer.h"
 #include "../../../ICaster.h"
 #include "../../../ILog.h"
 #include "../../../Player/IResult.h"
-#include "../../Memento.h"
-#include "../../../IPlayer.h"
 #include "../../../../Share/Packet/Builder.h"
 #include "../../../../Share/Packet/Service/Quest.h"
 #include "../../../../Dispatcher/IConsole.h"
@@ -114,6 +118,99 @@ Lobby::sendQuestRecord( Memento * i_pMemento, int i_nSlot )
 }
 
 //
+// 742: the catalog. Eight packets of two rows, the last one a single row.
+// Sent only in answer to the client's 723, never at login: the dispatcher
+// drops 742 unless the flag at 0x10306908 is set (0x10156b5d), and the quest
+// screen sets that flag when it opens, which is the same moment it sends 723.
+//
+void
+Lobby::sendQuestCatalog( Memento * i_pMemento )
+{
+	namespace				Q = ::Packet::Service::Quest;
+
+	int						nCount = QuestList::Count();
+	if( nCount <= 0 )
+	{
+		return;
+	}
+	if( nCount > Q::SN_QuestCatalog::s_nRowsTotal )
+	{
+		nCount				= Q::SN_QuestCatalog::s_nRowsTotal;
+	}
+
+	for( int nFirst = 0; nFirst < nCount; nFirst += Q::SN_QuestCatalog::s_nMaxRows )
+	{
+		int					nRows = ( nCount - nFirst >= Q::SN_QuestCatalog::s_nMaxRows )
+								  ? Q::SN_QuestCatalog::s_nMaxRows : 1;
+
+		Q::SN_QuestCatalog * pAck = ::Packet::Builder::Build< Q::SN_QuestCatalog >();
+		ZeroPacket( pAck, sizeof( Q::SN_QuestCatalog ) );
+		pAck->SetLength( sizeof( Q::SN_QuestCatalog ) );
+		pAck->SetCommand( Q::SN_QuestCatalog::s_nCode );
+
+		pAck->m_byFirst		= static_cast< unsigned char >( nFirst );
+		pAck->m_byCount		= static_cast< unsigned char >( nRows );
+
+		for( int r = 0; r < nRows; r++ )
+		{
+			const Quest::Definition * pDef = QuestList::At( nFirst + r );
+			if( pDef == NULL )
+			{
+				continue;
+			}
+			strncpy( pAck->m_aRow[ r ].szTitle, pDef->szTitle, sizeof( pAck->m_aRow[ r ].szTitle ) - 1 );
+			strncpy( pAck->m_aRow[ r ].szDesc,  pDef->szDesc,  sizeof( pAck->m_aRow[ r ].szDesc ) - 1 );
+		}
+
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+	}
+
+	STRING					strLog;
+	strLog.Printf( "Quest\tcatalog user=%s rows=%d packets=%d\r\n",
+				   i_pMemento->GetUserNo().GetCSTR(), nCount,
+				   ( nCount + 1 ) / Q::SN_QuestCatalog::s_nMaxRows );
+	::Dispatcher::ICONSOLE()->Write( strLog );
+}
+
+
+//
+// 691: the panel's numbers. Must follow the whole 692 set: 692 only stages the
+// text into 0x10305368, and the commit into the live table at 0x10303dd8
+// happens in 691 (0x100297c1) when the validity bitmap is 0x7fff. The handler
+// also clears 0x103068f9 and 0x103068fa (0x100294be, 0x100294ca), so anything
+// sent after it is dropped until the panel re-arms them on the next open.
+//
+void
+Lobby::sendQuestState( Memento * i_pMemento )
+{
+	namespace				Q = ::Packet::Service::Quest;
+
+	Quest::User *			pUser = QuestMgr::FindOrCreate( i_pMemento->GetUserNo().GetCSTR() );
+	if( pUser == NULL )
+	{
+		return;
+	}
+
+	Q::SN_QuestState *		pAck = ::Packet::Builder::Build< Q::SN_QuestState >();
+	ZeroPacket( pAck, sizeof( Q::SN_QuestState ) );
+	pAck->SetLength( sizeof( Q::SN_QuestState ) );
+	pAck->SetCommand( Q::SN_QuestState::s_nCode );
+
+	int						nLen = Quest::BuildStateBlob( * pUser, QuestList::Definitions(),
+													   QuestList::Count(),
+													   pAck->m_szText,
+													   sizeof( pAck->m_szText ) - 1 );
+
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+
+	STRING					strLog;
+	strLog.Printf( "Quest\tstate user=%s bytes=%d text=%d %s\r\n",
+				   i_pMemento->GetUserNo().GetCSTR(), sizeof( Q::SN_QuestState ),
+				   nLen, pAck->m_szText );
+	::Dispatcher::ICONSOLE()->Write( strLog );
+}
+
+//
 // 723: the client asks for one slot. An empty slot is filled from Quest.ini
 // first, so opening the panel is what hands out missions - no login hook and
 // no timer needed.
@@ -137,7 +234,21 @@ Lobby::onQuestRecord( Memento * i_pMemento, PACKET * i_pPacket )
 		return;
 	}
 
+	//
+	// The panel is open: this is the moment the catalog is wanted, and the
+	// only moment the client will accept it.
+	//
+	this->sendQuestCatalog( i_pMemento );
+
 	Quest::RollDay( * pUser, QuestList::Definitions(), QuestList::Count(), QuestMgr::Today() );
+
+	//
+	// After the 692 set and after the daily roll, in that order: the client
+	// commits the catalog inside 691 (memcpy 0x1590 at 0x100297c1) and clears
+	// its own receive flags there, so nothing is accepted after this packet
+	// until the panel re-arms them.
+	//
+	this->sendQuestState( i_pMemento );
 
 	if( pUser->aSlot[ nSlot ].nState == Quest::E_STATE::EMPTY )
 	{

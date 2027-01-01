@@ -25,6 +25,28 @@ enum						{ s_nMaxDone = 32 };
 //
 enum						{ s_nQuestIdBase = 250100, s_nQuestIdMax = 250599 };
 
+//
+// Two id blocks exist in his GameText.xml and they are not interchangeable:
+//
+//   250100..250599  the old daily mission block. 722/724 validate the id
+//                   against exactly this range (0x100ada2c, 0x101e79e1) and
+//                   the client then reads four consecutive rows from it
+//                   (name, short name, "%d" format, description) at
+//                   0x100adf60, so a 2501xx id is what those packets accept.
+//   401100..401129  the REVO quest catalog, fifteen quests, two rows each
+//                   (title, description) at 401100 + 2*(i-1). The quest panel
+//                   at 0x1002b9xx reads these (0x1002bac3, base 0x61ecc).
+//
+// Both are accepted here so either catalog can be loaded; which one the
+// packets can actually deliver is a separate question, see the README.
+//
+inline bool					IsKnownIdRange( int i_nId )
+{
+	if( i_nId >= 250100 && i_nId <= 250599 ) return true;
+	if( i_nId >= 401100 && i_nId <= 401199 ) return true;
+	return false;
+}
+
 struct E_OBJECTIVE {		enum ENUM {
 	KILLS					= 0,
 	HEADSHOTS,
@@ -66,6 +88,12 @@ struct Definition
 	int						nMode;			// -1 any, else E_MODE
 	int						nMap;			// -1 any, else map index
 	bool					bEnabled;
+	//
+	// The wording the panel shows. It travels in packet 742, not from
+	// GameText, so these two are the mission's real text on screen.
+	//
+	char					szTitle[ 97 ];
+	char					szDesc[ 271 ];
 };
 
 struct Slot
@@ -74,6 +102,13 @@ struct Slot
 	int						nCurrent;
 	int						nTarget;
 	int						nState;
+	//
+	// The reward is copied into the slot when the mission is handed out, not
+	// looked up again when it is claimed: editing Quest.ini while a mission is
+	// running must not change what the player was promised, and a mission
+	// removed from the file must still pay out.
+	//
+	int						nReward;
 };
 
 //
@@ -89,6 +124,121 @@ struct User
 	int						nDoneCount;
 	int						aDone[ s_nMaxDone ];
 };
+
+
+//
+// The 691 text blob. Pure string building, so the test can assert it byte for
+// byte without a server.
+//
+// Nine header integers, then one row per mission in catalog order for as long
+// as the mission has progress. The client requires the first value of a row to
+// be greater than zero (0x10029740), and rows are written positionally into
+// 0x10303c48 (0x10029823), so a mission with no progress stops the list: the
+// rows after it cannot be described in this packet.
+//
+enum						{ s_nStateHeaderCount = 9, s_nStateFieldsPerRow = 6,
+							  s_nStateRowCount = 15, s_nStateTextSize = 0x280 };
+
+inline int					AppendInt( char * o_pszOut, int i_nSize, int i_nLen, int i_nValue )
+{
+	char					szDigits[ 12 ];
+	int						nDigits = 0;
+	unsigned int			nValue = ( i_nValue < 0 ) ? 0u : static_cast< unsigned int >( i_nValue );
+	do
+	{
+		szDigits[ nDigits++ ] = static_cast< char >( '0' + ( nValue % 10u ) );
+		nValue /= 10u;
+	}
+	while( nValue != 0u && nDigits < 10 );
+
+	if( i_nLen + nDigits + 1 > i_nSize )
+	{
+		return -1;
+	}
+	for( int i = 0; i < nDigits; i++ )
+	{
+		o_pszOut[ i_nLen + i ] = szDigits[ nDigits - 1 - i ];
+	}
+	o_pszOut[ i_nLen + nDigits ] = ',';
+	return i_nLen + nDigits + 1;
+}
+
+//
+// 0x10303c48 + 8 indexes the client's own status table at 0x1025def8, which
+// holds 401003..401007, and the draw path treats 0 and 2 alike (0x1002a497).
+// Which of the five texts each index shows is not established: ACTIVE maps to
+// 0 and DONE to 2 because those are the two the draw path handles as ordinary
+// rows.
+//
+inline int					StateIndex( int i_nState )
+{
+	if( i_nState == E_STATE::DONE )		return 2;
+	if( i_nState == E_STATE::CLAIMED )	return 2;
+	return 0;
+}
+
+inline int					BuildStateBlob( const User & i_stUser,
+										   const Definition * i_pDefs, int i_nDefCount,
+										   char * o_pszOut, int i_nSize )
+{
+	int						nLen = 0;
+	for( int i = 0; i < s_nStateHeaderCount; i++ )
+	{
+		nLen = AppendInt( o_pszOut, i_nSize, nLen, 0 );
+		if( nLen < 0 ) return 0;
+	}
+
+	int						nRows = 0;
+	for( int i = 0; i < i_nDefCount && i < s_nStateRowCount; i++ )
+	{
+		const Slot *		pSlot = NULL;
+		for( int s = 0; s < s_nMaxSlots; s++ )
+		{
+			if( i_stUser.aSlot[ s ].nQuestId == i_pDefs[ i ].nId
+				&& i_stUser.aSlot[ s ].nState != E_STATE::EMPTY )
+			{
+				pSlot		= & i_stUser.aSlot[ s ];
+				break;
+			}
+		}
+		//
+		// No slot, or no progress yet, or a mission the server cannot count:
+		// the client cannot be told about this row or any row after it, so
+		// the list ends here. The uncountable missions sit at the end of
+		// Quest.ini for exactly that reason.
+		//
+		if( i_pDefs[ i ].nTarget <= 0 )
+		{
+			break;
+		}
+		if( pSlot == NULL || pSlot->nCurrent <= 0 )
+		{
+			break;
+		}
+
+		int					aField[ s_nStateFieldsPerRow ];
+		aField[ 0 ]			= pSlot->nCurrent;
+		aField[ 1 ]			= pSlot->nTarget;
+		aField[ 2 ]			= StateIndex( pSlot->nState );
+		aField[ 3 ]			= pSlot->nReward;
+		aField[ 4 ]			= 0;
+		aField[ 5 ]			= 0;
+
+		for( int f = 0; f < s_nStateFieldsPerRow; f++ )
+		{
+			nLen = AppendInt( o_pszOut, i_nSize, nLen, aField[ f ] );
+			if( nLen < 0 )
+			{
+				o_pszOut[ 0 ] = '\0';
+				return 0;
+			}
+		}
+		nRows++;
+	}
+
+	o_pszOut[ nLen ]		= '\0';
+	return nLen;
+}
 
 inline void					Clear( User & o_stUser )
 {
@@ -203,8 +353,14 @@ inline bool					Assign( User & o_stUser, int i_nSlot, const Definition & i_stDef
 	Slot &					stSlot = o_stUser.aSlot[ i_nSlot ];
 	stSlot.nQuestId			= i_stDef.nId;
 	stSlot.nCurrent			= 0;
-	stSlot.nTarget			= i_stDef.nTarget > 0 ? i_stDef.nTarget : 1;
+	//
+	// A target of 0 means the mission cannot be counted yet: it is shown, and
+	// it never advances and never completes. That is honest - better a mission
+	// sitting at zero than a number we made up.
+	//
+	stSlot.nTarget			= i_stDef.nTarget > 0 ? i_stDef.nTarget : 0;
 	stSlot.nState			= E_STATE::ACTIVE;
+	stSlot.nReward			= i_stDef.nRewardMoney;
 	return true;
 }
 
@@ -224,6 +380,10 @@ inline int					Advance( User & o_stUser,
 		if( stSlot.nState != E_STATE::ACTIVE )
 		{
 			continue;
+		}
+		if( stSlot.nTarget <= 0 )
+		{
+			continue;			// nothing feeds this mission yet
 		}
 
 		const Definition *	pDef = NULL;

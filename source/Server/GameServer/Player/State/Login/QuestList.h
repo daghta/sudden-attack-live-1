@@ -118,10 +118,10 @@ inline bool					ParseLine( const char * i_szLine )
 		return false;
 	}
 
-	char *					aField[ 9 ];
+	char *					aField[ 11 ];
 	int						nField = 0;
 	aField[ nField++ ]		= p;
-	for( char * q = p; *q != '\0' && nField < 9; q++ )
+	for( char * q = p; *q != '\0' && nField < 11; q++ )
 	{
 		if( *q == '|' )
 		{
@@ -152,17 +152,26 @@ inline bool					ParseLine( const char * i_szLine )
 	stDef.nMap				= atoi( aField[ 7 ] );
 	stDef.bEnabled			= ( aField[ 8 ][ 0 ] == 'Y' || aField[ 8 ][ 0 ] == 'y' );
 
+	if( nField >= 10 )
+	{
+		strncpy( stDef.szTitle, aField[ 9 ], sizeof( stDef.szTitle ) - 1 );
+	}
+	if( nField >= 11 )
+	{
+		strncpy( stDef.szDesc, aField[ 10 ], sizeof( stDef.szDesc ) - 1 );
+	}
+
 	if( stDef.nObjective < 0 || stDef.nReset < 0 )
 	{
 		return false;
 	}
-	if( stDef.nId < Quest::s_nQuestIdBase || stDef.nId > Quest::s_nQuestIdMax )
+	if( Quest::IsKnownIdRange( stDef.nId ) == false )
 	{
 		return false;
 	}
-	if( stDef.nTarget < 1 )
+	if( stDef.nTarget < 0 )
 	{
-		stDef.nTarget		= 1;
+		stDef.nTarget		= 0;
 	}
 
 	s_aDefs[ s_nDefCount++ ] = stDef;

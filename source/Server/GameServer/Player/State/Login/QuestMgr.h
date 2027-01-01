@@ -218,10 +218,9 @@ inline bool					Claim( Quest::User & o_stUser, int i_nQuestId,
 		return false;
 	}
 
-	const Quest::Definition * pDef = QuestList::Find( i_nQuestId );
 	if( o_pReward != NULL )
 	{
-		*o_pReward			= ( pDef != NULL ) ? pDef->nRewardMoney : 0;
+		*o_pReward			= stSlot.nReward;
 	}
 	if( o_pSlot != NULL )
 	{

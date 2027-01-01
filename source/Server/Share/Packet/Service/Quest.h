@@ -211,4 +211,80 @@ struct SN_QuestCompleteResult
 	int						m_nReserved1C;
 };
 
+//
+// 692 QuestCatalog. The REVO quest panel's rows, sent by us, in our words.
+//
+// OPCODE 692, PACKET LENGTH 742 - not the other way round. The dispatcher
+// reads the opcode from [edi+2] (0x10155558) and the length from [edi]
+// (0x10156b68), so `cmp word ptr [edi],0x2e6` is a length check on 692's
+// handler at 0x10156b55.
+//
+// That handler requires the flag at 0x10306908 (set when the quest screen
+// opens) and the length to be exactly 742 before it calls 0x10029390. The loader rejects a count of 0 or
+// more than 2, and rejects first + count above 15, so fifteen rows take eight
+// packets and the last one carries a single row.
+//
+//   +4    unsigned char  first row index, 0 based
+//   +5    unsigned char  rows in this packet, 1 or 2
+//   +6    char[97]       row 1 title, NUL terminated
+//   +0x67 char[271]      row 1 description, NUL terminated
+//   +0x176 char[97]      row 2 title
+//   +0x1d7 char[271]     row 2 description
+//   total 742 bytes
+//
+struct SN_QuestCatalog
+:	public					CPacket
+{
+	enum					{ s_nCode = 692 };
+	enum					{ s_nTitleSize = 0x61, s_nDescSize = 0x10f };
+	enum					{ s_nRowSize = s_nTitleSize + s_nDescSize };
+	enum					{ s_nMaxRows = 2, s_nRowsTotal = 15 };
+	enum					{ s_nSize = 4 + 2 + s_nMaxRows * s_nRowSize };	// 742
+
+	struct Row
+	{
+		char				szTitle[ s_nTitleSize ];
+		char				szDesc[ s_nDescSize ];
+	};
+
+	unsigned char			m_byFirst;
+	unsigned char			m_byCount;
+	Row						m_aRow[ s_nMaxRows ];
+};
+
+//
+// 691 QuestState. The panel's per row numbers, also sent only in answer to the
+// client's 723 and always after the 692 set.
+//
+// The payload is TEXT, not a struct. The handler at 0x10029470 copies a fixed
+// 640 bytes (0xa0 dwords, 0x100294e3) from packet+0x18 into a stack buffer and
+// walks it with strtol, so this packet is 664 bytes whatever the blob uses and
+// the rest is NUL padding.
+//
+//   +0x18  char[640]  "h,h,h,h,h,h,h,h,h," then up to fifteen
+//                     "current,target,state,reward,0,0," in catalog order
+//
+// Every value ends with a comma (0x10029552, 0x100295c4, 0x1002960d,
+// 0x10029698). Parsing stops at the first byte that is not a digit or at a
+// missing comma; a malformed value is not applied at all (0x1002975a).
+// The first value of a row must be greater than zero (0x10029740), and rows
+// land at 0x10303c48 + index*24 (0x10029823), so rows are positional: only a
+// leading run of missions can be described.
+//
+// Nine leading integers go to 0x10303db0..0x10303dd0 (0x10029825, 0x10029833,
+// 0x10029805). Their meaning is not established; zero is accepted and the draw
+// path only adds them into a summary line.
+//
+struct SN_QuestState
+:	public					CPacket
+{
+	enum					{ s_nCode = 691 };
+	enum					{ s_nPadSize = 0x14 };		// +4 .. +0x17, unused
+	enum					{ s_nTextSize = 0x280 };	// 640, copied blindly
+	enum					{ s_nSize = 4 + s_nPadSize + s_nTextSize };	// 664
+
+	char					m_szPad[ s_nPadSize ];
+	char					m_szText[ s_nTextSize ];
+};
+
 } /* Quest */				} /* Service */				} /* Packet */
