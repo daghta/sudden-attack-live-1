@@ -1782,7 +1782,7 @@ Lobby::onBuddySync( Memento * i_pMemento )
 
 	try
 	{
-		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( E::REQ_LIST );
+		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( ::GameServer::Buddy::E_QUERY::REQ_LIST );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_BUDDY_LIST_R" ) );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
@@ -1796,7 +1796,7 @@ Lobby::onBuddySync( Memento * i_pMemento )
 
 	try
 	{
-		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( E::REQ_WATCH );
+		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( ::GameServer::Buddy::E_QUERY::REQ_WATCH );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_BUDDY_WATCH_R" ) );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
@@ -1853,7 +1853,6 @@ void
 Lobby::onBuddyAdd( Memento * i_pMemento, PACKET * i_pPacket )
 {
 	namespace				B = ::Packet::Service::Buddy;
-	namespace				E = ::GameServer::Buddy::E_QUERY;
 
 	char					szName[ B::s_nNameLen ];
 	STRING					strMine( i_pMemento->GetStock().GetNick() );
@@ -1870,7 +1869,7 @@ Lobby::onBuddyAdd( Memento * i_pMemento, PACKET * i_pPacket )
 
 	try
 	{
-		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( E::REQ_ADD );
+		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( ::GameServer::Buddy::E_QUERY::REQ_ADD );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_BUDDY_ADD" ) );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_nick" ), STRING( szName ), TRUE, 40 );
@@ -1896,7 +1895,6 @@ void
 Lobby::onBuddyInviteAck( Memento * i_pMemento, PACKET * i_pPacket )
 {
 	namespace				B = ::Packet::Service::Buddy;
-	namespace				E = ::GameServer::Buddy::E_QUERY;
 
 	B::CQ_InviteAck * pReq	= static_cast< B::CQ_InviteAck * >( i_pPacket );
 	char					szName[ B::s_nNameLen ];
@@ -1909,7 +1907,7 @@ Lobby::onBuddyInviteAck( Memento * i_pMemento, PACKET * i_pPacket )
 
 	try
 	{
-		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( E::REQ_ACCEPT );
+		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( ::GameServer::Buddy::E_QUERY::REQ_ACCEPT );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_BUDDY_ACCEPT" ) );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_nick" ), STRING( szName ), TRUE, 40 );
@@ -1934,7 +1932,6 @@ void
 Lobby::onBuddyRemove( Memento * i_pMemento, PACKET * i_pPacket )
 {
 	namespace				B = ::Packet::Service::Buddy;
-	namespace				E = ::GameServer::Buddy::E_QUERY;
 
 	char					szName[ B::s_nNameLen ];
 
@@ -1946,7 +1943,7 @@ Lobby::onBuddyRemove( Memento * i_pMemento, PACKET * i_pPacket )
 
 	try
 	{
-		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( E::REQ_DEL );
+		IQUERY * pQuery		= IQUERY::IFACTORY()->Create( ::GameServer::Buddy::E_QUERY::REQ_DEL );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_BUDDY_DEL" ) );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
 		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_nick" ), STRING( szName ), TRUE, 40 );
@@ -1969,7 +1966,6 @@ Lobby::onBuddyRemove( Memento * i_pMemento, PACKET * i_pPacket )
 void
 Lobby::onBuddyResponse( Memento * i_pMemento, int i_nCode, int i_nRtn, const char * i_pRows, const char * i_strBuddyNo, const char * i_strBuddyNick, int i_nAccept )
 {
-	namespace				E = ::GameServer::Buddy::E_QUERY;
 
 	STRING					strMine( i_pMemento->GetStock().GetNick() );
 	const char *			pNick	= ( i_strBuddyNick != NULL ) ? i_strBuddyNick : "";
