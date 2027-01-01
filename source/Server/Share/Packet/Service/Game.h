@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stddef.h>	// offsetof, for the static_assert pins below
+
 #ifdef _SERVER
 
 	#include "../../../Jolyo/NJean/Application/Packet.h"
@@ -69,12 +71,25 @@ struct NN_Kill
 {
 	enum					{ s_nCode = s_nGameCode + 2 };
 
-	bool					m_bHeadShot;
-	int						m_nKiller;
-	int						m_nVictim;
-
-	unsigned short			m_nModelID;
+	//
+	// Field order taken from the deployed client, not from the 2009 source.
+	// The client's own command table gives opcode 302 a block of 28 bytes, and
+	// its handler at 0x10158d0f reads: byte at +0x4 (0x10158d44), dword at +0x8
+	// (0x10158d49), dword at +0xc (0x10158d43), word at +0x1a (0x10158d35).
+	// The ten bytes at 0x10..0x19 are never read by that handler and their
+	// meaning is not established: they stay reserved and zero. Do not name them.
+	//
+	bool					m_bHeadShot;			// 0x04
+	int						m_nKiller;				// 0x08
+	int						m_nVictim;				// 0x0c
+	unsigned char			m_byReserved10[ 10 ];	// 0x10..0x19, unread by the client
+	unsigned short			m_nModelID;				// 0x1a
 };
+
+static_assert( sizeof( ::Packet::Service::Game::NN_Kill ) == 0x1c,
+			   "NN_Kill must be 28 bytes: the client's block for opcode 302 is 28" );
+static_assert( offsetof( ::Packet::Service::Game::NN_Kill, m_nModelID ) == 0x1a,
+			   "NN_Kill::m_nModelID must sit at 0x1a - client reads the word at 0x10158d35" );
 
 struct NN_Suicide
 :	public					CPacket
@@ -379,14 +394,45 @@ struct SN_PlayerInfo
 {
 	enum					{ s_nCode = s_nGameCode + 40 };
 
-	typedef					::LogicObject::Player::Character
-							CHARACTER;
+	//
+	// Field order taken from the deployed client. Its handler at 0x101588ce
+	// reads a byte at +0xc (0x101588d3) and a byte at +0x18 (0x101588ce),
+	// plus dword +0x4, word +0x8, word +0xa. That is a count and twelve item
+	// codes, not a Character: the server was sending LogicObject::Player::Character
+	// (model, head, body) where the client reads m_byCount + m_byItemCode[12].
+	//
+	int						m_nIndex;				// 0x04
+	unsigned short			m_nKill;				// 0x08
+	unsigned short			m_nDead;				// 0x0a
+	unsigned char			m_byCount;				// 0x0c
+	unsigned char			m_byItemCode[ 12 ];		// 0x0d..0x18
 
-	int						m_nIndex;
-	unsigned short			m_nKill;
-	unsigned short			m_nDead;
-	CHARACTER				m_stCharacter;
+	//
+	// The client's own copy trims the packet on send by (12 - m_byCount).
+	// The server must NOT trim: the client's receive handler reads +0x18
+	// unconditionally, so a trimmed packet is shorter than the handler reads.
+	//
+	void					Optimize()
+	{
+		char n;
+		for( n = 11; n >= 0; n -- )
+		{
+			if( m_byItemCode[ n ] < 255 )
+			{
+				break;
+			}
+		}
+
+		m_byCount			= n + 1;
+	}
 };
+
+static_assert( sizeof( ::Packet::Service::Game::SN_PlayerInfo ) == 0x1c,
+			   "SN_PlayerInfo must be 28 bytes: 4 + 2 + 2 + 1 + 12, padded" );
+static_assert( offsetof( ::Packet::Service::Game::SN_PlayerInfo, m_byCount ) == 0x0c,
+			   "SN_PlayerInfo::m_byCount must sit at 0x0c - client reads the byte at 0x101588d3" );
+static_assert( offsetof( ::Packet::Service::Game::SN_PlayerInfo, m_byItemCode ) == 0x0d,
+			   "SN_PlayerInfo::m_byItemCode must start at 0x0d and end at 0x18 - client reads 0x101588ce" );
 
 struct SN_RespawnInfo
 :	public					CPacket

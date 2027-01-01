@@ -372,13 +372,18 @@ Provider::CastStateForPlay( IPlayer * i_pPlayer, IRoom * i_pRoom )
 		pHost->m_nIndex		= pPlayer->GetIndex();
 		pHost->m_nKill		= pPlayer->GetResult()->GetKillCount();
 		pHost->m_nDead		= pPlayer->GetResult()->GetDeadCount();
-		if( pPlayer->GetMemento()->GetTeam() == Player::Memento::E_TEAM::RED )
+		//
+		// SN_PlayerInfo carries a count and twelve item codes, not a Character:
+		// the client's handler reads the byte at +0xc and the byte at +0x18
+		// (0x101588d3, 0x101588ce). The mapping from the player's equipped items
+		// to those codes is not established yet, so both are sent as zero - the
+		// player shows no items rather than a guessed one. Fill them in once the
+		// mapping is known.
+		//
+		pHost->m_byCount			= 0;
+		for( int n = 0; n < 12; n ++ )
 		{
-			pHost->m_stCharacter= pPlayer->GetMemento()->GetCharacters()[ Player::Memento::E_TEAM::RED ];
-		}
-		else
-		{
-			pHost->m_stCharacter= pPlayer->GetMemento()->GetCharacters()[ Player::Memento::E_TEAM::BLUE ];
+			pHost->m_byItemCode[ n ]	= 0;
 		}
 		ICASTER()->Cast( i_pPlayer, pHost );
 
@@ -387,13 +392,18 @@ Provider::CastStateForPlay( IPlayer * i_pPlayer, IRoom * i_pRoom )
 		pGuest->m_nIndex	= i_pPlayer->GetIndex();
 		pGuest->m_nKill		= i_pPlayer->GetResult()->GetKillCount();
 		pGuest->m_nDead		= i_pPlayer->GetResult()->GetDeadCount();
-		if( i_pPlayer->GetMemento()->GetTeam() == Player::Memento::E_TEAM::RED )
+		//
+		// SN_PlayerInfo carries a count and twelve item codes, not a Character:
+		// the client's handler reads the byte at +0xc and the byte at +0x18
+		// (0x101588d3, 0x101588ce). The mapping from the player's equipped items
+		// to those codes is not established yet, so both are sent as zero - the
+		// player shows no items rather than a guessed one. Fill them in once the
+		// mapping is known.
+		//
+		pGuest->m_byCount			= 0;
+		for( int n = 0; n < 12; n ++ )
 		{
-			pGuest->m_stCharacter= i_pPlayer->GetMemento()->GetCharacters()[ Player::Memento::E_TEAM::RED ];
-		}
-		else
-		{
-			pGuest->m_stCharacter= i_pPlayer->GetMemento()->GetCharacters()[ Player::Memento::E_TEAM::BLUE ];
+			pGuest->m_byItemCode[ n ]	= 0;
 		}
 		ICASTER()->Cast( pPlayer, pGuest );
 		
