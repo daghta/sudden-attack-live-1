@@ -520,6 +520,20 @@ Lobby::onInfo( Memento * i_pMemento, PACKET * i_pPacket )
 	pAck->m_nLose			= pPlayer->GetResult()->GetTotalResult()->m_nLose;
 	pAck->m_nDraw			= pPlayer->GetResult()->GetTotalResult()->m_nDraw;
 
+	//
+	// 556 is the packet the popup actually reads; 517 above sets up a different
+	// panel. See SN_PlayerPopup in Share/Packet/Service/Player.h for the proof.
+	//
+	P::SN_PlayerPopup * pPopup	= ::Packet::Builder::Build<P::SN_PlayerPopup>();
+	memset( reinterpret_cast< char * >( pPopup ) + sizeof( CPacket ), 0, sizeof( * pPopup ) - sizeof( CPacket ) );
+	pPopup->SetName( pPlayer->GetMemento()->GetStock().GetNick() );
+	pPopup->m_nKill			= pPlayer->GetResult()->GetTotalResult()->m_nKill;
+	pPopup->m_nDeath		= pPlayer->GetResult()->GetTotalResult()->m_nDeath;
+	pPopup->m_nWin			= pPlayer->GetResult()->GetTotalResult()->m_nWin;
+	pPopup->m_nLose			= pPlayer->GetResult()->GetTotalResult()->m_nLose;
+	pPopup->m_nDraw			= pPlayer->GetResult()->GetTotalResult()->m_nDraw;
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pPopup );
+
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
 }
 
