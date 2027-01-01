@@ -317,19 +317,55 @@ Lobby::onQuestRecord( Memento * i_pMemento, PACKET * i_pPacket )
 	//
 	this->sendQuestState( i_pMemento );
 
-	if( pUser->aSlot[ nSlot ].nState == Quest::E_STATE::EMPTY )
+	//
+	// ASSIGNMENT RUN: one mission, one category, fixed values.
+	//
+	// The catalogue run proved the catalogue is accepted and drawn nowhere,
+	// so this run asks the other question: can an assignment put a mission in
+	// front of the player at all. The id is 250100, the first group in the
+	// client's own table (Headshots) - the client range-checks the id against
+	// 250100..250599 before it accepts an assignment, which is why the old
+	// 4011xx ids came back as "a snafu occurred ... ERROR CODE: 40112".
+	//
+	// The id is written here and not in Quest.ini on purpose: the missions
+	// agent owns those ids, and this run must not move them. Quest.ini's own
+	// slot data is left alone; this sends 722 and 724 for slot 1 directly.
+	//
 	{
-		int					nFilled = QuestMgr::AssignNext( * pUser );
-		if( nFilled >= 0 )
-		{
-			// TEST run: the assignment is suppressed so a panel frame shows
-			// whether the snafu comes from the catalog or from 722.
-			// this->sendQuestAssigned( i_pMemento, nFilled );
-		}
-	}
+		namespace			Q = ::Packet::Service::Quest;
+		const int			nTestQuestId = 250100;
+		const int			nTestSlot    = 1;
+		const int			nTestTarget  = 3;
 
-	// TEST run: same reason, the record is suppressed too.
-	// this->sendQuestRecord( i_pMemento, nSlot );
+		Q::SN_MissionAssigned * pAssign = ::Packet::Builder::Build< Q::SN_MissionAssigned >();
+		ZeroPacket( pAssign, sizeof( Q::SN_MissionAssigned ) );
+		pAssign->SetLength( sizeof( Q::SN_MissionAssigned ) );
+		pAssign->SetCommand( Q::SN_MissionAssigned::s_nCode );
+		pAssign->m_byResult		= Q::SN_MissionAssigned::E_RESULT_SUCCESS;
+		pAssign->m_nSlot		= nTestSlot;
+		pAssign->m_nQuestId		= nTestQuestId;
+		pAssign->m_nTarget		= nTestTarget;
+		pAssign->m_nCurrent		= 0;
+		pAssign->m_nTarget2		= nTestTarget;
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pAssign );
+
+		Q::SN_QuestRecord * pRecord = ::Packet::Builder::Build< Q::SN_QuestRecord >();
+		ZeroPacket( pRecord, sizeof( Q::SN_QuestRecord ) );
+		pRecord->SetLength( sizeof( Q::SN_QuestRecord ) );
+		pRecord->SetCommand( Q::SN_QuestRecord::s_nCode );
+		pRecord->m_byType			= Q::SN_QuestRecord::E_TYPE_ACTIVE;
+		pRecord->m_nSlot			= nTestSlot;
+		pRecord->m_nQuestIdMinusOne	= nTestQuestId - 1;
+		pRecord->m_nCurrent			= 0;
+		pRecord->m_nTarget			= nTestTarget;
+		pRecord->m_nCurrent2		= 0;
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pRecord );
+
+		STRING				strTest;
+		strTest.Printf( "Quest\tassignTest user=%s slot=%d id=%d target=%d\r\n",
+						i_pMemento->GetUserNo().GetCSTR(), nTestSlot, nTestQuestId, nTestTarget );
+		::Dispatcher::ICONSOLE()->Write( strTest );
+	}
 }
 
 //
