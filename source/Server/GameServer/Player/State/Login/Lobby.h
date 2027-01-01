@@ -70,6 +70,15 @@ private:
 	void					onExitShop( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onBuyItem( Memento * i_pMemento, PACKET * i_pPacket );
 
+	// mission side, Quest.cpp
+	void					onQuestClose( Memento * i_pMemento );
+	void					onQuestRecord( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onQuestAccept( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onQuestGiveUp( Memento * i_pMemento, PACKET * i_pPacket );
+	void					onQuestComplete( Memento * i_pMemento, PACKET * i_pPacket );
+	void					sendQuestAssigned( Memento * i_pMemento, int i_nSlot );
+	void					sendQuestRecord( Memento * i_pMemento, int i_nSlot );
+
 	// The clan page. The client opens it with 539 and fills it from 540 and the
 	// 541 rows; the rest are the buttons on that page. See Share/Packet/Service/Clan.h and flows/04-clan.md.
 	void					onClanEnterPage( Memento * i_pMemento );

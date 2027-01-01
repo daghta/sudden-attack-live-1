@@ -19,6 +19,9 @@
 #include "../../../Share/Packet/Service/Player.h"
 #include "../../../Share/Packet/Service/Play.h"
 
+// mission counting
+#include "../../Player/State/Login/QuestMgr.h"
+
 namespace GameServer {		namespace Room {			namespace Process {
 
 Provider::Provider()
@@ -795,6 +798,17 @@ Provider::castFinishGame( IRoom * i_pRoom )
 		{
 			ICASTER()->Cast( pPlayer, pTotal );
 		}
+
+		//
+		// One finished match, for the mission side. A match that never starts
+		// never reaches here, which is why mission progress is still unproven.
+		//
+		QuestMgr::OnMatchFinished( pPlayer->GetMemento()->GetUserNo().GetCSTR(),
+								   i_pRoom->GetResult()->GetWinnerTeam()
+										== pPlayer->GetMemento()->GetTeam(),
+								   pPlayer == i_pRoom->GetCaptain(),
+								   static_cast< int >( i_pRoom->GetOption().GetMode() ),
+								   static_cast< int >( i_pRoom->GetOption().GetMapIndex() ) );
 
 		ICASTER()->Signal( pPlayer, G::SS_End::s_nCode );
 

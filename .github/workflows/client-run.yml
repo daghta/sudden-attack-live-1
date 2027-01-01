@@ -594,6 +594,10 @@ jobs:
           # catalogue should look like.
           $shop = Get-Content 'run\Shop.ini'
           Set-Content -Path "$run\Shop.ini" -Value $shop -Encoding ascii
+          # The mission catalogue, read by the server from the folder it runs in.
+          # Same rule as Shop.ini: a missing file is not fatal, the server logs it.
+          $quest = Get-Content 'run\Quest.ini'
+          Set-Content -Path "$run\Quest.ini" -Value $quest -Encoding ascii
 
           # A test row, when the caller asks for one. The repo file stays as it
           # is; this row exists only in this run's Shop.ini, and it is labelled

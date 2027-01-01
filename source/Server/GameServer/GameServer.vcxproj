@@ -382,6 +382,7 @@
     <ClCompile Include="Player\State\Login\Closing.cpp" />
     <ClCompile Include="Player\State\Login\Init.cpp" />
     <ClCompile Include="Player\State\Login\Lobby.cpp" />
+    <ClCompile Include="Player\State\Login\Quest.cpp" />
     <ClCompile Include="Player\State\Login\Logined.cpp" />
     <ClCompile Include="Player\State\Login\Logining.cpp" />
     <ClCompile Include="Player\State\Login\Nick.cpp" />

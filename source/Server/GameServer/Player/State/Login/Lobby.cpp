@@ -33,6 +33,12 @@
 #include "../StateDebug.h"
 #include "./ShopList.h"
 
+// mission side
+#include "../../../../Share/Packet/Service/Quest.h"
+#include "./QuestState.h"
+#include "./QuestList.h"
+#include "./QuestMgr.h"
+
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {
 
@@ -107,6 +113,22 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 		this->onBuyItem( i_pMemento, i_pPacket );
 		break;
 
+	case ::Packet::Service::Quest::CN_RequestQuestRecord::s_nCode :
+		this->onQuestRecord( i_pMemento, i_pPacket );
+		break;
+
+	case ::Packet::Service::Quest::CN_RequestMission::s_nCode :
+		this->onQuestAccept( i_pMemento, i_pPacket );
+		break;
+
+	case ::Packet::Service::Quest::CN_QuestGiveUp::s_nCode :
+		this->onQuestGiveUp( i_pMemento, i_pPacket );
+		break;
+
+	case ::Packet::Service::Quest::CN_QuestComplete::s_nCode :
+		this->onQuestComplete( i_pMemento, i_pPacket );
+		break;
+
 	default :
 		// The record screen's requests can arrive here too: see
 		// OnAchievementPacket.
@@ -130,6 +152,8 @@ Lobby::OnPacket( Memento * i_pMemento, PACKET * i_pPacket )
 void
 Lobby::OnClose( Memento * i_pMemento )
 {
+	this->onQuestClose( i_pMemento );
+
 	IChannel * pChannel		= i_pMemento->GetChannel();
 	pChannel->GetLobby()->RemovePlayer( i_pMemento->GetPlayer() );
 	i_pMemento->SetRoom( NULL );

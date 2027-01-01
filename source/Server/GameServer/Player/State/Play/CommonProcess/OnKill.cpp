@@ -13,6 +13,9 @@
 #include "../../../../../Dispatcher/IConsole.h"
 #include "../../../../../Dispatcher/ITime.h"
 
+// mission counting
+#include "../../Login/QuestMgr.h"
+
 namespace GameServer {		namespace Player {			namespace State {
 namespace Play {			namespace CommonProcess {
 
@@ -76,6 +79,10 @@ OnKill::onRespawn( Memento * i_pMemento, PACKET * i_pPacket )
 	::Dispatcher::ICONSOLE()->Write( strLog );
 
 	pKiller->GetResult()->Kill( pReq->m_bHeadShot );
+	QuestMgr::OnKill( pKiller->GetMemento()->GetUserNo().GetCSTR(),
+					  pReq->m_bHeadShot != FALSE,
+					  static_cast< int >( pRoom->GetOption().GetMode() ),
+					  static_cast< int >( pRoom->GetOption().GetMapIndex() ) );
 	pVictim->GetResult()->Dead( pReq->m_bHeadShot );
 
 	pRoom->GetResult()->Kill( pKiller->GetMemento()->GetTeam() );
@@ -169,6 +176,10 @@ OnKill::onBomb( Memento * i_pMemento, PACKET * i_pPacket )
 	pVictim->GetMemento()->SetSpectator( TRUE );
 
 	pKiller->GetResult()->Kill( pReq->m_bHeadShot );
+	QuestMgr::OnKill( pKiller->GetMemento()->GetUserNo().GetCSTR(),
+					  pReq->m_bHeadShot != FALSE,
+					  static_cast< int >( pRoom->GetOption().GetMode() ),
+					  static_cast< int >( pRoom->GetOption().GetMapIndex() ) );
 	pVictim->GetResult()->Dead( pReq->m_bHeadShot );
 
 	pRoom->GetResult()->Kill( pKiller->GetMemento()->GetTeam() );
