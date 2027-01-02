@@ -15,6 +15,7 @@
 #include "../../../../Share/Packet/Service/Room.h"
 #include "../../../../Share/Packet/Service/Player.h"
 #include "../../../../Dispatcher/IConsole.h"
+#include "../../../../Dispatcher/ITime.h"
 #include "../../../../Share/Packet/Service/Achievement.h"
 #include "../../Achievement/Cast.h"
 #include "../StateDebug.h"
@@ -296,15 +297,23 @@ RETURN:
 	// the list.
 	//
 	// The joiner is in the lobby by the time this runs (onJoin adds the player
-	// before casting), so this count includes them and the 502 loop below
-	// sends their own entry. That is the point: a count of zero with no entry
-	// leaves the client with nothing to draw, and a count that does not match
-	// the entries that follow hangs it.
+	// before casting), but the receiving player is counted OUT of this burst.
+	// The client already holds its own row from SN_MyProperty (200) at login,
+	// and a self entry here makes it draw that row twice: run 53300050225, one
+	// client, one 502 on the wire, two identical Pilot1041 rows in the Lobby
+	// Player List, while the same player showed once in the room's team list.
+	// CastEnter already sends a player the rows of the others only, so this
+	// matches it. The count and the 502 loop below must still agree exactly:
+	// the client decrements the 203 user count once per 502 and opens the list
+	// only when it reaches zero.
 	INT nUsers				= 0;
 	IPlayer * pUser			= i_pChannel->GetLobby()->GetFirstPlayer();
 	while( pUser != NULL )
 	{
-		nUsers ++;
+		if( pUser != i_pMemento->GetPlayer() )
+		{
+			nUsers ++;
+		}
 		pUser				= i_pChannel->GetLobby()->GetNextPlayer();
 	}
 
@@ -332,11 +341,17 @@ RETURN:
 
 	this->castRoomList( i_pMemento, i_pChannel );
 
-	// One 502 per user, in the same order the count was taken.
+	// One 502 per other user, in the same order the count was taken.
 	namespace				P = ::Packet::Service::Player;
 	pUser					= i_pChannel->GetLobby()->GetFirstPlayer();
 	while( pUser != NULL )
 	{
+		if( pUser == i_pMemento->GetPlayer() )
+		{
+			pUser				= i_pChannel->GetLobby()->GetNextPlayer();
+			continue;
+		}
+
 		P::SN_EnterLobby * pNoti	= ::Packet::Builder::Build<P::SN_EnterLobby>();
 		pNoti->m_nIndex			= pUser->GetIndex();
 		pNoti->m_byGrade		= pUser->GetMemento()->GetStock().m_byGrade;
@@ -345,6 +360,16 @@ RETURN:
 		pNoti->m_bCaptain		= ( pUser == i_pChannel->GetLobby()->GetCaptain() );
 		pNoti->SetNick( pUser->GetMemento()->GetStock().GetNick() );
 		ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
+
+		// What each row carried, so a run says from the server side whether a
+		// repeated name in the list is the packet or the client's drawing.
+		STRING strRow;
+		strRow.Printf( "Dev\t%s\t502\tU(%d)\tindex=%d nick=%s\r\n",
+						::Dispatcher::ITIME()->GetTime().GetCSTR(),
+						i_pMemento->GetPlayer()->GetIndex(),
+						pNoti->m_nIndex,
+						pUser->GetMemento()->GetStock().GetNick() );
+		::Dispatcher::ICONSOLE()->Write( strRow );
 
 		pUser					= i_pChannel->GetLobby()->GetNextPlayer();
 	}
