@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stddef.h>	// offsetof, for the static_assert pins below
+
 #ifdef _SERVER
 
 	#include "../../../Jolyo/NJean/Application/Packet.h"
@@ -35,13 +37,48 @@ struct SN_Enter
 {
 	enum					{ s_nCode = s_nPlayerCode + 0 };
 
-	typedef					::LogicObject::Player::Type
-							TYPE;
+	//
+	// Field order taken from the deployed client, opcode 500. Its handler is a
+	// thunk at 0x10157637 (`push edi; call 0x1015c870`); that callee loads the
+	// packet with `mov esi,[ebp+8]` at 0x1015c899 and reads exactly these
+	// offsets: dword +0x4 (0x1015c900), byte +0x8, +0x9, +0xa, +0xb
+	// (0x1015c8f4, 0x1015c8ee, 0x1015c8e9, 0x1015c8e4), dwords +0x10, +0x14,
+	// +0x18, +0x1c, +0x20 (0x1015c8c6..0x1015c8ba), dwords +0x28, +0x2c
+	// (0x1015c8cc, 0x1015c8c9), dwords +0x40, +0x44, +0x48 (0x1015c8e1,
+	// 0x1015c8de, 0x1015c8d2), dwords +0x50, +0x54, +0x58, +0x5c (0x1015c8db,
+	// 0x1015c8d8, 0x1015c8d5, 0x1015c8cf), dwords +0x6c, +0x70 (0x1015c8fc,
+	// 0x1015c8f9), a pointer taken to +0xac (0x1015c915), a byte at +0xd5
+	// (0x1015c8b2), a pointer taken to +0xd8 (0x1015c8a7) and a pointer taken to
+	// +0x101 (0x1015c8a1).
+	//
+	// The nickname is the string at +0xd8, not the old +0xc: the callee pushes
+	// that pointer at 0x1015c8ff and the player-record builder at 0x10099740
+	// copies it byte by byte into its record at +0xb (loop 0x10099800..0x1009980b).
+	// The string at +0x101 is copied into the same record at +0x34
+	// (loop 0x10099814..0x1009981f). Both are NUL terminated.
+	//
+	// The two 41-byte fields at 0xac and 0xd8 are exactly 0x29 bytes apart, and
+	// 41 is the game's own nick size (LogicObject::Player::Type::s_nUserNick),
+	// which is why they are sized that way here. Everything between +0xc and
+	// +0xab is unread by name but holds the dwords the client reads above, so it
+	// stays a reserved block rather than being invented as fields.
+	//
+	int						m_nIndex;				// 0x04  client dword
+	unsigned char			m_byGrade;				// 0x08  client byte
+	unsigned char			m_byTeam;				// 0x09  client byte
+	unsigned char			m_byState;				// 0x0a  client byte
+	bool					m_bCaptain;				// 0x0b  client byte
+	unsigned char			m_byReserved0C[ 0xa0 ];	// 0x0c..0xab, dwords read at 0x10..0x70
+	unsigned char			m_szReservedAC[ 41 ];	// 0xac..0xd4, pointer taken at 0x1015c915
+	unsigned char			m_byReservedD5;			// 0xd5
+	unsigned char			m_byReservedD6[ 2 ];	// 0xd6..0xd7
+	char					m_strNick[ 41 ];		// 0xd8..0x100, copied into record+0xb
+	char					m_szClan[ 1 ];			// 0x101, the clan line the room list draws under the nickname, variable length
 
 	void					SetNick( const char * i_strNick )
 	{
 		int i;
-		for( i = 0; i < TYPE::s_nUserNick; i++ )
+		for( i = 0; i < 41; i ++ )
 		{
 			m_strNick[ i ]	= i_strNick[ i ];
 			if( m_strNick[ i ] == '\0' )
@@ -49,20 +86,27 @@ struct SN_Enter
 				break;
 			}
 		}
-		m_strNick[ TYPE::s_nUserNick - 1 ] = '\0';
+		m_strNick[ 40 ]		= '\0';
 
-		this->SetLength( sizeof( SN_Enter ) - ( TYPE::s_nUserNick - 1 - i ) );
+		//
+		// The client reads +0x101 unconditionally, so the packet is never sent
+		// shorter than this struct: an empty tail keeps it at sizeof( SN_Enter ),
+	// which is 0x104 - 0x101 for the tail byte plus 2 bytes of tail padding.
+		//
+		m_szClan[ 0 ]		= '\0';
+
+		this->SetLength( sizeof( SN_Enter ) );
 	}
-
-	int						m_nIndex;
-	unsigned char			m_byGrade;
-	unsigned char			m_byTeam;
-	unsigned char			m_byState;
-	bool					m_bCaptain;
-
-	char					m_strNick[ TYPE::s_nUserNick ];
-
 };
+
+static_assert( sizeof( ::Packet::Service::Player::SN_Enter ) == 0x104,
+			   "SN_Enter must be 0x104 bytes: 0x101 is the last byte the client reads, and the struct pads to 4" );
+static_assert( offsetof( ::Packet::Service::Player::SN_Enter, m_strNick ) == 0xd8,
+			   "SN_Enter::m_strNick must sit at 0xd8 - client 0x1015c8a7/0x1015c8ff" );
+static_assert( offsetof( ::Packet::Service::Player::SN_Enter, m_szClan ) == 0x101,
+			   "SN_Enter::m_szClan must sit at 0x101 - client 0x1015c8a1; it is the clan line the room list draws" );
+static_assert( offsetof( ::Packet::Service::Player::SN_Enter, m_byReservedD5 ) == 0xd5,
+			   "SN_Enter byte at 0xd5 - client 0x1015c8b2" );
 
 struct SN_Leave
 :	public					CPacket
