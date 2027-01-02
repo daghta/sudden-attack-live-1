@@ -456,6 +456,21 @@ Lobby::findFreeRoom( Memento * i_pMemento )
 	IRoom * pRoom			= pChannel->GetFirstRoom();
 	while( pRoom != NULL )
 	{
+#ifdef _DEBUG
+		{
+			//
+			// A quick join that answers "no rooms" while a room is on screen is
+			// either a walk that never reached the room or a room that was judged
+			// unjoinable. This line is the only way to tell those apart from a run.
+			//
+			STRING			strRoom;
+			strRoom.Printf( " findFreeRoom\troom=%d join=%d run=%d\r\n",
+							static_cast< int >( pRoom->GetIndex() ),
+							static_cast< int >( pRoom->IsJoinable( IRoom::CPASS( "" ) ) ),
+							static_cast< int >( pRoom->GetOption().CanRunnableInBattle() ) );
+			::Dispatcher::ICONSOLE()->Output( strRoom );
+		}
+#endif
 		if( pRoom->GetOption().CanRunnableInBattle() == FALSE )
 		{
 			pRoom			= pChannel->GetNextRoom();
@@ -472,6 +487,21 @@ Lobby::findFreeRoom( Memento * i_pMemento )
 	pRoom			= pChannel->GetFirstRoom();
 	while( pRoom != NULL )
 	{
+#ifdef _DEBUG
+		{
+			//
+			// A quick join that answers "no rooms" while a room is on screen is
+			// either a walk that never reached the room or a room that was judged
+			// unjoinable. This line is the only way to tell those apart from a run.
+			//
+			STRING			strRoom;
+			strRoom.Printf( " findFreeRoom\troom=%d join=%d run=%d\r\n",
+							static_cast< int >( pRoom->GetIndex() ),
+							static_cast< int >( pRoom->IsJoinable( IRoom::CPASS( "" ) ) ),
+							static_cast< int >( pRoom->GetOption().CanRunnableInBattle() ) );
+			::Dispatcher::ICONSOLE()->Output( strRoom );
+		}
+#endif
 		if( pRoom->IsJoinable( IRoom::CPASS( "" ) ) == IRoom::E_JOIN::SUCCESS )
 		{
 			return pRoom;
@@ -479,6 +509,13 @@ Lobby::findFreeRoom( Memento * i_pMemento )
 
 		pRoom				= pChannel->GetNextRoom();
 	}
+#ifdef _DEBUG
+	{
+		STRING			strNone;
+		strNone.Printf( " findFreeRoom\tnone visited\r\n" );
+		::Dispatcher::ICONSOLE()->Output( strNone );
+	}
+#endif
 	return NULL;
 }
 
