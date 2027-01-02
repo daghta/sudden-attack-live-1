@@ -293,7 +293,13 @@ Provider::E_JOIN::ENUM
 Provider::IsJoinable( CPASS & i_strPass )
 {
 	Assert( m_bLobby == FALSE );
-	if( m_stOption.GetTeamMax() * 2 <= static_cast<INT>( m_pPlayerTree->GetCount() ) )
+	//
+	// GetTeamMax() is the enum, which is 0-based (VS1_1 = 0 .. VS8_8 = 7), so the
+	// capacity is ( enum + 1 ) * 2. The old expression was two short: a room
+	// created as 1v1 had a capacity of zero and read as FULL with one player in
+	// it, and every room was two slots smaller than the client draws it.
+	//
+	if( ( m_stOption.GetTeamMax() + 1 ) * 2 <= static_cast<INT>( m_pPlayerTree->GetCount() ) )
 	{
 		return E_JOIN::FULL;
 	}

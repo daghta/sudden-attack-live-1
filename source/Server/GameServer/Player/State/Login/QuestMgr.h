@@ -6,13 +6,58 @@
 #include "QuestList.h"
 
 //
-// QuestMgr: every online player's four slots, in memory, keyed by user number.
-// Same stage as ClanMgr: the database copy is a later step, so a restart
-// clears progress for now. Everything here is pure - no engine types - so the
-// rules can be tested without a server.
+// QuestMgr: every online player's four slots, keyed by user number, in memory
+// and mirrored to the database through the hook below. The board is read at
+// login and written after every change, so a restart no longer clears progress;
+// sql/20_quest_persist.sql and QuestStore.h are the other half.
+//
+// Everything here is still pure - no engine types, no query objects - so the
+// rules can be tested without a server: a build that installs nothing has a
+// no-op hook, and the standalone test is exactly that build.
 //
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {			namespace QuestMgr {
+
+//
+// The one thing the server does with a board, as a hook rather than a call:
+// QuestStore installs Save once, at the first login, and Save writes the board
+// and pays a reward in the same stored-procedure call, so the two commit
+// together. A function-local static is one instance for the whole program
+// however many files include this header, which a plain static would not be.
+//
+typedef void				( * SAVE_HOOK )( const Quest::User & i_stUser, int i_nPay );
+
+inline SAVE_HOOK &			SaveHook()
+{
+	static SAVE_HOOK		s_pfn = NULL;
+	return					s_pfn;
+}
+
+//
+// Called after every change to a board, with nothing to pay. Cheap and safe
+// when nothing is installed, which is what keeps this header usable on its own.
+//
+inline void					Touch( const Quest::User & i_stUser )
+{
+	if( SaveHook() != NULL )
+	{
+		SaveHook()( i_stUser, 0 );
+	}
+}
+
+//
+// Called with a reward that has actually been earned: the same write, with the
+// money in it. It is money in the database, not in the process - the in-memory
+// total is rebuilt from GM_RESULT at the next login, so a reward that only
+// lived in memory is lost by logging out.
+//
+inline void					Pay( const Quest::User & i_stUser, int i_nAmount )
+{
+	if( SaveHook() != NULL )
+	{
+		SaveHook()( i_stUser, ( i_nAmount > 0 ) ? i_nAmount : 0 );
+	}
+}
 
 enum						{ s_nMaxUsers = 256 };
 
@@ -140,6 +185,10 @@ inline int					AssignNext( Quest::User & o_stUser )
 		}
 	}
 
+	if( nAssigned > 0 )
+	{
+		Touch( o_stUser );
+	}
 	return ( nAssigned > 0 ) ? nAssigned : -1;
 }
 
@@ -168,6 +217,14 @@ inline int					Settle( Quest::User & o_stUser )
 		memset( & stSlot, 0, sizeof( stSlot ) );
 		stSlot.nState		= Quest::E_STATE::EMPTY;
 	}
+	//
+	// The reward is paid here, not recorded here, and the payment travels with
+	// the write that marks the missions done: one call, one transaction. The
+	// slot board has no claim button, so this is the only place a settled
+	// mission's money can move, and it used to be dropped on the floor - the
+	// total is returned to three callers that all ignore it.
+	//
+	Pay( o_stUser, nPaid );
 	return nPaid;
 }
 
@@ -290,6 +347,7 @@ inline bool					GiveUp( Quest::User & o_stUser, int i_nQuestId, int * o_pSlot )
 	}
 	memset( & o_stUser.aSlot[ nSlot ], 0, sizeof( Quest::Slot ) );
 	o_stUser.aSlot[ nSlot ].nState = Quest::E_STATE::EMPTY;
+	Touch( o_stUser );
 	return true;
 }
 
@@ -320,9 +378,18 @@ inline bool					Claim( Quest::User & o_stUser, int i_nQuestId,
 		*o_pSlot			= nSlot;
 	}
 
+	const int				nReward = stSlot.nReward;
+
 	Quest::MarkDone( o_stUser, i_nQuestId );
 	memset( & stSlot, 0, sizeof( stSlot ) );
 	stSlot.nState			= Quest::E_STATE::EMPTY;
+
+	//
+	// The money moves here, in the database, in the same call that records the
+	// mission as done. Quest.cpp used to add it to the in-memory total, which
+	// the next login rebuilds from GM_RESULT.
+	//
+	Pay( o_stUser, nReward );
 	return true;
 }
 

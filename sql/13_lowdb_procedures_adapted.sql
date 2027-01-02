@@ -250,7 +250,7 @@ GO
    1.0        2005-06-15  박정식			1. create
  ******************************************************************************/
 CREATE      PROCEDURE dbo.SP_GS_GM_LEVEL_R
-	@o_result_str		NVARCHAR(2000)	OUT ,
+	@o_result_str		NVARCHAR(4000)	OUT ,
 	@o_sp_rtn		INT	OUT
 AS
 	DECLARE @v_delimeter	CHAR(1)
@@ -694,6 +694,24 @@ BEGIN
 			RETURN 
 		END
 	END
+
+	/* The level follows the exp here as well, so an account whose exp already
+	   qualifies - seeded by hand, granted, or earned before this rule existed -
+	   shows the right rank the moment it connects instead of at its next match.
+	   Same procedure the match end calls; nothing is computed twice. */
+	DECLARE	@v_lvl_no	INT,
+			@v_lvl_name	NVARCHAR(20),
+			@v_lvl_rtn	INT
+	EXEC	dbo.SP_GS_GM_LEVEL_SYNC	@i_user_no,
+									@v_lvl_no	OUTPUT,
+									@v_lvl_name	OUTPUT,
+									@v_lvl_rtn	OUTPUT
+	IF @v_lvl_rtn = 0
+	BEGIN
+		SET @o_level_no		= @v_lvl_no
+		SET @o_level_name	= @v_lvl_name
+	END
+
 	SET @o_sp_rtn = 0
 	RETURN 
 END
@@ -1038,9 +1056,12 @@ GO
        @i_reason_sort are accepted and not stored. In the 2007 database they
        went to GM_RESULT_LOG, which the recovered SP_GM_RESULT_C inserts into;
        this schema has no GM_RESULT_LOG.
-     - level_no and level_name are returned as stored, not recalculated. The
-       recovered database computes levels in SP_SC_GM_RESULT_LEVEL_U, which is
-       not part of this set. A player's level therefore does not move here. */
+     - level_no and level_name: the recovered database computes levels in
+       SP_SC_GM_RESULT_LEVEL_U, which is not part of this set. The update below
+       is that step written from GM_LEVEL, the twenty-row ladder the server
+       itself builds its grade table from, so a player's stored level follows
+       his exp instead of staying at the value the row was created with.
+   The clan counters are written here too; see the note inside the body. */
 IF OBJECT_ID(N'dbo.SP_GS_GM_RESULT_U', N'P') IS NOT NULL DROP PROCEDURE dbo.SP_GS_GM_RESULT_U
 GO
 CREATE            PROC SP_GS_GM_RESULT_U
@@ -1180,6 +1201,40 @@ BEGIN
 		SET @o_sp_rtn = -2
 		RETURN
 	END
+
+	/* The level the new exp buys, written by the one procedure that owns that
+	   rule (sql/21_level_sync.sql), in the same transaction as the exp. */
+	DECLARE	@v_lvl_no	INT,
+			@v_lvl_name	NVARCHAR(20),
+			@v_lvl_rtn	INT
+	EXEC	dbo.SP_GS_GM_LEVEL_SYNC	@i_user_no,
+									@v_lvl_no	OUTPUT,
+									@v_lvl_name	OUTPUT,
+									@v_lvl_rtn	OUTPUT
+
+	/* The clan page draws the clan's wins and losses (540) and every member's
+	   own (541), and nothing has ever written those four columns:
+	   SA_CLAN.win/lose and SA_CLAN_MEMBER.win/lose are read by
+	   SP_GS_CLAN_INFO_R and SP_GS_CLAN_MEMBER_R and set by no statement in the
+	   repo, so the page shows 0/0 for every player and every clan however many
+	   matches they play. A member's result moves them here, in the same
+	   transaction as his own row, so the two can never disagree.
+	   Both tables are created by sql/18_clan.sql, which is not part of the
+	   schema list every run applies, hence the guards. */
+	IF OBJECT_ID(N'dbo.SA_CLAN_MEMBER', N'U') IS NOT NULL
+		UPDATE	dbo.SA_CLAN_MEMBER
+		   SET	win		= win  + @i_win_cnt,
+				lose	= lose + @i_lose_cnt
+		 WHERE	user_no = @i_user_no
+
+	IF OBJECT_ID(N'dbo.SA_CLAN', N'U') IS NOT NULL
+		UPDATE	c
+		   SET	win		= c.win  + @i_win_cnt,
+				lose	= c.lose + @i_lose_cnt
+		  FROM	dbo.SA_CLAN c
+		  JOIN	dbo.SA_CLAN_MEMBER m ON m.clan_no = c.clan_no
+		 WHERE	m.user_no = @i_user_no
+
 	COMMIT TRAN
 
 	--the 15 outputs, in the order the call site binds them, read the way

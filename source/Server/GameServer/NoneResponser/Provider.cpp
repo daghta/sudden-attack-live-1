@@ -13,6 +13,7 @@
 #include "./OnRank.h"
 #include "./OnAchievement.h"
 #include "./OnClan.h"
+#include "../Player/State/Login/QuestStore.h"
 
 namespace GameServer {		namespace NoneResponser {
 
@@ -61,6 +62,13 @@ Provider::OnResponse( IQUERY * i_pQuery )
 
 	case Query::Result::E_CODE::REQ_ACH_WRITE :
 		OnAchievement::OnWrite( i_pQuery );
+		return;
+
+	// The mission board is written with nobody registered, because the write
+	// can come from a kill or a match end rather than from a packet, and it
+	// has no answer a player needs. See Player/State/Login/QuestStore.h.
+	case Query::Result::E_CODE::REQ_QUEST_WRITE :
+		::GameServer::Player::State::Login::QuestStore::OnSaved( i_pQuery );
 		return;
 
 	case Query::Result::E_CODE::REQ_CLAN_INFO_READ :

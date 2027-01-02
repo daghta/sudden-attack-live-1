@@ -44,6 +44,15 @@ struct Result
 		REQ_CLAN_MARK,
 		REQ_CLAN_NAME,
 
+		// The missions, see sql/20_quest_persist.sql and
+		// Player/State/Login/QuestStore.h. The read is registered to the
+		// player; the write to nobody, because it can come from a kill or a
+		// match end rather than from a packet, and it answers into the log.
+		// A reward is paid by the write, in the same transaction, so there is
+		// no separate money query.
+		REQ_QUEST_READ,
+		REQ_QUEST_WRITE,
+
 	}; /* ENUM */			}; /* E_CODE */
 };
 
@@ -57,8 +66,12 @@ struct Server
 		REQ_RANK,
 	}; /* ENUM */			}; /* E_CODE */
 
+	// The grade table is 60 rows now (the deployed client's own ladder, see
+	// sql/10_level_seed.sql) and the rows come back as one string: about 1820
+	// characters today. 2000 left too little room, and a string cut mid-row
+	// makes OnLevel abandon the whole table.
 	static CULONG			s_nLevelLength
-							= 2000;
+							= 4000;
 };
 
 } /* Query */				} /* GameServer */

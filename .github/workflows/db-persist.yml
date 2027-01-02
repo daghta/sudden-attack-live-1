@@ -1,0 +1,173 @@
+name: db-persist
+
+# Proves the two writes added to SP_GS_GM_RESULT_U against a real SQL Server:
+#   - the level that the new exp buys (GM_RESULT.level_no / level_name), which
+#     the login reads back, and
+#   - the clan's and the member's win/lose counters (SA_CLAN, SA_CLAN_MEMBER),
+#     which the clan page draws.
+#
+# It builds nothing and starts no client. It installs SQL Server 2022 Express,
+# applies the schema in the same order run-server.yml does (plus 18_clan.sql,
+# which that list does not carry), then runs sql/verify_result_persist.sql,
+# which drives the same procedure a match end calls and reads the rows back.
+# That script throws if a value is not what the fix promises, so a red run means
+# the fix is wrong, not that a table looked odd.
+#
+# This workflow touches nothing run-server.yml owns and is not part of the
+# client runs.
+
+on:
+  push:
+    branches: [ db-persist-1 ]
+    paths:
+      - '.github/workflows/db-persist.yml'
+      - 'sql/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  db:
+    name: SQL Server 2022, schema, then the result-write proof
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      SA_PASSWORD: 'SaTest!2026pw'
+      SERVER_IP: '127.0.0.1'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install SQL Server 2022 Express (silent, TCP on 1433)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force C:\sql | Out-Null
+          $installer = 'C:\sql\SQLEXPR_x64_ENU.exe'
+          Write-Host "downloading SQL Server 2022 Express core media"
+          Invoke-WebRequest -Uri 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLEXPR_x64_ENU.exe' -OutFile $installer
+          Write-Host "downloaded $((Get-Item $installer).Length) bytes"
+
+          $args = @(
+            '/Q',
+            '/IACCEPTSQLSERVERLICENSETERMS',
+            '/ACTION=Install',
+            '/FEATURES=SQLENGINE',
+            '/INSTANCENAME=MSSQLSERVER',
+            '/INSTANCEID=MSSQLSERVER',
+            '/SECURITYMODE=SQL',
+            "/SAPWD=$env:SA_PASSWORD",
+            '/TCPENABLED=1',
+            '/NPENABLED=0',
+            '/SQLSVCACCOUNT="NT AUTHORITY\NETWORK SERVICE"',
+            '/SQLSYSADMINACCOUNTS="BUILTIN\Administrators"',
+            '/SQLCOLLATION=SQL_Latin1_General_CP1_CI_AS',
+            '/UPDATEENABLED=0'
+          )
+          Write-Host "running setup"
+          $p = Start-Process -FilePath $installer -ArgumentList $args -Wait -PassThru -NoNewWindow
+          Write-Host "setup exit code: $($p.ExitCode)"
+          if ($p.ExitCode -notin @(0, 3010)) { throw "SQL Server setup failed with exit code $($p.ExitCode)" }
+
+          $instKey = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server' |
+                     Where-Object { $_.PSChildName -like 'MSSQL1*.MSSQLSERVER' } |
+                     Select-Object -First 1
+          if (-not $instKey) { throw "no MSSQL1x.MSSQLSERVER instance key found" }
+
+          $tcp = "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$($instKey.PSChildName)\MSSQLServer\SuperSocketNetLib\Tcp"
+          Set-ItemProperty -Path $tcp -Name Enabled -Value 1 -Type DWord
+          Set-ItemProperty -Path "$tcp\IPAll" -Name TcpPort -Value '1433'
+          Set-ItemProperty -Path "$tcp\IPAll" -Name TcpDynamicPorts -Value ''
+          Restart-Service MSSQLSERVER -Force
+
+          $listening = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 2
+            if (Get-NetTCPConnection -LocalPort 1433 -State Listen -ErrorAction SilentlyContinue) { $listening = $true; break }
+          }
+          if (-not $listening) { throw "SQL Server is not listening on 1433" }
+          Write-Host "SQL Server is listening on 1433"
+
+      - name: Locate sqlcmd
+        shell: pwsh
+        run: |
+          $sqlcmd = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter sqlcmd.exe -ErrorAction SilentlyContinue |
+                    Select-Object -First 1 -ExpandProperty FullName
+          if (-not $sqlcmd) { throw "sqlcmd.exe not found after SQL Server install" }
+          Write-Host "sqlcmd: $sqlcmd"
+          "SQLCMD=$sqlcmd" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Create LOW_DB
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $s = "tcp:$($env:SERVER_IP),1433"
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('LOW_DB') IS NOT NULL BEGIN ALTER DATABASE LOW_DB SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE LOW_DB; END;"
+          if ($LASTEXITCODE -ne 0) { throw "dropping LOW_DB failed" }
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -b -r1 -Q "IF DB_ID('LOW_DB') IS NULL CREATE DATABASE LOW_DB;"
+          if ($LASTEXITCODE -ne 0) { throw "CREATE DATABASE LOW_DB failed" }
+
+      - name: Apply the schema, then run the proof
+        shell: pwsh
+        env:
+          PROOF_LOG: 'reports/db-persist-proof.txt'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $s = "tcp:$($env:SERVER_IP),1433"
+          New-Item -ItemType Directory -Force reports | Out-Null
+          "db-persist proof, commit ${{ github.sha }}, run ${{ github.run_id }}" |
+            Out-File -FilePath $env:PROOF_LOG -Encoding utf8
+          function Invoke-Script([string]$file) {
+            Write-Host "==== $file"
+            "`n==== $file" | Out-File -FilePath $env:PROOF_LOG -Append -Encoding utf8
+            & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -i $file 2>&1 |
+              Tee-Object -FilePath $env:PROOF_LOG -Append
+            if ($LASTEXITCODE -ne 0) { throw "$file failed with exit code $LASTEXITCODE" }
+            Write-Host "==== $file OK"
+          }
+          # The same list and order client-run.yml uses for LOW_DB, so this runs
+          # against the schema a real client run builds - 18_clan.sql included,
+          # since that is where SA_CLAN and SA_CLAN_MEMBER come from.
+          foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map',
+                         '18_ach_client','18_clan','08_sap_login','09_accounts_schema',
+                         '19_item_owned','10_level_seed','11_lowdb_procedures',
+                         '003_launch_ticket','004_ticket_consume_by_ip') {
+            Invoke-Script "sql\$f.sql"
+          }
+          Invoke-Script 'sql\13_lowdb_procedures_adapted.sql'
+          Invoke-Script 'sql\16_mblogin_14params.sql'
+          Invoke-Script 'sql\21_level_sync.sql'
+          Invoke-Script 'sql\20_quest_persist.sql'
+
+          Write-Host ''
+          Write-Host '==================== proof 1: the level and the clan counters ===================='
+          Invoke-Script 'sql\verify_result_persist.sql'
+          Write-Host ''
+          Write-Host '==================== proof 2: the missions ===================='
+          Invoke-Script 'sql\verify_quest_persist.sql'
+          Write-Host '==================== proofs done ===================='
+
+      # The run log needs admin rights to read; this file does not. It carries
+      # the same output the log shows, committed to the branch the run came
+      # from, so the rows survive the run and anyone can read them.
+      - name: Commit the proof output to the branch
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'reports/db-persist-proof.txt')) { Write-Host 'no proof file'; exit 0 }
+          git config user.name 'db-persist'
+          git config user.email 'db-persist@local'
+          git add reports/db-persist-proof.txt
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host 'nothing new to commit'; exit 0 }
+          git commit -m "db-persist: proof output for ${{ github.sha }}"
+          git push
+
+      - name: Summary
+        if: always()
+        shell: pwsh
+        run: |
+          Write-Host "job status: ${{ job.status }}"

@@ -292,16 +292,18 @@ Lobby::onQuestComplete( Memento * i_pMemento, PACKET * i_pPacket )
 
 	if( bOk )
 	{
-		::LogicObject::Player::Result * pResult =
-			i_pMemento->GetPlayer()->GetResult()->GetTotalResult();
-		pResult->m_llMoney	+= nReward;
+		// The money is paid by QuestMgr::Claim, in the same stored-procedure
+		// call that records the mission as done, and the new balance comes
+		// back into the total. Adding it here as well would pay it twice;
+		// adding it only here is what lost it at the next login, because the
+		// login rebuilds the total from the database.
 
 		// no 724: see onQuestRecord
 
 		STRING				strLog;
-		strLog.Printf( "Quest\tclaim user=%s id=%d reward=%d money=%I64d\r\n",
+		strLog.Printf( "Quest\tclaim user=%s id=%d reward=%d\r\n",
 					   i_pMemento->GetUserNo().GetCSTR(), pReq->m_nQuestId,
-					   nReward, pResult->m_llMoney );
+					   nReward );
 		::Dispatcher::ICONSOLE()->Write( strLog );
 	}
 }

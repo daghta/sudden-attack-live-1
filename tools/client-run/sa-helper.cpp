@@ -228,10 +228,12 @@ static void TypeIntoWindow(HWND hwnd, const std::string& text) {
 }
 
 static void CaptureClientWindow(const std::string& path);
+static void RaiseClientWindow(HWND hwnd);
 static std::string g_captureDir;   // where an on-demand capture writes
 
 static void SendKey(HWND hwnd, WORD vk, const char* what) {
     if (!hwnd) { Log("%s: no client window, nothing sent", what); return; }
+    RaiseClientWindow(hwnd);
     ShowWindow(hwnd, SW_RESTORE);
     DWORD fgThread = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
     DWORD me = GetCurrentThreadId();
@@ -255,6 +257,7 @@ static void SendKey(HWND hwnd, WORD vk, const char* what) {
 // the device, not the window's message queue.
 static void PressEnter(HWND hwnd) {
     if (!hwnd) { Log("enter: no client window, nothing pressed"); return; }
+    RaiseClientWindow(hwnd);
     ShowWindow(hwnd, SW_RESTORE);
     DWORD fgThread = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
     DWORD me = GetCurrentThreadId();
@@ -520,6 +523,34 @@ static bool ResolveUiRect(const std::string& root, const std::string& key, int o
     return false;
 }
 
+// Put this client's window at the top of the desktop's z-order. Two 1024x768
+// clients cannot sit side by side on a 1024x768 desktop, so whichever window is
+// on top receives a real click; a topmost window is the only way to choose.
+static void RaiseClientWindow(HWND hwnd) {
+    if (!hwnd) return;
+    SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+}
+
+// Topmost is not enough on its own. This client ignores mouse input while it is
+// not the active window, and SetForegroundWindow is refused for a process that
+// is not already in the foreground - the same refusal that made the raise
+// necessary. AttachThreadInput lifts it, which is what SendKey has always done
+// for the keyboard; the mouse path never did, so with two clients A's real
+// clicks reached A's own window and were dropped (run 53288542036).
+static void ActivateClientWindow(HWND hwnd) {
+    if (!hwnd) return;
+    RaiseClientWindow(hwnd);
+    ShowWindow(hwnd, SW_RESTORE);
+    DWORD fgThread = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
+    DWORD me = GetCurrentThreadId();
+    bool attached = false;
+    if (fgThread && fgThread != me) attached = (AttachThreadInput(me, fgThread, TRUE) != 0);
+    SetForegroundWindow(hwnd);
+    SetFocus(hwnd);
+    if (attached) AttachThreadInput(me, fgThread, FALSE);
+}
+
 static void ClickCentre(HWND hwnd, const ClickStep& s) {
     RECT rc;
     GetClientRect(hwnd, &rc);
@@ -542,9 +573,15 @@ static void ClickCentre(HWND hwnd, const ClickStep& s) {
         // press reaches the window procedure but the screen does not change.
         // So raise this window and put the real cursor on the button. Safe now
         // that the two clients sit at different screen positions.
-        ShowWindow(hwnd, SW_RESTORE);
-        SetForegroundWindow(hwnd);
-        SetFocus(hwnd);
+        //
+        // SetForegroundWindow alone is not enough with two clients on one
+        // desktop: Windows refuses it for a process that is not already in the
+        // foreground, so the other client's window stays on top and the click
+        // lands on it. Run 53281587313 is exactly that - B's real clicks at
+        // (400,160) and (400,400) were delivered to A's room screen, which is
+        // why A's client opened its own player panel and B's client sent
+        // nothing. SetWindowPos with HWND_TOPMOST has no such restriction.
+        ActivateClientWindow(hwnd);
         Sleep(150);
         POINT pt;
         pt.x = x; pt.y = y;
@@ -564,9 +601,7 @@ static void ClickCentre(HWND hwnd, const ClickStep& s) {
             // CLTGUIListView::OnRButtonDown, and run 53167168197 posted the button
             // at the row and the menu never appeared. So a right step goes in as
             // real input: raise the window, put the cursor on the row, click.
-            ShowWindow(hwnd, SW_RESTORE);
-            SetForegroundWindow(hwnd);
-            SetFocus(hwnd);
+            ActivateClientWindow(hwnd);
             Sleep(150);
             POINT rpt;
             rpt.x = x;
@@ -737,6 +772,11 @@ static void SeriesCapture(int everySeconds, std::string dir, DWORD startTick) {
 static void CaptureClientWindow(const std::string& path) {
     HWND hwnd = FindClientWindow();
     if (!hwnd) { Log("screenshot: the client has no window, nothing captured"); return; }
+
+    // The capture is of the desktop region this window covers, so the window
+    // has to be the one on top when the picture is taken.
+    RaiseClientWindow(hwnd);
+    Sleep(120);
 
     RECT rc;
     GetClientRect(hwnd, &rc);

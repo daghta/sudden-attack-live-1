@@ -1,29 +1,29 @@
 
-======= 01/01/27 == 13:39:39 ===============
-Room	0	2027-01-01 13:39:39	OpenLobby	R(0)
-Room	1	2027-01-01 13:39:39	OpenLobby	R(1)
-Room	2	2027-01-01 13:39:39	OpenLobby	R(2)
-Room	3	2027-01-01 13:39:39	OpenLobby	R(3)
-Room	4	2027-01-01 13:39:39	OpenLobby	R(4)
-Room	5	2027-01-01 13:39:39	OpenLobby	R(5)
-Room	6	2027-01-01 13:39:39	OpenLobby	R(6)
-Room	7	2027-01-01 13:39:39	OpenLobby	R(7)
-Room	8	2027-01-01 13:39:39	OpenLobby	R(8)
-Room	9	2027-01-01 13:39:39	OpenLobby	R(9)
-DB	10	2027-01-01 13:39:42	SP_GS_GM_ServerStatus_R	0	127.0.0.1	12000
-DB	11	2027-01-01 13:39:43	SP_GS_GM_LEVEL_R	0
+======= 01/01/27 == 21:22:37 ===============
+Room	0	2027-01-01 21:22:37	OpenLobby	R(0)
+Room	1	2027-01-01 21:22:37	OpenLobby	R(1)
+Room	2	2027-01-01 21:22:37	OpenLobby	R(2)
+Room	3	2027-01-01 21:22:37	OpenLobby	R(3)
+Room	4	2027-01-01 21:22:37	OpenLobby	R(4)
+Room	5	2027-01-01 21:22:37	OpenLobby	R(5)
+Room	6	2027-01-01 21:22:37	OpenLobby	R(6)
+Room	7	2027-01-01 21:22:37	OpenLobby	R(7)
+Room	8	2027-01-01 21:22:37	OpenLobby	R(8)
+Room	9	2027-01-01 21:22:37	OpenLobby	R(9)
+DB	10	2027-01-01 21:22:40	SP_GS_GM_ServerStatus_R	0	127.0.0.1	12000
+DB	11	2027-01-01 21:22:40	SP_GS_GM_LEVEL_R	0
 0|???|0|3000|0.0031|???|3001|6000|0.0062|??|6001|9000|0.0093|??|9001|18000|0.0184|??|18001|30000|0.0305|??|30001|45000|0.0456|??|45001|75000|0.0757|??|75001|135000|0.1358|??|135001|255000|0.2559|??|255001|425000|0.42510|??|425001|775000|0.77511|??|775001|1275000|1.27512|??|1275001|2275000|2.27513|??|2275001|3575000|3.57514|??|3575001|5075000|5.07515|??|5075001|8075000|8.07516|??|8075001|12075000|12.07517|??|12075001|17075000|17.07518|??|17075001|27075000|27.07519|??|27075001|99999999|100.000	
-DB	12	2027-01-01 13:39:45	SP_GS_GM_RANK_R	0
+DB	12	2027-01-01 21:22:43	SP_GS_GM_RANK_R	0
 
-Dev	13	2027-01-01 13:40:05	State	INIT	U(0)	IP(127.0.0.1)
+Dev	13	2027-01-01 21:23:03	State	INIT	U(0)	IP(127.0.0.1)
 
 Dev	OnPacket : U(0) 100
-Dev	14	2027-01-01 13:40:05	State	LOGINING	U(0)
-DB	15	2027-01-01 13:40:05	SP_GS_MB_LOGIN	0	1
+Dev	14	2027-01-01 21:23:03	State	LOGINING	U(0)
+DB	15	2027-01-01 21:23:03	SP_GS_MB_LOGIN	0	1
  <== 101
-Dev	16	2027-01-01 13:40:05	State	LOGINED	U(0)
-DB	17	2027-01-01 13:40:05	SP_GS_GM_RESULT_R	0	1
-Dev	18	2027-01-01 13:40:05	Nick	U(0)	TestUser
+Dev	16	2027-01-01 21:23:03	State	LOGINED	U(0)
+DB	17	2027-01-01 21:23:03	SP_GS_GM_RESULT_R	0	1
+Dev	18	2027-01-01 21:23:03	Nick	U(0)	TestUser
  <== 106
  <== 200
  <== 201
@@ -37,8 +37,8 @@ Dev	18	2027-01-01 13:40:05	Nick	U(0)	TestUser
  <== 201
  <== 201
  <== 109
-Dev	19	2027-01-01 13:40:05	State	READY	U(0)
-DB	20	2027-01-01 13:40:05	SP_GS_GM_ACH_CLIENT_R	0	1
+Dev	19	2027-01-01 21:23:03	State	READY	U(0)
+DB	20	2027-01-01 21:23:03	SP_GS_GM_ACH_CLIENT_R	0	1
  <== 661
  <== 662
  <== 663
@@ -46,10 +46,14 @@ DB	20	2027-01-01 13:40:05	SP_GS_GM_ACH_CLIENT_R	0	1
 Dev	Ach 661-664 -> U(0): 0 0 0 0 0 0 | 0 0 0 0 | 0 0 0 0 0 0 | 0 0 0 0 0
 
 Dev	OnPacket : U(0) 202
-Room	21	2027-01-01 13:40:08	Add	R(0)	TestUser
-Dev	22	2027-01-01 13:40:08	State	LOBBY	U(0)
+Room	21	2027-01-01 21:23:06	Add	R(0)	TestUser
+Dev	22	2027-01-01 21:23:06	State	LOBBY	U(0)
  <== 203
  <== 502
+Dev	[LOW_DB] Source: Microsoft OLE DB Provider for SQL Server
+Dev	[LOW_DB] Detail: 80040e14, Could not find stored procedure 'SP_GS_BUDDY_LIST_R'.
+Dev	[LOW_DB] Source: Microsoft OLE DB Provider for SQL Server
+Dev	[LOW_DB] Detail: 80040e14, Could not find stored procedure 'SP_GS_BUDDY_WATCH_R'.
 
 Dev	OnPacket : U(0) 606
  <== 607
@@ -58,11 +62,11 @@ Dev	OnPacket : U(0) 608
  <== 609
 
 Dev	OnPacket : U(0) 610
-Room	23	2027-01-01 13:40:16	Create	name 'TestRoom'	mode 3	map 0	teamMax 8
-Room	24	2027-01-01 13:40:16	Remove	R(0)	TestUser
-Room	25	2027-01-01 13:40:16	Open	R(10)
+Room	23	2027-01-01 21:23:14	Create	name 'TestRoom'	mode 3	map 0	teamMax 8
+Room	24	2027-01-01 21:23:14	Remove	R(0)	TestUser
+Room	25	2027-01-01 21:23:14	Open	R(10)
  <== 611
-Dev	26	2027-01-01 13:40:16	State	BUFFROOM	U(0)
+Dev	26	2027-01-01 21:23:14	State	BUFFROOM	U(0)
 
 Dev	OnPacket : U(0) 400
 
@@ -71,41 +75,41 @@ Dev	OnPacket : U(0) 403
 
 Dev	OnPacket : U(0) 401
  <== 401
-Dev	27	2027-01-01 13:40:24	State	INVENTORY	U(0)
+Dev	27	2027-01-01 21:23:22	State	INVENTORY	U(0)
 
 Dev	OnPacket : U(0) 401
-Dev	28	2027-01-01 13:40:26	State	BUFFROOM	U(0)
+Dev	28	2027-01-01 21:23:24	State	BUFFROOM	U(0)
  <== 401
  <== 412
-Dev	29	2027-01-01 13:40:26	SN_ReturnBuff	U(0)
+Dev	29	2027-01-01 21:23:24	SN_ReturnBuff	U(0)
 
 Dev	OnPacket : U(0) 612
  <== 613
-Room	30	2027-01-01 13:40:29	Add	R(0)	TestUser
+Room	30	2027-01-01 21:23:27	Add	R(0)	TestUser
  <== 600
-Room	31	2027-01-01 13:40:29	Remove	R(10)	TestUser
+Room	31	2027-01-01 21:23:27	Remove	R(10)	TestUser
  <== 603
  <== 601
-Room	32	2027-01-01 13:40:29	Close	R(10)
-Dev	33	2027-01-01 13:40:29	State	LOBBY	U(0)
+Room	32	2027-01-01 21:23:27	Close	R(10)
+Dev	33	2027-01-01 21:23:27	State	LOBBY	U(0)
 
 Dev	OnPacket : U(0) 202
 
 Dev	OnPacket : U(0) 610
-Room	34	2027-01-01 13:40:34	Create	name 'MatchRoom'	mode 3	map 0	teamMax 8
-Room	35	2027-01-01 13:40:34	Remove	R(0)	TestUser
-Room	36	2027-01-01 13:40:34	Open	R(10)
+Room	34	2027-01-01 21:23:32	Create	name 'MatchRoom'	mode 3	map 0	teamMax 8
+Room	35	2027-01-01 21:23:32	Remove	R(0)	TestUser
+Room	36	2027-01-01 21:23:32	Open	R(10)
  <== 611
-Dev	37	2027-01-01 13:40:34	State	BUFFROOM	U(0)
-Dev	38	2027-01-01 13:40:36	State	INIT	U(1)	IP(127.0.0.1)
+Dev	37	2027-01-01 21:23:32	State	BUFFROOM	U(0)
+Dev	38	2027-01-01 21:23:34	State	INIT	U(1)	IP(127.0.0.1)
 
 Dev	OnPacket : U(1) 100
-Dev	39	2027-01-01 13:40:36	State	LOGINING	U(1)
-DB	40	2027-01-01 13:40:37	SP_GS_MB_LOGIN	0	2
+Dev	39	2027-01-01 21:23:34	State	LOGINING	U(1)
+DB	40	2027-01-01 21:23:35	SP_GS_MB_LOGIN	0	2
  <== 101
-Dev	41	2027-01-01 13:40:37	State	LOGINED	U(1)
-DB	42	2027-01-01 13:40:37	SP_GS_GM_RESULT_R	0	2
-Dev	43	2027-01-01 13:40:37	Nick	U(1)	TestUser2
+Dev	41	2027-01-01 21:23:35	State	LOGINED	U(1)
+DB	42	2027-01-01 21:23:35	SP_GS_GM_RESULT_R	0	2
+Dev	43	2027-01-01 21:23:35	Nick	U(1)	TestUser2
  <== 106
  <== 200
  <== 201
@@ -119,8 +123,8 @@ Dev	43	2027-01-01 13:40:37	Nick	U(1)	TestUser2
  <== 201
  <== 201
  <== 109
-Dev	44	2027-01-01 13:40:37	State	READY	U(1)
-DB	45	2027-01-01 13:40:37	SP_GS_GM_ACH_CLIENT_R	0	2
+Dev	44	2027-01-01 21:23:35	State	READY	U(1)
+DB	45	2027-01-01 21:23:35	SP_GS_GM_ACH_CLIENT_R	0	2
  <== 661
  <== 662
  <== 663
@@ -128,56 +132,66 @@ DB	45	2027-01-01 13:40:37	SP_GS_GM_ACH_CLIENT_R	0	2
 Dev	Ach 661-664 -> U(1): 0 0 0 0 0 0 | 0 0 0 0 | 0 0 0 0 0 0 | 0 0 0 0 0
 
 Dev	OnPacket : U(1) 202
-Room	46	2027-01-01 13:40:40	Add	R(0)	TestUser2
+Room	46	2027-01-01 21:23:38	Add	R(0)	TestUser2
  <== 600
-Dev	47	2027-01-01 13:40:40	State	LOBBY	U(1)
+Dev	47	2027-01-01 21:23:38	State	LOBBY	U(1)
  <== 203
  <== 600
  <== 502
+Dev	[LOW_DB] Source: Microsoft OLE DB Provider for SQL Server
+Dev	[LOW_DB] Detail: 80040e14, Could not find stored procedure 'SP_GS_BUDDY_LIST_R'.
+Dev	[LOW_DB] Source: Microsoft OLE DB Provider for SQL Server
+Dev	[LOW_DB] Detail: 80040e14, Could not find stored procedure 'SP_GS_BUDDY_WATCH_R'.
 
 Dev	OnPacket : U(1) 606
  <== 607
-Room	48	2027-01-01 13:40:42	Add	R(10)	TestUser2
+Room	48	2027-01-01 21:23:40	Add	R(10)	TestUser2
  <== 602
  <== 500
+Room	castEnter	to=TestUser2	about=TestUser	packet=500	len=260	idx=0	grade=0	team=0	state=2	cap=1	nickLen=8	nick=[TestUser]
+Room	castEnterStock	role=subject	idx=0	stockGrade=0	stockTeam=0	stockState=2	stockNick=[TestUser]
+Room	castEnterStock	role=reader	idx=1	stockGrade=0	stockTeam=1	stockState=1	stockNick=[TestUser2]
  <== 500
-Room	49	2027-01-01 13:40:42	Remove	R(0)	TestUser2
-Dev	50	2027-01-01 13:40:42	State	BUFFROOM	U(1)
+Room	castEnter	to=TestUser	about=TestUser2	packet=500	len=260	idx=1	grade=0	team=1	state=1	cap=0	nickLen=9	nick=[TestUser2]
+Room	castEnterStock	role=subject	idx=1	stockGrade=0	stockTeam=1	stockState=1	stockNick=[TestUser2]
+Room	castEnterStock	role=reader	idx=0	stockGrade=0	stockTeam=0	stockState=2	stockNick=[TestUser]
+Room	49	2027-01-01 21:23:40	Remove	R(0)	TestUser2
+Dev	50	2027-01-01 21:23:40	State	BUFFROOM	U(1)
 
 Dev	OnPacket : U(1) 400
  <== 400
  <== 400
 
 Dev	OnPacket : U(0) 403
-Host	51	2027-01-01 13:40:50	Start	R(10)	mode 3	map 0	TestUser	127.0.0.1
+Host	51	2027-01-01 21:23:48	Start	R(10)	mode 3	map 0	TestUser	127.0.0.1
 Dev	408 host mandate to U(0): address 127.0.0.1 port 12001
  <== 408
-Host	52	2027-01-01 13:40:50	Mandate		127.0.0.1	12001
+Host	52	2027-01-01 21:23:48	Mandate		127.0.0.1	12001
 Dev	OnSignal : U(0) 405
  <== 407
 Dev	408 host mandate to U(0): address 127.0.0.1 port 12001
  <== 408
-Dev	53	2027-01-01 13:40:50	State	PLAYREADY	U(0)
+Dev	53	2027-01-01 21:23:48	State	PLAYREADY	U(0)
 Dev	OnSignal : U(1) 405
  <== 407
-Dev	54	2027-01-01 13:40:50	State	PLAYREADY	U(1)
+Dev	54	2027-01-01 21:23:48	State	PLAYREADY	U(1)
  <== 340
  <== 340
-DB	55	2027-01-01 13:40:50	SP_GS_GM_ROOM_LOG_C	0	0001	R(10)	0	8	0	20	40	15	0	0	1	127.0.0.1
+DB	55	2027-01-01 21:23:48	SP_GS_GM_ROOM_LOG_C	0	0001	R(10)	0	8	0	20	40	15	0	0	1	127.0.0.1
 Dev	OnClose : U(1)
-Room	56	2027-01-01 13:40:58	Remove	R(10)	TestUser2
+Room	56	2027-01-01 21:23:56	Remove	R(10)	TestUser2
  <== 501
-Result	57	2027-01-01 13:40:58	Finish	R(10)	0
-Dev	58	2027-01-01 13:40:58	State	FIN	U(1)
+Result	57	2027-01-01 21:23:56	Finish	R(10)	0
+Dev	58	2027-01-01 21:23:56	State	FIN	U(1)
 Dev	OnSignal : U(0) 307
  <== 412
-Dev	59	2027-01-01 13:40:58	SN_ReturnBuff	U(0)
-Dev	60	2027-01-01 13:40:58	State	BUFFROOM	U(0)
+Dev	59	2027-01-01 21:23:56	SN_ReturnBuff	U(0)
+Dev	60	2027-01-01 21:23:56	State	BUFFROOM	U(0)
 Dev	OnSignal : U(0) 621
-DB	61	2027-01-01 13:40:58	SP_GS_MB_LOGOUT	0	2
+DB	61	2027-01-01 21:23:56	SP_GS_MB_LOGOUT	0	2
 Dev	OnClose : U(0)
-Room	62	2027-01-01 13:40:59	Remove	R(10)	TestUser
-Room	63	2027-01-01 13:40:59	Close	R(10)
-Dev	64	2027-01-01 13:40:59	State	FIN	U(0)
-DB	65	2027-01-01 13:40:59	SP_GS_MB_LOGOUT	0	1
-DB	66	2027-01-01 13:41:45	SP_GS_GM_ServerStatus_U	0	0001	0
+Room	62	2027-01-01 21:23:57	Remove	R(10)	TestUser
+Room	63	2027-01-01 21:23:57	Close	R(10)
+Dev	64	2027-01-01 21:23:57	State	FIN	U(0)
+DB	65	2027-01-01 21:23:57	SP_GS_MB_LOGOUT	0	1
+DB	66	2027-01-01 21:24:43	SP_GS_GM_ServerStatus_U	0	0001	0
