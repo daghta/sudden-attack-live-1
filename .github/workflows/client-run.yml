@@ -55,6 +55,10 @@ on:
         description: 'post (default) or real - how the helper sends a click'
         required: false
         default: 'post'
+      click_mode_b:
+        description: 'post or real for the SECOND client only. Empty = same as click_mode. A real click raises the window and moves the cursor, so it works for a client that never has focus; posted clicks are dropped by the background client.'
+        required: false
+        default: ''
       shop_test:
         description: 'OPTIONAL single shop row to send as a labelled TEST, e.g. "c|CH|410|30|N|Y|1500|1". The repo Shop.ini is not changed; the row is appended for this run only and printed in the log.'
         required: false
@@ -92,6 +96,7 @@ jobs:
       OBJECT_SWAP: ${{ github.event.inputs.swap_object_lto }}
       SHOP_TEST: ${{ github.event.inputs.shop_test }}
       CLICK_MODE: ${{ github.event.inputs.click_mode }}
+      CLICK_MODE_B: ${{ github.event.inputs.click_mode_b }}
       CLICK_DIV: ${{ github.event.inputs.click_div }}
       CLICK_OVERRIDE: ${{ github.event.inputs.clicks }}
       CLICK_OVERRIDE_B: ${{ github.event.inputs.clicks_b }}
@@ -982,7 +987,7 @@ jobs:
                   'window_y = 90',
                   'local_port = 0',
                   'mode = direct',
-                  "click_mode = $(if ($env:CLICK_MODE) { $env:CLICK_MODE } else { 'post' })",
+                  "click_mode = $(if ($env:CLICK_MODE_B) { $env:CLICK_MODE_B } elseif ($env:CLICK_MODE) { $env:CLICK_MODE } else { 'post' })",
                   "click_div = $(if ($env:CLICK_DIV) { $env:CLICK_DIV } else { '1.28' })",
                   "run_seconds = $secs",
                   'screenshot_every_seconds = 15',
