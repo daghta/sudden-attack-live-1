@@ -30,6 +30,7 @@
 
 #include "../Query.h"
 #include "../NoneResponser/OnAchievement.h"
+#include "../NoneResponser/OnItem.h"
 #include "../../Dispatcher/IQuery.h"
 #include "../../Dispatcher/IConsole.h"
 #include "../../Dispatcher/ITime.h"
@@ -162,6 +163,15 @@ Provider::OnResponse( IQUERY * i_pQuery )
 	// answered here for the same reason the achievements are - see
 	// QuestStore.h. The write has no player registered and is answered in
 	// NoneResponser::Provider.
+	// The owned items read, issued when the shop catalogue has been sent. It
+	// is registered to the player, so it arrives here and not in the global
+	// responder - which is why the login feed drew nothing at all in run
+	// 53284267972: the answer fell through to the state, which logged "a query
+	// answer arrived in a state that does not handle it, ignored".
+	case Query::Result::E_CODE::REQ_ITEM_OWNED_READ :
+		::GameServer::NoneResponser::OnItem::OnOwned( i_pQuery );
+		return;
+
 	case Query::Result::E_CODE::REQ_QUEST_READ :
 		::GameServer::Player::State::Login::QuestStore::OnLoaded( i_pQuery );
 		return;
