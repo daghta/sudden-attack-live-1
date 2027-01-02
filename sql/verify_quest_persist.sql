@@ -57,14 +57,14 @@ EXEC SP_GS_QUEST_W
 	@o_sp_rtn = @rtn OUTPUT;
 PRINT 'SP_GS_QUEST_W returned ' + CAST(@rtn AS VARCHAR);
 
-SELECT user_no, slot_no, quest_id, slot_id, category, current, target, state, reward, day_no
+SELECT user_no, slot_no, quest_id, slot_id, category, [current], target, state, reward, day_no
   FROM dbo.SA_QUEST WHERE user_no = @user ORDER BY slot_no;
 SELECT user_no, quest_id, day_no FROM dbo.SA_QUEST_DONE WHERE user_no = @user;
 
 IF @rtn <> 0 BEGIN RAISERROR('the write failed', 16, 1); RETURN; END
 IF (SELECT COUNT(*) FROM dbo.SA_QUEST WHERE user_no = @user) <> 2
 BEGIN RAISERROR('two missions were written but the table does not hold two rows', 16, 1); RETURN; END
-IF (SELECT current FROM dbo.SA_QUEST WHERE user_no = @user AND slot_no = 0) <> 9
+IF (SELECT [current] FROM dbo.SA_QUEST WHERE user_no = @user AND slot_no = 0) <> 9
 BEGIN RAISERROR('the headshot counter did not land', 16, 1); RETURN; END
 IF (SELECT COUNT(*) FROM dbo.SA_QUEST_DONE WHERE user_no = @user) <> 1
 BEGIN RAISERROR('the finished id did not land', 16, 1); RETURN; END
@@ -103,7 +103,7 @@ EXEC SP_GS_QUEST_W
 	@o_sp_rtn = @rtn OUTPUT;
 PRINT 'SP_GS_QUEST_W returned ' + CAST(@rtn AS VARCHAR) + ', balance ' + CAST(@money AS VARCHAR(20));
 
-SELECT user_no, slot_no, quest_id, current, state FROM dbo.SA_QUEST WHERE user_no = @user ORDER BY slot_no;
+SELECT user_no, slot_no, quest_id, [current], state FROM dbo.SA_QUEST WHERE user_no = @user ORDER BY slot_no;
 SELECT user_no, quest_id FROM dbo.SA_QUEST_DONE WHERE user_no = @user ORDER BY quest_id;
 SELECT user_no, user_money FROM dbo.GM_RESULT WHERE user_no = @user;
 
@@ -134,13 +134,13 @@ EXEC SP_GS_QUEST_W
 IF @rtn <> 0 BEGIN RAISERROR('the counter write failed', 16, 1); RETURN; END
 IF @money <> @before
 BEGIN RAISERROR('a write with no reward moved the money', 16, 1); RETURN; END
-IF (SELECT current FROM dbo.SA_QUEST WHERE user_no = @user AND slot_no = 1) <> 1
+IF (SELECT [current] FROM dbo.SA_QUEST WHERE user_no = @user AND slot_no = 1) <> 1
 BEGIN RAISERROR('the bomb mission counter did not land', 16, 1); RETURN; END
 PRINT 'PASS: a plain write leaves the money alone and still stores the counter';
 
 PRINT '';
 PRINT '==== the rows, one table each';
-SELECT user_no, slot_no, quest_id, slot_id, category, current, target, state, reward, day_no
+SELECT user_no, slot_no, quest_id, slot_id, category, [current], target, state, reward, day_no
   FROM dbo.SA_QUEST WHERE user_no = @user ORDER BY slot_no;
 SELECT user_no, quest_id, day_no FROM dbo.SA_QUEST_DONE WHERE user_no = @user ORDER BY quest_id;
 SELECT user_no, user_exp, user_money, level_no, level_name FROM dbo.GM_RESULT WHERE user_no = @user;

@@ -42,7 +42,7 @@ BEGIN
         quest_id    INT         NOT NULL,   -- the catalogue id from Quest.ini
         slot_id     INT         NOT NULL,   -- the 2501xx id the panel was given
         category    INT         NOT NULL,   -- 1 Combat 2 Intelligence 3 Recon 4 Black Ops
-        current     INT         NOT NULL,
+        [current]   INT         NOT NULL,
         target      INT         NOT NULL,
         state       TINYINT     NOT NULL,   -- 1 ACTIVE 2 DONE 3 CLAIMED
         reward      INT         NOT NULL,   -- copied when the mission was handed out
@@ -97,7 +97,7 @@ BEGIN
             CAST(quest_id AS VARCHAR) + '|' +
             CAST(slot_id AS VARCHAR) + '|' +
             CAST(category AS VARCHAR) + '|' +
-            CAST(current AS VARCHAR) + '|' +
+            CAST([current] AS VARCHAR) + '|' +
             CAST(target AS VARCHAR) + '|' +
             CAST(state AS VARCHAR) + '|' +
             CAST(reward AS VARCHAR) + CHAR(13)
@@ -167,15 +167,15 @@ BEGIN
         DELETE FROM dbo.SA_QUEST WHERE user_no = @i_user_no
 
         INSERT INTO dbo.SA_QUEST (user_no, slot_no, quest_id, slot_id, category,
-                                  current, target, state, reward, day_no)
+                                  [current], target, state, reward, day_no)
         SELECT @i_user_no, v.slot_no, v.quest_id, v.slot_id, v.category,
-               v.current, v.target, v.state, v.reward, @i_day
+               v.[current], v.target, v.state, v.reward, @i_day
           FROM ( VALUES
                  (0, @i_q0, @i_sid0, @i_cat0, @i_cur0, @i_tgt0, @i_st0, @i_rew0),
                  (1, @i_q1, @i_sid1, @i_cat1, @i_cur1, @i_tgt1, @i_st1, @i_rew1),
                  (2, @i_q2, @i_sid2, @i_cat2, @i_cur2, @i_tgt2, @i_st2, @i_rew2),
                  (3, @i_q3, @i_sid3, @i_cat3, @i_cur3, @i_tgt3, @i_st3, @i_rew3)
-               ) AS v (slot_no, quest_id, slot_id, category, current, target, state, reward)
+               ) AS v (slot_no, quest_id, slot_id, category, [current], target, state, reward)
          WHERE v.quest_id > 0 AND v.state BETWEEN 1 AND 3
 
         DELETE FROM dbo.SA_QUEST_DONE WHERE user_no = @i_user_no
