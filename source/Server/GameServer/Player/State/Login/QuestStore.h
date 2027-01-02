@@ -1,5 +1,11 @@
 #pragma once
 
+// The query factory lives in GameServer/Query.h. This header uses IQUERY and
+// the RESULT::E_CODE::REQ_QUEST_* codes, so it has to carry the include
+// itself: Logined.cpp and Quest.cpp include it before anything else, and
+// without this they see IQUERY as an undeclared identifier (C2065).
+#include "../../../Query.h"
+
 //
 // QuestStore - the database half of the missions.
 //
