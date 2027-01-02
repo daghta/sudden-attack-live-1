@@ -31,6 +31,11 @@ struct Result
 		REQ_ACH_READ,
 		REQ_ACH_WRITE,
 
+		// The items a player owns, read once after the shop catalogue has
+		// been sent so the client can draw its Inventory grid from the
+		// database. See sql/19_item_owned.sql and NoneResponser/OnItem.
+		REQ_ITEM_OWNED_READ,
+
 		// The clan store's persistence, see flows/04-clan.md and
 		// sql/18_clan.sql. One code per stored procedure; the answers are
 		// read in NoneResponser/OnClan.

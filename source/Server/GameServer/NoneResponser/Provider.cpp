@@ -13,6 +13,7 @@
 #include "./OnRank.h"
 #include "./OnAchievement.h"
 #include "./OnClan.h"
+#include "./OnItem.h"
 #include "../Player/State/Login/QuestStore.h"
 
 namespace GameServer {		namespace NoneResponser {
@@ -69,6 +70,10 @@ Provider::OnResponse( IQUERY * i_pQuery )
 	// has no answer a player needs. See Player/State/Login/QuestStore.h.
 	case Query::Result::E_CODE::REQ_QUEST_WRITE :
 		::GameServer::Player::State::Login::QuestStore::OnSaved( i_pQuery );
+		return;
+
+	case Query::Result::E_CODE::REQ_ITEM_OWNED_READ :
+		OnItem::OnOwned( i_pQuery );
 		return;
 
 	case Query::Result::E_CODE::REQ_CLAN_INFO_READ :

@@ -1000,6 +1000,42 @@ requestClanSearch( Memento * i_pMemento, const char * i_strName )
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+//  The owned items, read from the database. SP_GS_ITEM_OWNED_R (sql/19_item_owned.sql)
+//  answers one row per owned item+period; NoneResponser::OnItem turns that into
+//  705 and one 706 per row. Asked for after the catalogue has gone out, because
+//  the client resolves every 706 code against that catalogue before it draws.
+// ---------------------------------------------------------------------------
+static bool
+requestOwnedItems( Memento * i_pMemento )
+{
+	typedef				Query::Result
+						RESULT;
+	typedef				::Dispatcher::IQuery
+						IQUERY;
+
+	INT nInt			= -99;
+
+	try
+	{
+		IQUERY * pQuery = IQUERY::IFACTORY()->Create( RESULT::E_CODE::REQ_ITEM_OWNED_READ );
+
+		pQuery->GetLog().Printf( "%s\r\n", i_pMemento->GetUserNo().GetCSTR() );
+
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_ITEM_OWNED_R" ) );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result_str" ), STRING( "" ), FALSE, 8000 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_sp_rtn" ), nInt, FALSE );
+
+		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+	}
+	catch( ... )
+	{
+		return false;
+	}
+	return true;
+}
+
 inline void
 Lobby::onClanEnterPage( Memento * i_pMemento )
 {
@@ -1483,6 +1519,21 @@ Lobby::onEnterShop( Memento * i_pMemento )
 		pEnd->m_byPad[ 0 ]	= 0;
 		pEnd->m_byPad[ 1 ]	= 0;
 		ICASTER()->Cast( i_pMemento->GetPlayer(), pEnd );
+	}
+
+	// The inventory follows the catalogue, not the login: the client resolves
+	// every 706 code against the catalogue it was just sent and skips a code
+	// it cannot find there, so the read is asked for here, after 589. The
+	// answer arrives as 705 and one 706 per row from NoneResponser::OnItem.
+	if( bMatch == true )
+	{
+		if( requestOwnedItems( i_pMemento ) == false )
+		{
+			STRING strInv;
+			strInv.Printf( "Inventory\tno read user=%s (query could not be issued)\r\n",
+							i_pMemento->GetUserNo().GetCSTR() );
+			::Dispatcher::ICONSOLE()->Write( strInv );
+		}
 	}
 
 	// The count and the records must agree or 589 is withheld. That is a

@@ -191,6 +191,7 @@
     <ClInclude Include="NoneResponser\OnLogout.h" />
     <ClInclude Include="NoneResponser\OnAchievement.h" />
     <ClInclude Include="NoneResponser\OnClan.h" />
+    <ClInclude Include="NoneResponser\OnItem.h" />
     <ClInclude Include="Player\Clan\Cast.h" />
 
     <ClInclude Include="NoneResponser\OnRank.h" />
@@ -328,6 +329,7 @@
     <ClCompile Include="NoneResponser\OnLogout.cpp" />
     <ClCompile Include="NoneResponser\OnAchievement.cpp" />
     <ClCompile Include="NoneResponser\OnClan.cpp" />
+    <ClCompile Include="NoneResponser\OnItem.cpp" />
 
     <ClCompile Include="NoneResponser\OnRank.cpp" />
     <ClCompile Include="NoneResponser\OnResult.cpp" />
