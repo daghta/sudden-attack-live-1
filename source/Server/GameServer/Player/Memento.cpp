@@ -522,7 +522,6 @@ Memento::GetNetLoss()
 	return m_byNetLoss;
 }
 
-} /* Player */				} /* GameServer */
 void
 Memento::SetBuy( char i_cClass1, const char * i_szClass2, int i_nIndex, int i_nPeriod )
 {
@@ -533,3 +532,5 @@ Memento::SetBuy( char i_cClass1, const char * i_szClass2, int i_nIndex, int i_nP
 	m_stBuy.nIndex			= i_nIndex;
 	m_stBuy.nPeriod			= i_nPeriod;
 }
+
+} /* Player */				} /* GameServer */
