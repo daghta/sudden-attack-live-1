@@ -535,7 +535,12 @@ jobs:
               $parts = $entry.Trim() -split ':'
               if ($parts.Count -lt 2) { throw "exp_seed entry '$entry' is not user_no:exp" }
               $u = $parts[0].Trim(); $e = $parts[1].Trim()
-              $sql = "SET NOCOUNT ON; UPDATE dbo.GM_RESULT SET user_exp = $e WHERE user_no = '$u';"
+              # The row is not there yet at this point: SA_EnsureGameRow creates
+              # it when the site mints a launch ticket, which is later in the run.
+              # A plain UPDATE therefore hit nothing (run 53304106769 printed an
+              # empty before row), so the row is created here first, exactly the
+              # way the site would create it.
+              $sql = "SET NOCOUNT ON; IF NOT EXISTS (SELECT 1 FROM dbo.GM_RESULT WHERE user_no = '$u') EXEC dbo.SA_EnsureGameRow @i_user_no = '$u', @i_account = '$u'; UPDATE dbo.GM_RESULT SET user_exp = $e WHERE user_no = '$u';"
               if ($parts.Count -ge 3) { $lv = $parts[2].Trim(); $sql += " UPDATE dbo.GM_RESULT SET level_no = $lv, level_name = '' WHERE user_no = '$u';" }
               $sql += " SELECT 'before' AS when_, user_no, user_exp, level_no, level_name, user_rank FROM dbo.GM_RESULT WHERE user_no = '$u';"
               & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -W -s "|" -Q $sql
