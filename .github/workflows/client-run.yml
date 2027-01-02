@@ -63,6 +63,10 @@ on:
         description: 'OPTIONAL single shop row to send as a labelled TEST, e.g. "c|CH|410|30|N|Y|1500|1". The repo Shop.ini is not changed; the row is appended for this run only and printed in the log.'
         required: false
         default: ''
+      stat_seed:
+        description: 'true = before any client starts, write a known record into GM_RESULT for both accounts (kill 7, death 3, headshot kills 4, wins 5, losses 2) and print the rows. The player-info panel shows K/D, headshots and wins, so this is how we tell a number that came from the server from a local zero.'
+        required: false
+        default: 'false'
       swap_object_lto:
         description: 'true = replace game\Object.lto with the 2.6 MB copy for this run'
         required: false
@@ -100,6 +104,7 @@ jobs:
       CLICK_DIV: ${{ github.event.inputs.click_div }}
       CLICK_OVERRIDE: ${{ github.event.inputs.clicks }}
       CLICK_OVERRIDE_B: ${{ github.event.inputs.clicks_b }}
+      STAT_SEED: ${{ github.event.inputs.stat_seed }}
 
     steps:
       - name: S1 Checkout
@@ -865,6 +870,20 @@ jobs:
           "SITE_TICKET_PREFIX_1=$($launches[0].ticket.Substring(0,6))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "SITE_TICKET_PREFIX_2=$($launches[1].ticket.Substring(0,6))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+          # ---- a known record, before any client can read it ----------------
+          # The player-info panel prints K/D, headshot kills and wins. With the
+          # accounts' own rows at zero, a panel of zeros proves nothing: it
+          # looks the same whether the numbers came from the server or were
+          # never asked for. So the two rows get values nothing could invent.
+          if ($env:STAT_SEED -eq 'true') {
+            $u1 = "$($launches[0].user_no)"
+            $u2 = "$($launches[1].user_no)"
+            $seed = "SET NOCOUNT ON; UPDATE dbo.GM_RESULT SET kill_cnt=7, death_cnt=3, h_kill_cnt=4, h_death_cnt=1, win_cnt=5, lose_cnt=2, draw_cnt=0 WHERE user_no IN ('$u1','$u2'); SELECT user_no, kill_cnt, death_cnt, h_kill_cnt, h_death_cnt, win_cnt, lose_cnt, draw_cnt FROM dbo.GM_RESULT WHERE user_no IN ('$u1','$u2') ORDER BY user_no;"
+            Write-Host "---- GM_RESULT seeded for $u1 and $u2 ----"
+            & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -W -Q $seed | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw "STAT_SEED FAILED with exit code $LASTEXITCODE" }
+          }
+
           Write-Host "---- SA_LAUNCH_TICKET, after the site minted ----"
           $ticketBefore = & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -W -Q $ticketSql
           $ticketBefore | Write-Host
@@ -1154,6 +1173,11 @@ jobs:
             if ($cp) { Stop-Process -Id $cp.Id -Force -ErrorAction SilentlyContinue; Write-Host "client stopped" }
             Start-Sleep -Seconds 3
           }
+
+          # ---- the record the panel is supposed to print ----------------------
+          Write-Host "---- GM_RESULT after the run ----"
+          & $env:SQLCMD -S "tcp:$($env:SERVER_IP),1433" -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -W -Q "SET NOCOUNT ON; SELECT user_no, kill_cnt, death_cnt, h_kill_cnt, h_death_cnt, win_cnt, lose_cnt, draw_cnt FROM dbo.GM_RESULT ORDER BY user_no;"
+          Write-Host "---- end GM_RESULT ----"
 
           # ---- the ticket after the client ran --------------------------------
           Write-Host "---- SA_LAUNCH_TICKET, after the client ran ----"
