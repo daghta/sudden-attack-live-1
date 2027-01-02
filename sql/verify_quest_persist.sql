@@ -11,6 +11,20 @@
 SET NOCOUNT ON;
 GO
 
+/* Fail at the top if the objects this proof drives are not there - see the
+   same note in verify_result_persist.sql. */
+IF OBJECT_ID(N'dbo.SP_GS_QUEST_R', N'P') IS NULL
+    THROW 51030, 'missing SP_GS_QUEST_R: apply sql/20_quest_persist.sql first', 1;
+IF OBJECT_ID(N'dbo.SP_GS_QUEST_W', N'P') IS NULL
+    THROW 51031, 'missing SP_GS_QUEST_W: apply sql/20_quest_persist.sql first', 1;
+IF OBJECT_ID(N'dbo.SA_QUEST', N'U') IS NULL OR OBJECT_ID(N'dbo.SA_QUEST_DONE', N'U') IS NULL
+    THROW 51032, 'missing SA_QUEST or SA_QUEST_DONE: apply sql/20_quest_persist.sql first', 1;
+IF OBJECT_ID(N'dbo.SP_GM_RESULT_C', N'P') IS NULL
+    THROW 51033, 'missing SP_GM_RESULT_C: apply sql/13_lowdb_procedures_adapted.sql first', 1;
+IF OBJECT_ID(N'dbo.SP_GS_GM_LEVEL_SYNC', N'P') IS NULL
+    THROW 51034, 'missing SP_GS_GM_LEVEL_SYNC: apply sql/21_level_sync.sql first', 1;
+GO
+
 DECLARE	@user		VARCHAR(20) = 'V90000000002',
 		@rtn		INT			= -99,
 		@rows		NVARCHAR(2000) = N'',

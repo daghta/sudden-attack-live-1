@@ -67,6 +67,10 @@ on:
         description: 'true = before any client starts, write a known record into GM_RESULT for both accounts (kill 7, death 3, headshot kills 4, wins 5, losses 2) and print the rows. The player-info panel shows K/D, headshots and wins, so this is how we tell a number that came from the server from a local zero.'
         required: false
         default: 'false'
+      exp_seed:
+        description: 'OPTIONAL "user_no:exp" or "user_no:exp:level_no", comma separated, e.g. "1041:500". Before any client starts it sets GM_RESULT.user_exp (and level_no when given) and prints exp, level_no, level_name and user_rank; S15b prints the same row after the run, so a level the server wrote is visible against the exp it was given.'
+        required: false
+        default: ''
       swap_object_lto:
         description: 'true = replace game\Object.lto with the 2.6 MB copy for this run'
         required: false
@@ -105,6 +109,7 @@ jobs:
       CLICK_OVERRIDE: ${{ github.event.inputs.clicks }}
       CLICK_OVERRIDE_B: ${{ github.event.inputs.clicks_b }}
       STAT_SEED: ${{ github.event.inputs.stat_seed }}
+      EXP_SEED: ${{ github.event.inputs.exp_seed }}
 
     steps:
       - name: S1 Checkout
@@ -499,6 +504,10 @@ jobs:
           foreach ($f in '01_schema','02_config','04_seed_2012','06_record_sp','07_weapon_map','18_ach_client','18_clan','08_sap_login','09_accounts_schema','19_item_owned','20_quest_persist','10_level_seed','11_lowdb_procedures','003_launch_ticket','004_ticket_consume_by_ip') { Invoke-Script "sql\$f.sql" 'LOW_DB' }
           foreach ($f in '12_salogdb_procedures','14_salogdb_room_log','15_salogdb_serverstatus_log') { Invoke-Script "sql\$f.sql" 'SALOGDB' }
           Invoke-Script 'sql\13_lowdb_procedures_adapted.sql' 'LOW_DB'
+          # 21 creates the ladder functions and SP_GS_GM_LEVEL_SYNC, which the
+          # login read in 13 and the mission write in 20 call. It has to come
+          # after 10_level_seed (it reads GM_LEVEL) and after 13.
+          Invoke-Script 'sql\21_level_sync.sql' 'LOW_DB'
           Invoke-Script 'sql\16_mblogin_14params.sql' 'LOW_DB'
           Write-Host "all scripts applied"
           Add-Content -Path C:\steps.log -Value "S10 ok"
@@ -518,6 +527,34 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "seeding the achievement value failed with exit code $LASTEXITCODE" }
 
           & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -Q "SET NOCOUNT ON; SELECT ServerID, ServerName, ServerIP, ServerPort FROM dbo.ServerStatus; SELECT user_no, user_id, user_nick, login_flag FROM dbo.MB_USR;"
+          # A known exp, so a level the server derives can be read against it.
+          # GM_RESULT.user_exp is what the login procedure reads back, and the
+          # level sits in the same row, so an exp that belongs to a different
+          # band says whether anything recomputes the level when the client logs
+          # in. "user_no:exp:level_no" also forces a stale level, which is the
+          # case where a derivation would have to move it.
+          if ($env:EXP_SEED) {
+            foreach ($entry in ($env:EXP_SEED -split ',')) {
+              if ($entry.Trim() -eq '') { continue }
+              $parts = $entry.Trim() -split ':'
+              if ($parts.Count -lt 2) { throw "exp_seed entry '$entry' is not user_no:exp" }
+              $u = $parts[0].Trim(); $e = $parts[1].Trim()
+              # The row is not there yet at this point: SA_EnsureGameRow creates
+              # it when the site mints a launch ticket, which is later in the run.
+              # A plain UPDATE therefore hit nothing (run 53304106769 printed an
+              # empty before row), so the row is created here first, exactly the
+              # way the site would create it.
+              $sql = "SET NOCOUNT ON; IF NOT EXISTS (SELECT 1 FROM dbo.GM_RESULT WHERE user_no = '$u') EXEC dbo.SA_EnsureGameRow @i_user_no = '$u', @i_account = '$u'; UPDATE dbo.GM_RESULT SET user_exp = $e WHERE user_no = '$u';"
+              if ($parts.Count -ge 3) { $lv = $parts[2].Trim(); $sql += " UPDATE dbo.GM_RESULT SET level_no = $lv, level_name = '' WHERE user_no = '$u';" }
+              $sql += " SELECT 'before' AS when_, user_no, user_exp, level_no, level_name, user_rank FROM dbo.GM_RESULT WHERE user_no = '$u';"
+              & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -W -s "|" -Q $sql
+              if ($LASTEXITCODE -ne 0) { throw "seeding exp for $u failed with exit code $LASTEXITCODE" }
+            }
+          }
+          # The points balance before any client starts. A clan costs 30,000
+          # of them, so this is what the balance is read against afterwards.
+          Write-Host "==== GM_RESULT money before the run ===="
+          & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -W -s "|" -Q "SELECT 'money-before' AS when_, user_no, user_money FROM dbo.GM_RESULT ORDER BY user_no;"
           Add-Content -Path C:\steps.log -Value "S11 ok"
 
       - name: S12 Verify the ADO connection string the server will use
@@ -1406,6 +1443,10 @@ jobs:
           Write-Host "==== SA_CLAN and SA_CLAN_MEMBER in the database ===="
           & $env:SQLCMD -S "127.0.0.1,1433" -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -W -s "|" -Q "SELECT clan_no, clan_name, leader_no, create_time FROM dbo.SA_CLAN ORDER BY clan_no; SELECT user_no, clan_no, clan_rank, win, lose, join_time FROM dbo.SA_CLAN_MEMBER ORDER BY clan_no, user_no; SELECT 'SA_CLAN rows' AS what, COUNT(*) AS n FROM dbo.SA_CLAN; SELECT 'SA_CLAN_MEMBER rows' AS what, COUNT(*) AS n FROM dbo.SA_CLAN_MEMBER;"
           if ($LASTEXITCODE -ne 0) { Write-Host "the clan tables could not be read (exit $LASTEXITCODE)" }
+
+          Write-Host "==== GM_RESULT exp, level and rank after the run ===="
+          & $env:SQLCMD -S "127.0.0.1,1433" -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -W -s "|" -Q "SELECT 'after' AS when_, user_no, user_exp, user_money, level_no, level_name, user_rank FROM dbo.GM_RESULT ORDER BY user_no;"
+          if ($LASTEXITCODE -ne 0) { Write-Host "GM_RESULT could not be read (exit $LASTEXITCODE)" }
 
       - name: S16 Upload the evidence
         if: always()

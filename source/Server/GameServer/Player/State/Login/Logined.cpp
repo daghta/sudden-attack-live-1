@@ -322,6 +322,19 @@ Logined::castUserResult( Memento * i_pMemento )
 					i_pMemento->GetStock().GetNick() );
 	::Dispatcher::ICONSOLE()->Write( strLog );
 
+	// What this packet actually carries for the exp bar. The client computes
+	// the bar itself from the grade byte and the 64-bit exp, so these two
+	// numbers are the whole of its input: printing them next to the GM_RESULT
+	// row says whether a bar at 0.0% is our value or the client's table.
+	STRING strMp;
+	strMp.Printf( "Dev\t%s\tMyProperty\tU(%d)\tgrade=%d exp=%lld money=%lld\r\n",
+					::Dispatcher::ITIME()->GetTime().GetCSTR(),
+					i_pMemento->GetPlayer()->GetIndex(),
+					static_cast< int >( pNoti->m_byGrade ),
+					static_cast< long long >( pNoti->m_llExp ),
+					static_cast< long long >( pNoti->m_llMoney ) );
+	::Dispatcher::ICONSOLE()->Write( strMp );
+
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pNoti );
 }
 

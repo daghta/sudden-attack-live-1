@@ -250,7 +250,7 @@ GO
    1.0        2005-06-15  박정식			1. create
  ******************************************************************************/
 CREATE      PROCEDURE dbo.SP_GS_GM_LEVEL_R
-	@o_result_str		NVARCHAR(2000)	OUT ,
+	@o_result_str		NVARCHAR(4000)	OUT ,
 	@o_sp_rtn		INT	OUT
 AS
 	DECLARE @v_delimeter	CHAR(1)
@@ -694,6 +694,24 @@ BEGIN
 			RETURN 
 		END
 	END
+
+	/* The level follows the exp here as well, so an account whose exp already
+	   qualifies - seeded by hand, granted, or earned before this rule existed -
+	   shows the right rank the moment it connects instead of at its next match.
+	   Same procedure the match end calls; nothing is computed twice. */
+	DECLARE	@v_lvl_no	INT,
+			@v_lvl_name	NVARCHAR(20),
+			@v_lvl_rtn	INT
+	EXEC	dbo.SP_GS_GM_LEVEL_SYNC	@i_user_no,
+									@v_lvl_no	OUTPUT,
+									@v_lvl_name	OUTPUT,
+									@v_lvl_rtn	OUTPUT
+	IF @v_lvl_rtn = 0
+	BEGIN
+		SET @o_level_no		= @v_lvl_no
+		SET @o_level_name	= @v_lvl_name
+	END
+
 	SET @o_sp_rtn = 0
 	RETURN 
 END
@@ -1184,21 +1202,15 @@ BEGIN
 		RETURN
 	END
 
-	/* The level the new exp buys. GM_LEVEL is the same twenty-row ladder the
-	   server builds its grade table from at startup (NoneResponser/OnLevel.cpp,
-	   IGRADE()->Add per row), so what is stored here is the number the room list
-	   draws next to the nickname. It has to be written here, in the same
-	   transaction as the exp: SP_GM_RESULT_C creates the row with no level at
-	   all, so before this every player's stored level was 0, and the login read
-	   (SP_GS_GM_RESULT_R -> Logined.cpp setUserResult) put a player who had
-	   ranked up back at the bottom of the ladder on his next login. */
-	UPDATE	r
-	   SET	level_no	= l.seq_no,
-			level_name	= l.level_name
-	  FROM	dbo.GM_RESULT r
-	  JOIN	dbo.GM_LEVEL  l
-		ON	r.user_exp BETWEEN l.from_exp AND l.to_exp
-	 WHERE	r.user_no = @i_user_no
+	/* The level the new exp buys, written by the one procedure that owns that
+	   rule (sql/21_level_sync.sql), in the same transaction as the exp. */
+	DECLARE	@v_lvl_no	INT,
+			@v_lvl_name	NVARCHAR(20),
+			@v_lvl_rtn	INT
+	EXEC	dbo.SP_GS_GM_LEVEL_SYNC	@i_user_no,
+									@v_lvl_no	OUTPUT,
+									@v_lvl_name	OUTPUT,
+									@v_lvl_rtn	OUTPUT
 
 	/* The clan page draws the clan's wins and losses (540) and every member's
 	   own (541), and nothing has ever written those four columns:
@@ -1261,26 +1273,5 @@ BEGIN
 
 	SET @o_sp_rtn = 0
 	RETURN
-END
-GO
-
-/* ---------------------------------------------------------------------------
-   One-time, and safe to run again: give every row that already exists the level
-   its exp buys. Without this a player who ranked up before the update above
-   existed keeps the 0 his row was created with until he finishes another match.
-   GM_LEVEL is seeded by sql/10_level_seed.sql, which runs before this file.
-   --------------------------------------------------------------------------- */
-IF OBJECT_ID(N'dbo.GM_LEVEL', N'U') IS NOT NULL
-BEGIN
-	UPDATE	r
-	   SET	level_no	= l.seq_no,
-			level_name	= l.level_name
-	  FROM	dbo.GM_RESULT r
-	  JOIN	dbo.GM_LEVEL  l
-		ON	r.user_exp BETWEEN l.from_exp AND l.to_exp
-	 WHERE	r.level_no IS NULL
-		OR r.level_no <> l.seq_no
-
-	PRINT 'GM_RESULT levels set from GM_LEVEL: ' + CONVERT(VARCHAR(10), @@ROWCOUNT)
 END
 GO

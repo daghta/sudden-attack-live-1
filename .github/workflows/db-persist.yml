@@ -24,6 +24,9 @@ on:
       - 'sql/**'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   db:
     name: SQL Server 2022, schema, then the result-write proof
@@ -108,12 +111,19 @@ jobs:
 
       - name: Apply the schema, then run the proof
         shell: pwsh
+        env:
+          PROOF_LOG: 'reports/db-persist-proof.txt'
         run: |
           $ErrorActionPreference = 'Stop'
           $s = "tcp:$($env:SERVER_IP),1433"
+          New-Item -ItemType Directory -Force reports | Out-Null
+          "db-persist proof, commit ${{ github.sha }}, run ${{ github.run_id }}" |
+            Out-File -FilePath $env:PROOF_LOG -Encoding utf8
           function Invoke-Script([string]$file) {
             Write-Host "==== $file"
-            & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -i $file
+            "`n==== $file" | Out-File -FilePath $env:PROOF_LOG -Append -Encoding utf8
+            & $env:SQLCMD -S $s -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -f 65001 -i $file 2>&1 |
+              Tee-Object -FilePath $env:PROOF_LOG -Append
             if ($LASTEXITCODE -ne 0) { throw "$file failed with exit code $LASTEXITCODE" }
             Write-Host "==== $file OK"
           }
@@ -128,6 +138,7 @@ jobs:
           }
           Invoke-Script 'sql\13_lowdb_procedures_adapted.sql'
           Invoke-Script 'sql\16_mblogin_14params.sql'
+          Invoke-Script 'sql\21_level_sync.sql'
           Invoke-Script 'sql\20_quest_persist.sql'
 
           Write-Host ''
@@ -137,6 +148,23 @@ jobs:
           Write-Host '==================== proof 2: the missions ===================='
           Invoke-Script 'sql\verify_quest_persist.sql'
           Write-Host '==================== proofs done ===================='
+
+      # The run log needs admin rights to read; this file does not. It carries
+      # the same output the log shows, committed to the branch the run came
+      # from, so the rows survive the run and anyone can read them.
+      - name: Commit the proof output to the branch
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'reports/db-persist-proof.txt')) { Write-Host 'no proof file'; exit 0 }
+          git config user.name 'db-persist'
+          git config user.email 'db-persist@local'
+          git add reports/db-persist-proof.txt
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host 'nothing new to commit'; exit 0 }
+          git commit -m "db-persist: proof output for ${{ github.sha }}"
+          git push
 
       - name: Summary
         if: always()

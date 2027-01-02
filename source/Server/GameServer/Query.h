@@ -66,8 +66,12 @@ struct Server
 		REQ_RANK,
 	}; /* ENUM */			}; /* E_CODE */
 
+	// The grade table is 60 rows now (the deployed client's own ladder, see
+	// sql/10_level_seed.sql) and the rows come back as one string: about 1820
+	// characters today. 2000 left too little room, and a string cut mid-row
+	// makes OnLevel abandon the whole table.
 	static CULONG			s_nLevelLength
-							= 2000;
+							= 4000;
 };
 
 } /* Query */				} /* GameServer */

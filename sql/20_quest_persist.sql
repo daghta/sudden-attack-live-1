@@ -207,6 +207,19 @@ BEGIN
 
         SELECT @o_user_money = ISNULL(user_money, 0) FROM dbo.GM_RESULT WHERE user_no = @i_user_no
 
+        /* The level follows the exp, by the one procedure that owns that rule
+           (sql/21_level_sync.sql). A mission reward is money, not exp, so this
+           is a no-op today - but a mission is the other place a player's
+           numbers change, and the day a mission pays exp the rank must move
+           with it without anyone remembering to come back here. */
+        DECLARE	@v_lvl_no	INT,
+                @v_lvl_name	NVARCHAR(20),
+                @v_lvl_rtn	INT
+        EXEC	dbo.SP_GS_GM_LEVEL_SYNC	@i_user_no,
+                                        @v_lvl_no	OUTPUT,
+                                        @v_lvl_name	OUTPUT,
+                                        @v_lvl_rtn	OUTPUT
+
         COMMIT TRANSACTION
         SET @o_sp_rtn = 0
     END TRY
