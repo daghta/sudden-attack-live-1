@@ -1,0 +1,311 @@
+db-persist proof, commit 9c39c5c2be97e40eb7a83e8feb299c2cf4c33f11, run 53306841306
+
+==== sql\01_schema.sql
+
+==== sql\02_config.sql
+
+==== sql\04_seed_2012.sql
+
+==== sql\06_record_sp.sql
+
+==== sql\07_weapon_map.sql
+code                                                         weapons    
+------------------------------------------------------------ -----------
+jeongong.assault                                                      26
+jeongong.melee                                                         8
+jeongong.secondary                                                    10
+jeongong.sniper                                                        9
+jeongong.special                                                      15
+jeongong.thrown                                                        3
+
+==== sql\18_ach_client.sql
+ach_client_rows
+---------------
+             22
+slots      
+-----------
+         21
+packet_no slots      
+--------- -----------
+      661           6
+      662           4
+      663           6
+      664           5
+client_id   name_en                                                      item_code                                                   
+----------- ------------------------------------------------------------ ------------------------------------------------------------
+
+==== sql\18_clan.sql
+
+==== sql\08_sap_login.sql
+The module 'SP_GS_SAP_LOGIN' depends on the missing object 'dbo.SP_GS_MB_LOGIN'. The module will still be created; however, it cannot run successfully until the object exists.
+
+==== sql\09_accounts_schema.sql
+The module 'SP_GS_MB_LOGIN' depends on the missing object 'SALOGDB.dbo.SP_GM_CONN_LOG_C'. The module will still be created; however, it cannot run successfully until the object exists.
+sa_launcher login not found: create the login first, then run this script again
+SELFTEST OK: user_no 1001 round-trips MB_USR to SA_USERS to login
+
+(1 rows affected)
+
+(1 rows affected)
+
+(1 rows affected)
+
+(1 rows affected)
+
+==== sql\19_item_owned.sql
+SA_ITEM_OWNED_rows
+------------------
+                 0
+
+==== sql\10_level_seed.sql
+
+(0 rows affected)
+
+(60 rows affected)
+GM_LEVEL rows: 60, seq_no 0..59
+seq_no      level_name           from_exp    to_exp      top_ratio 
+----------- -------------------- ----------- ----------- ----------
+          0 고문관                            0        1500       .003
+          1 훈련병                         1501        3000       .006
+          2 이병                          3001        6000       .009
+          3 일병                          6001        9000       .018
+          4 상병                          9001       15000       .030
+          5 병장                         15001       22500       .045
+          6 하사                         22501       32500       .075
+          7 중사                         32501       42500       .135
+          8 상사                         42501      105000       .255
+          9 소위                        105001      135000       .425
+         10 중위                        135001      165000       .775
+         11 대위                        165001      195000      1.275
+         12 소령                        195001      225000      2.275
+         13 중령                        225001      275000      3.575
+         14 대령                        275001      325000      5.075
+         15 준장                        325001      375000      8.075
+         16 소장                        375001      425000     12.075
+         17 중장                        425001      475000     17.075
+         18 대장                        475001      575000     27.075
+         19 원수                        575001      675000    100.000
+         20 등급 21                     675001      775000    100.000
+         21 등급 22                     775001      875000    100.000
+         22 등급 23                     875001      975000    100.000
+         23 등급 24                     975001     1075000    100.000
+         24 등급 25                    1075001     1225000    100.000
+         25 등급 26                    1225001     1375000    100.000
+         26 등급 27                    1375001     1487500    100.000
+         27 등급 28                    1487501     1587500    100.000
+         28 등급 29                    1587501     1737500    100.000
+         29 등급 30                    1737501     1887500    100.000
+         30 등급 31                    1887501     2037500    100.000
+         31 등급 32                    2037501     2187500    100.000
+         32 등급 33                    2187501     2337500    100.000
+         33 등급 34                    2337501     2487500    100.000
+         34 등급 35                    2487501     2687500    100.000
+         35 등급 36                    2687501     2887500    100.000
+         36 등급 37                    2887501     3087500    100.000
+         37 등급 38                    3087501     3287500    100.000
+         38 등급 39                    3287501     3487500    100.000
+         39 등급 40                    3487501     3687500    100.000
+         40 등급 41                    3687501     3937500    100.000
+         41 등급 42                    3937501     4187500    100.000
+         42 등급 43                    4187501     4437500    100.000
+         43 등급 44                    4437501     4687500    100.000
+         44 등급 45                    4687501     4937500    100.000
+         45 등급 46                    4937501     5187500    100.000
+         46 등급 47                    5187501     5687500    100.000
+         47 등급 48                    5687501     6687500    100.000
+         48 등급 49                    6687501     8187500    100.000
+         49 등급 50                    8187501     9187500    100.000
+         50 등급 51                    9187501    11687500    100.000
+         51 등급 52                   11687501    12687500    100.000
+         52 등급 53                   12687501    13687500    100.000
+         53 등급 54                   13687501    14687500    100.000
+         54 등급 55                   14687501    15687500    100.000
+         55 등급 56                   15687501    16687500    100.000
+         56 등급 57                   16687501    17687500    100.000
+         57 등급 58                   17687501    19999999    100.000
+         58 등급 59                   20000000    30000000    100.000
+         59 등급 60                   30000001  2147483647    100.000
+
+(60 rows affected)
+
+==== sql\11_lowdb_procedures.sql
+The module 'SP_GS_GM_ServerStatus_R' depends on the missing object 'SP_GS_MB_LOGOUT_ALL'. The module will still be created; however, it cannot run successfully until the object exists.
+The module 'SP_GS_GM_ServerStatus_U' depends on the missing object 'SALOGDB.dbo.SP_GM_ServerStatus_LOG_C'. The module will still be created; however, it cannot run successfully until the object exists.
+The module 'SP_GS_MB_LOGOUT' depends on the missing object 'SALOGDB.dbo.SP_GM_CONN_LOG_C'. The module will still be created; however, it cannot run successfully until the object exists.
+The module 'SP_GS_GM_RESULT_R' depends on the missing object 'SP_GM_RESULT_C'. The module will still be created; however, it cannot run successfully until the object exists.
+The module 'SP_GS_GM_ROOM_LOG_C' depends on the missing object 'SALOGDB.dbo.SP_GM_ROOM_LOG_C'. The module will still be created; however, it cannot run successfully until the object exists.
+
+==== sql\003_launch_ticket.sql
+
+==== sql\004_ticket_consume_by_ip.sql
+
+==== sql\13_lowdb_procedures_adapted.sql
+The module 'SP_GS_GM_ServerStatus_U' depends on the missing object 'SALOGDB.dbo.SP_GM_ServerStatus_LOG_C'. The module will still be created; however, it cannot run successfully until the object exists.
+The module 'SP_GS_MB_LOGOUT' depends on the missing object 'SALOGDB.dbo.SP_GM_CONN_LOG_C'. The module will still be created; however, it cannot run successfully until the object exists.
+The module 'SP_GS_GM_RESULT_R' depends on the missing object 'dbo.SP_GS_GM_LEVEL_SYNC'. The module will still be created; however, it cannot run successfully until the object exists.
+The module 'SP_GS_GM_ROOM_LOG_C' depends on the missing object 'SALOGDB.dbo.SP_GM_ROOM_LOG_C'. The module will still be created; however, it cannot run successfully until the object exists.
+The module 'SP_GS_GM_RESULT_U' depends on the missing object 'dbo.SP_GS_GM_LEVEL_SYNC'. The module will still be created; however, it cannot run successfully until the object exists.
+
+==== sql\16_mblogin_14params.sql
+The module 'SP_GS_MB_LOGIN' depends on the missing object 'SALOGDB.dbo.SP_GM_CONN_LOG_C'. The module will still be created; however, it cannot run successfully until the object exists.
+
+==== sql\21_level_sync.sql
+GM_RESULT levels set from GM_LEVEL: 0
+FN_GetLevelNo, FN_GetLevelName, SP_GS_GM_LEVEL_SYNC ready
+
+==== sql\20_quest_persist.sql
+SA_QUEST, SA_QUEST_DONE, SP_GS_QUEST_R, SP_GS_QUEST_W ready
+
+==== sql\verify_result_persist.sql
+ 
+==== 1) the row a new player starts with, made the way the result path makes it
+SP_GM_RESULT_C returned -99
+user_no        user_exp             user_money           win_cnt     lose_cnt    level_no    level_name          
+-------------- -------------------- -------------------- ----------- ----------- ----------- --------------------
+V90000000001                      0                    0           0           0        NULL NULL                
+^^ before any match: level_no is NULL, which is the 0 the login reads back
+ 
+==== 2) a finished match: 300000 exp, one win
+SP_GS_GM_RESULT_U returned 0
+user_no        user_exp             user_money           kill_cnt    death_cnt   win_cnt     lose_cnt    level_no    level_name          
+-------------- -------------------- -------------------- ----------- ----------- ----------- ----------- ----------- --------------------
+V90000000001                 300000                 1000           7           3           1           0          14 대령                  
+^^ the level the row now holds, and the fifteen values the call returns:
+o_level_no  o_level_name         o_user_exp           o_user_money         o_win_cnt   o_kill_cnt  o_max_kill_cnt o_user_rank
+----------- -------------------- -------------------- -------------------- ----------- ----------- -------------- -----------
+         14 대령                                 300000                 1000           1           7              7           1
+PASS 1: exp 300000 is stored, and so is the level it buys (14, ??)
+ 
+==== 3) the same player joins a clan, then plays two more matches
+SP_GS_CLAN_C returned 0, clan_no 1
+clan_no     clan_name            leader_no      win         lose       
+----------- -------------------- -------------- ----------- -----------
+          1 VERIFYCLAN           V90000000001             0           0
+user_no        clan_no     clan_rank   win         lose       
+-------------- ----------- ----------- ----------- -----------
+V90000000001             1           0           0           0
+^^ a fresh clan and member start at 0/0, which is what the page shows today for everyone
+ 
+---- a win: 200000 more exp (which crosses into level 10), one win
+clan_no     clan_name            win         lose       
+----------- -------------------- ----------- -----------
+          1 VERIFYCLAN                     1           0
+user_no        win         lose       
+-------------- ----------- -----------
+V90000000001             1           0
+user_exp             win_cnt     level_no    level_name          
+-------------------- ----------- ----------- --------------------
+              500000           2          18 대장                  
+ 
+---- a loss: one loss, no exp
+clan_no     clan_name            win         lose       
+----------- -------------------- ----------- -----------
+          1 VERIFYCLAN                     1           1
+user_no        win         lose       
+-------------- ----------- -----------
+V90000000001             1           1
+PASS 2: the clan and the member both hold 1 win and 1 loss after one win and one loss
+ 
+==== 4) what a login reads back (SP_GS_GM_RESULT_R, the same call Logined.cpp makes)
+level_no    level_name           user_exp             user_money           win_cnt     lose_cnt    kill_cnt    death_cnt  
+----------- -------------------- -------------------- -------------------- ----------- ----------- ----------- -----------
+         18 대장                                 500000                 1600           2           1          12          10
+user_no        user_exp             user_money           level_no    level_name          
+-------------- -------------------- -------------------- ----------- --------------------
+V90000000003                      0                    0           0 고문관                 
+PASS 3: the next login reads level 18 / ??, not the 0 the row started with
+ 
+==== 5) the ladder at its boundaries, driven by the login read alone
+     exp is set by hand and the level is cleared, so nothing but the login can set it
+exp 0 -> login read 0 / 고문관, row 0 / 고문관  (want 0 / 고문관)
+exp 1500 -> login read 0 / 고문관, row 0 / 고문관  (want 0 / 고문관)
+exp 1501 -> login read 1 / 훈련병, row 1 / 훈련병  (want 1 / 훈련병)
+exp 3000 -> login read 1 / 훈련병, row 1 / 훈련병  (want 1 / 훈련병)
+exp 3001 -> login read 2 / 이병, row 2 / 이병  (want 2 / 이병)
+exp 575000 -> login read 18 / 대장, row 18 / 대장  (want 18 / 대장)
+exp 575001 -> login read 19 / 원수, row 19 / 원수  (want 19 / 원수)
+exp 20000000 -> login read 58 / 등급 59, row 58 / 등급 59  (want 58 / 등급 59)
+exp 30000000 -> login read 58 / 등급 59, row 58 / 등급 59  (want 58 / 등급 59)
+level_no    level_name           level_from_exp       level_to_exp         exp_left_to_next    
+----------- -------------------- -------------------- -------------------- --------------------
+          0 고문관                                     0                 1500                 1001
+level_no    level_name           level_from_exp       level_to_exp         exp_left_to_next    
+----------- -------------------- -------------------- -------------------- --------------------
+          1 훈련병                                  1501                 3000                 1500
+exp 30000001 -> login read 59 / 등급 60, row 59 / 등급 60  (want 59 / 등급 60)
+exp 2147483647 -> login read 59 / 등급 60, row 59 / 등급 60  (want 59 / 등급 60)
+PASS: 11 exp values, including both sides of every threshold, and the login read and the row agree every time
+ 
+==== 5b) an account with no GM_RESULT row at all
+GM_RESULT rows for V90000000003 before the login: 0
+PASS: a brand new account is created by the login and comes back 0 / ???
+ 
+==== 6) the three numbers the profile exp bar needs
+PASS: from_exp, to_exp and exp left are the ladder's own numbers, and the top level has nothing left
+ 
+==== the rows, one table each
+user_no        user_exp             user_money           kill_cnt    death_cnt   win_cnt     lose_cnt    draw_cnt    level_no    level_name           max_kill_cnt
+-------------- -------------------- -------------------- ----------- ----------- ----------- ----------- ----------- ----------- -------------------- ------------
+V90000000001                 500000                 1600          12          10           2           1           0          18 대장                              7
+clan_no     clan_name            leader_no      win         lose       
+----------- -------------------- -------------- ----------- -----------
+          1 VERIFYCLAN           V90000000001             1           1
+user_no        clan_no     clan_rank   win         lose       
+-------------- ----------- ----------- ----------- -----------
+V90000000001             1           0           1           1
+ 
+ALL CHECKS PASSED
+
+==== sql\verify_quest_persist.sql
+ 
+==== 1) an empty board reads back as a day line and nothing else
+SP_GS_QUEST_R returned 0
+rows: 0<CR>
+PASS: an empty board is empty
+ 
+==== 2) two missions and one finished id, written the way the server writes them
+SP_GS_QUEST_W returned 0
+user_no              slot_no quest_id    slot_id     category    current     target      state reward      day_no     
+-------------------- ------- ----------- ----------- ----------- ----------- ----------- ----- ----------- -----------
+V90000000002               0      401100      250100           1           9          10     1        1200          42
+V90000000002               1      401108      250224           4           0           1     1         800          42
+user_no              quest_id    day_no     
+-------------------- ----------- -----------
+V90000000002              401126          42
+PASS: the board and the finished id are rows
+ 
+==== 3) the login read gets the same board back
+rows: 42<CR>S|0|401100|250100|1|9|10|1|1200<CR>S|1|401108|250224|4|0|1|1|800<CR>D|401126<CR>
+PASS: a relog reads the same board back
+ 
+==== 4) a claim: the slot empties and the reward is paid, in one call
+money before: 5000
+SP_GS_QUEST_W returned 0, balance 6200
+user_no              slot_no quest_id    current     state
+-------------------- ------- ----------- ----------- -----
+V90000000002               1      401108           0     1
+user_no              quest_id   
+-------------------- -----------
+V90000000002              401100
+V90000000002              401126
+user_no        user_money          
+-------------- --------------------
+V90000000002                   6200
+PASS: the slot emptied and the reward landed in GM_RESULT, in one transaction
+ 
+==== 5) a write with no reward moves no money
+PASS: a plain write leaves the money alone and still stores the counter
+ 
+==== the rows, one table each
+user_no              slot_no quest_id    slot_id     category    current     target      state reward      day_no     
+-------------------- ------- ----------- ----------- ----------- ----------- ----------- ----- ----------- -----------
+V90000000002               1      401108      250224           4           1           1     2         800          42
+user_no              quest_id    day_no     
+-------------------- ----------- -----------
+V90000000002              401100          42
+V90000000002              401126          42
+user_no        user_exp             user_money           level_no    level_name          
+-------------- -------------------- -------------------- ----------- --------------------
+V90000000002                   1000                 6200           0 고문관                 
+ 
+ALL FIVE CHECKS PASSED
