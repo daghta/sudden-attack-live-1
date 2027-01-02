@@ -557,6 +557,13 @@ Lobby::onQuickChannel( Memento * i_pMemento, PACKET * i_pPacket )
 	i_pMemento->SetRoom( pChannel->GetLobby() );
 	i_pMemento->SetChannel( pChannel );
 
+	//
+	// The player just landed in a lobby: hand out the mission boards now,
+	// before any request. The client draws a board from its assignment, and
+	// the panel does not ask for one when it opens.
+	//
+	this->sendQuestBoards( i_pMemento );
+
 }
 
 // ---------------------------------------------------------------------------

@@ -127,6 +127,48 @@ Lobby::sendQuestRecord( Memento * i_pMemento, int i_nSlot )
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
 }
 
+
+//
+// Every board that has a mission gets its assignment announced, one 722 each.
+//
+// AssignNext fills every empty board it can and returns HOW MANY it filled -
+// not a slot index. Reading that number as a slot was a real bug: with three
+// boards occupied it returned 3, which is the fourth board, so only Black Ops
+// was ever announced and the other two never reached the client. The count is
+// ignored here and the four slots are walked instead.
+//
+void
+Lobby::sendQuestBoards( Memento * i_pMemento )
+{
+	Quest::User *			pUser = QuestMgr::FindOrCreate( i_pMemento->GetUserNo().GetCSTR() );
+	if( pUser == NULL )
+	{
+		return;
+	}
+
+	QuestMgr::AssignNext( * pUser );
+
+	int						nSent = 0;
+	for( int i = 0; i < Quest::s_nMaxSlots; i++ )
+	{
+		if( pUser->aSlot[ i ].nState == Quest::E_STATE::EMPTY )
+		{
+			continue;
+		}
+		if( pUser->aSlot[ i ].nSlotId <= 0 )
+		{
+			continue;
+		}
+		this->sendQuestAssigned( i_pMemento, i );
+		nSent++;
+	}
+
+	STRING					strLog;
+	strLog.Printf( "Quest\tboards user=%s sent=%d\r\n",
+				   i_pMemento->GetUserNo().GetCSTR(), nSent );
+	::Dispatcher::ICONSOLE()->Write( strLog );
+}
+
 //
 // 723: the client asks for one slot. An empty slot is filled from Quest.ini
 // first, so opening the panel is what hands out missions - no login hook and
@@ -153,14 +195,12 @@ Lobby::onQuestRecord( Memento * i_pMemento, PACKET * i_pPacket )
 
 	Quest::RollDay( * pUser, QuestList::Definitions(), QuestList::Count(), QuestMgr::Today() );
 
-	if( pUser->aSlot[ nSlot ].nState == Quest::E_STATE::EMPTY )
-	{
-		int					nFilled = QuestMgr::AssignNext( * pUser );
-		if( nFilled >= 0 )
-		{
-			this->sendQuestAssigned( i_pMemento, nFilled );
-		}
-	}
+	//
+	// The request fills every board that has nothing on it and announces each
+	// one, not just the slot that was asked for: the client draws a board from
+	// its assignment, and a board it never hears about stays empty.
+	//
+	this->sendQuestBoards( i_pMemento );
 
 	//
 	// No 724 here on purpose. The panel draws the mission from the 722 above,

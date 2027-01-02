@@ -77,6 +77,7 @@ private:
 	void					onQuestGiveUp( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onQuestComplete( Memento * i_pMemento, PACKET * i_pPacket );
 	void					sendQuestAssigned( Memento * i_pMemento, int i_nSlot );
+	void					sendQuestBoards( Memento * i_pMemento );
 	void					sendQuestRecord( Memento * i_pMemento, int i_nSlot );
 
 	// The clan page. The client opens it with 539 and fills it from 540 and the
