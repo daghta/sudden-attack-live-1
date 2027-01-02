@@ -1260,7 +1260,9 @@ jobs:
           $loginUsers = @($loginLines | ForEach-Object { ($_ -split "`t")[-1].Trim() } | Where-Object { $_ -ne '' })
           if ($loginUsers.Count -eq 0) { Write-Host "the login procedure was never called" }
           else { Write-Host ("the login procedure was called with user_no: " + ($loginUsers -join ', ')) }
-          if ($loginUsers.Count -gt 1 -and (($loginUsers | Sort-Object -Unique).Count -ne $loginUsers.Count)) {
+          # The relog signs the SAME account in again on purpose, so a repeat is
+          # the expected shape there and only a swap when two clients ran at once.
+          if ($env:RELOG -ne 'true' -and $loginUsers.Count -gt 1 -and (($loginUsers | Sort-Object -Unique).Count -ne $loginUsers.Count)) {
             throw ("TWO CLIENTS LANDED ON THE SAME ACCOUNT (" + ($loginUsers -join ', ') + "). That is the swap this run exists to catch, not a success.")
           }
           if (@($loginUsers | Where-Object { $_ -eq '1' }).Count -gt 0) {
