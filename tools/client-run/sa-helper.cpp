@@ -743,20 +743,19 @@ static void CaptureClientWindow(const std::string& path) {
     int w = rc.right, h = rc.bottom;
     if (w <= 0 || h <= 0) { Log("screenshot: the client area is empty, nothing captured"); return; }
 
-    // Screen region FIRST. PrintWindow on this client blocks for about nineteen
-    // seconds before it returns, so every capture used to be a picture of a moment
-    // twenty seconds after the packet that armed it (run 52941711103: two captures
-    // armed 2.0 s and 2.5 s apart both landed at 09:53:25). A prompt picture that
-    // is sometimes black is worth more than a clear one that is always late.
+    // PrintWindow FIRST, screen region as the fallback. This order was the other
+    // way round until a two-client run (53223646342): a BitBlt of the screen
+    // region is prompt, but it is a picture of whatever is on top, so client B's
+    // window, which sits at 140,90, covered client A and every two-client frame
+    // was unreadable. PrintWindow draws the window's own surface whatever is
+    // over it. It blocks for about nineteen seconds on this client, which is the
+    // price of a frame that can be believed; the log still says which method
+    // produced the file, and a blank PrintWindow falls back to the screen.
     DWORD t0 = GetTickCount();
     POINT origin;
     origin.x = 0;
     origin.y = 0;
     ClientToScreen(hwnd, &origin);
-    HDC hdcScreen = GetDC(nullptr);
-    HDC hdcScreenMem = CreateCompatibleDC(hdcScreen);
-    HBITMAP hbmScreen = CreateCompatibleBitmap(hdcScreen, w, h);
-    HGDIOBJ oldScreen = SelectObject(hdcScreenMem, hbmScreen);
     // The window rectangle against the client origin: if these ever differ, a
     // click measured off a frame will land somewhere else, and this line says
     // so on every frame instead of being inferred from a miss.
@@ -772,34 +771,37 @@ static void CaptureClientWindow(const std::string& path) {
     Log("geometry: client %dx%d, window %ldx%ld at (%ld,%ld), scale x %.4f y %.4f (800x600 design)",
         w, h, (long)(wr.right - wr.left), (long)(wr.bottom - wr.top), (long)wr.left, (long)wr.top,
         (double)w / 800.0, (double)h / 600.0);
-    BOOL screenOk = BitBlt(hdcScreenMem, 0, 0, w, h, hdcScreen, origin.x, origin.y, SRCCOPY);
-    int written = screenOk ? WriteBmp(path, hdcScreenMem, w, h) : 0;
-    const char* how = "BitBlt(screen region)";
-    DWORD elapsed = GetTickCount() - t0;
-    SelectObject(hdcScreenMem, oldScreen);
-    DeleteObject(hbmScreen);
-    DeleteDC(hdcScreenMem);
-    ReleaseDC(nullptr, hdcScreen);
 
-    BOOL ok = (written == 1) ? TRUE : FALSE;
-    if (written != 1) {
-        DWORD t1 = GetTickCount();
+    BOOL ok = FALSE;
+    int written = 0;
+    const char* how = "PrintWindow(PW_RENDERFULLCONTENT)";
+    {
         HDC hdcWin = GetDC(hwnd);
         HDC hdcMem = CreateCompatibleDC(hdcWin);
         HBITMAP hbm = CreateCompatibleBitmap(hdcWin, w, h);
         HGDIOBJ old = SelectObject(hdcMem, hbm);
         ok = PrintWindow(hwnd, hdcMem, 2);          // PW_RENDERFULLCONTENT
-        how = "PrintWindow(PW_RENDERFULLCONTENT)";
-        if (!ok) {
-            ok = BitBlt(hdcMem, 0, 0, w, h, hdcWin, 0, 0, SRCCOPY);
-            how = "BitBlt(window DC)";
-        }
-        written = WriteBmp(path, hdcMem, w, h);
-        elapsed = GetTickCount() - t1;
+        if (ok) written = WriteBmp(path, hdcMem, w, h);
         SelectObject(hdcMem, old);
         DeleteObject(hbm);
         DeleteDC(hdcMem);
         ReleaseDC(hwnd, hdcWin);
+    }
+    DWORD elapsed = GetTickCount() - t0;
+    if (written != 1) {
+        DWORD t1 = GetTickCount();
+        HDC hdcScreen = GetDC(nullptr);
+        HDC hdcScreenMem = CreateCompatibleDC(hdcScreen);
+        HBITMAP hbmScreen = CreateCompatibleBitmap(hdcScreen, w, h);
+        HGDIOBJ oldScreen = SelectObject(hdcScreenMem, hbmScreen);
+        BOOL screenOk = BitBlt(hdcScreenMem, 0, 0, w, h, hdcScreen, origin.x, origin.y, SRCCOPY);
+        written = screenOk ? WriteBmp(path, hdcScreenMem, w, h) : 0;
+        how = "BitBlt(screen region)";
+        elapsed += GetTickCount() - t1;
+        SelectObject(hdcScreenMem, oldScreen);
+        DeleteObject(hbmScreen);
+        DeleteDC(hdcScreenMem);
+        ReleaseDC(nullptr, hdcScreen);
     }
 
     Log("screenshot: %s took %lu ms, wrote=%s %dx%d -> %s", how, (unsigned long)elapsed,
