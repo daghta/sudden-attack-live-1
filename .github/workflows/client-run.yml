@@ -528,6 +528,28 @@ jobs:
         run: |
           Add-Content -Path C:\steps.log -Value "S12 start"
           $ErrorActionPreference = 'Stop'
+          # ---- the mission file, with the goldeneye block ---------------------
+          # The client opens exactly one mission file, SA_SCRIPTS\MISSION.TXT,
+          # and the server's TDM manager reads the same file from its own
+          # folder. run/MISSION.TXT on this branch is the owner's own file with
+          # one block appended for goldeneye, re-encoded; replacing the client's
+          # copy here means the S14 step that copies it into the server folder
+          # picks this one up too, so both sides see index 53.
+          if (Test-Path 'run/MISSION.TXT') {
+            $scripts = Join-Path $env:CLIENT_DIR 'unpack\SAREVO\game\SA_PS\SA_SCRIPTS'
+            if (-not (Test-Path $scripts)) { throw "the client has no SA_PS\SA_SCRIPTS folder at $scripts" }
+            $target = Join-Path $scripts 'MISSION.TXT'
+            if (Test-Path $target) {
+              Copy-Item $target ($target + '.orig') -Force
+              Write-Host ("MISSION.TXT on disk: {0} bytes (original kept as MISSION.TXT.orig)" -f (Get-Item $target).Length)
+            }
+            Copy-Item 'run/MISSION.TXT' $target -Force
+            $nb = (Get-Item $target).Length
+            $bb = [System.IO.File]::ReadAllBytes($target)
+            $last = [Math]::Min(31, $bb.Length - 1)
+            Write-Host ("MISSION.TXT replaced: {0} bytes, first32hex {1}" -f $nb, (($bb[0..$last] | ForEach-Object { $_.ToString('x2') }) -join ' '))
+          } else { Write-Host "no run/MISSION.TXT on this branch - the client keeps its own mission file" }
+
           $dsn = "Data Source=$($env:SERVER_IP),1433;Initial Catalog=LOW_DB;User ID=sa;Password=$($env:SA_PASSWORD)"
           $candidates = @(
             "Provider=SQLOLEDB;$dsn;Network=DBMSSOCN",
