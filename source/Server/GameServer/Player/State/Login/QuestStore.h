@@ -46,6 +46,13 @@
 namespace GameServer {		namespace Player {			namespace State {
 namespace Login {			namespace QuestStore {
 
+// Every handler class in this server carries its own typedef of the
+// dispatcher's query interface (see NoneResponser/OnClan.h:25). This
+// namespace needs one too: the functions below call IQUERY::IFACTORY() at
+// namespace scope, where no class-scope typedef is in sight.
+typedef ::Dispatcher::IQuery
+						IQUERY;
+
 //
 // The players whose board came back from the database. Small and fixed, the
 // same shape QuestMgr uses for its own table: this is a session-scoped fact,
