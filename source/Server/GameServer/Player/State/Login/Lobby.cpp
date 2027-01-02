@@ -1,5 +1,7 @@
 #include "StdAfx.h"
 
+#include <time.h>
+
 #include "./Lobby.h"
 #include "./Ready.h"
 #include "../Buff/BuffRoom.h"
@@ -1632,12 +1634,66 @@ Lobby::onBuyItem( Memento * i_pMemento, PACKET * i_pPacket )
 	pAck->m_llCash			= 0;
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
 
+	// -------------------------------------------------------------------
+	//  711 SN_AddItem - the row that was just sold, so the client puts the
+	//  weapon in its Inventory grid in this session instead of waiting for the
+	//  next login. Handler 0x10159d05 reads the item at +4, the period in days
+	//  at +0x10 and the expire date at +0xa..+0xd, then calls the same
+	//  AddInvenItem the login rows use. Class and code are the catalogue row's
+	//  own values, never the request's: the client looks the code up in the
+	//  catalogue it was already sent and draws the row from that.
+	//  The date is what the client prints as the expiry, so it is now plus the
+	//  period the row was sold with, in the client's encoding: year - 2000,
+	//  month, day, hour.
+	// -------------------------------------------------------------------
+	if( eResult == I::SA_Buy::SUCCESS && pFound != NULL )
+	{
+		I::SN_AddItem *		pAdd = ::Packet::Builder::Build< I::SN_AddItem >();
+
+		pAdd->m_cClass1			= ShopList::Upper( pFound->cClass1 );
+		pAdd->m_stClass2[ 0 ]	= pFound->szClass2[ 0 ];
+		pAdd->m_stClass2[ 1 ]	= pFound->szClass2[ 1 ];
+		pAdd->m_byPad7			= 0;
+		pAdd->m_nCode			= static_cast< unsigned short >( pFound->nItemIndex );
+		pAdd->m_nDays			= pFound->nPeriod;
+		pAdd->m_byNeverUsed		= 0;
+		pAdd->m_byPad15[ 0 ]	= 0;
+		pAdd->m_byPad15[ 1 ]	= 0;
+		pAdd->m_byPad15[ 2 ]	= 0;
+		pAdd->m_nFlag			= 0;
+
+		::time_t			tNow = ::time( NULL );
+		::tm *				pTm = ::localtime( & tNow );
+
+		if( pTm != NULL )
+		{
+			::tm			tmExpire = * pTm;
+			tmExpire.tm_mday += pFound->nPeriod;
+
+			::time_t		tExpire = ::mktime( & tmExpire );
+			::tm *			pExp = ::localtime( & tExpire );
+
+			if( pExp != NULL )
+			{
+				const int	nYear = pExp->tm_year + 1900;
+
+				pAdd->m_byYear	= static_cast< unsigned char >( nYear >= 2000 ? nYear - 2000 : 0 );
+				pAdd->m_byMonth	= static_cast< unsigned char >( pExp->tm_mon + 1 );
+				pAdd->m_byDay	= static_cast< unsigned char >( pExp->tm_mday );
+				pAdd->m_byHour	= static_cast< unsigned char >( pExp->tm_hour );
+			}
+		}
+
+		ICASTER()->Cast( i_pMemento->GetPlayer(), pAdd );
+	}
+
 	STRING					strLog;
-	strLog.Printf( "Shop\tbuy user=%s class=%c|%c%c idx=%d period=%d price=%I64d result=%d money=%I64d why=%s\r\n",
+	strLog.Printf( "Shop\tbuy user=%s class=%c|%c%c idx=%d period=%d price=%I64d result=%d money=%I64d why=%s add=%d\r\n",
 				   i_pMemento->GetUserNo().GetCSTR(),
 				   cClass1, cClass2A, cClass2B,
 				   nIndex, pReq->m_nPeriod, llPrice,
-				   static_cast< int >( eResult ), pResult->m_llMoney, szWhy );
+				   static_cast< int >( eResult ), pResult->m_llMoney, szWhy,
+				   ( eResult == I::SA_Buy::SUCCESS && pFound != NULL ) ? 1 : 0 );
 	::Dispatcher::ICONSOLE()->Write( strLog );
 }
 

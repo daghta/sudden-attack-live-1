@@ -247,6 +247,155 @@ struct SA_Buy
 };
 
 // ---------------------------------------------------------------------------
+//  705 SN_Inven - "MyInvenInfo": the inventory header, 12 bytes.
+//  Handler 0x10159ed6. It logs
+//  "[NETWORK] Recv MyInvenInfo : %d  %04d-%02d-%02d %02d:%02d" (0x1027ccd0)
+//  and sets the dump directory from the date. Nothing else.
+//
+//  Offsets: +4 short count, +6 year (minus 2000), +7 month, +8 day, +9 hour,
+//  +0xa minute, +0xb pad.
+//
+//  The count is logged and dropped: unlike the shop's 587/589 pair, no handler
+//  compares it with the number of rows that follow, so a wrong count costs
+//  nothing. Read as `movsx eax, word ptr [eax+4]` and the five date bytes
+//  through the four byte getters at 0x10238fc0/fb0/fd0/fe0 over packet+6.
+//
+//  The date is LogicObject::Time { byYear, byMonth, byDay, byHour } with
+//  GetYear() = 2000 + byYear (Lib_LogicObject/Time.cpp), plus a separate
+//  minute byte in this packet.
+// ---------------------------------------------------------------------------
+struct SN_Inven
+:	public					CPacket
+{
+	enum					{ s_nCode = 700 + 5 };
+
+	short					m_nCount;
+	unsigned char			m_byYear;		// year - 2000
+	unsigned char			m_byMonth;
+	unsigned char			m_byDay;
+	unsigned char			m_byHour;
+	unsigned char			m_byMinute;
+	unsigned char			m_byPad0B;
+};
+
+// ---------------------------------------------------------------------------
+//  706 SN_Item - one owned item, 14 bytes. This is the login inventory feed.
+//  Handler 0x10159fb5, which reads and then calls AddInvenItem (0x1014dec0).
+//
+//  Offsets: +4 class1, +5 class2 first letter, +6 class2 second letter,
+//  +7 pad, +8 short item code, +0xa expire year (minus 2000), +0xb month,
+//  +0xc day, +0xd hour.
+//
+//  There is no days field in this packet. The handler builds a SYSTEMTIME
+//  (wYear = byte + 2000, wMonth, wDayOfWeek 0, wDay, wHour, wMinute 0) from
+//  +0xa..+0xd, converts it and now to 64-bit time, subtracts, divides by
+//  86,400 seconds in 100 ns units, and passes the result as AddInvenItem's
+//  "days" argument. neverUsed and the trailing flag are passed as 0.
+//
+//  Length is not checked by the handler; it reads up to +0xd, so 14 is the
+//  smallest frame it will parse.
+//
+//  The 2009 header (Lib_Packet/Service/Item.h) has the same struct as
+//  { ITEM m_stItem; TIME m_stExpireTime; } where ITEM is
+//  { char cClass1; char stClass2[2]; unsigned char code; }. The revo build
+//  reads the code as a 16-bit value at +8; the rest of the shape is unchanged.
+// ---------------------------------------------------------------------------
+struct SN_Item
+:	public					CPacket
+{
+	enum					{ s_nCode = 700 + 6 };
+
+	char					m_cClass1;
+	char					m_stClass2[ 2 ];
+	unsigned char			m_byPad7;
+	unsigned short			m_nCode;
+	unsigned char			m_byYear;		// year - 2000
+	unsigned char			m_byMonth;
+	unsigned char			m_byDay;
+	unsigned char			m_byHour;
+};
+
+// ---------------------------------------------------------------------------
+//  711 SN_AddItem - one item added while playing, 28 bytes.
+//  Handler 0x10159d05. Same fields as 706, plus the period in days, so an item
+//  added mid-session does not depend on the client's date arithmetic.
+//
+//  Offsets: +4 class1, +5/+6 class2 pair, +7 pad, +8 short item code,
+//  +0xa year (minus 2000), +0xb month, +0xc day, +0xd hour,
+//  +0x10 int days, +0x14 byte neverUsed, +0x15 pad[3], +0x18 int flag.
+//
+//  The handler compares the packet's length word with 28 before it reads
+//  +0x18; a shorter packet still parses, with the flag read as 0.
+//  The flag reaches sInven_Set+0x88, and only when neverUsed is set, where 0
+//  becomes 1 (0x1006a024 in CScreenInventory::AddWeapon). Its meaning is not
+//  established - send 0.
+// ---------------------------------------------------------------------------
+struct SN_AddItem
+:	public					CPacket
+{
+	enum					{ s_nCode = 700 + 11 };
+
+	char					m_cClass1;
+	char					m_stClass2[ 2 ];
+	unsigned char			m_byPad7;
+	unsigned short			m_nCode;
+	unsigned char			m_byYear;		// year - 2000
+	unsigned char			m_byMonth;
+	unsigned char			m_byDay;
+	unsigned char			m_byHour;
+	int						m_nDays;
+	unsigned char			m_byNeverUsed;
+	unsigned char			m_byPad15[ 3 ];
+	int						m_nFlag;
+};
+
+// ---------------------------------------------------------------------------
+//  712 SN_RemoveItem - one item taken away, 10 bytes.
+//  Handler 0x10159d6b, logs "[NETWORK] RemoveInvenItem :  %c|%c%c Idx(%d)"
+//  (0x1027da38) and removes the row from the same list.
+//  Offsets read: +4 class1, +8 short item code (the class2 pair is read for
+//  the log). The handler was not walked past its log call.
+// ---------------------------------------------------------------------------
+struct SN_RemoveItem
+:	public					CPacket
+{
+	enum					{ s_nCode = 700 + 12 };
+
+	char					m_cClass1;
+	char					m_stClass2[ 2 ];
+	unsigned char			m_byPad7;
+	unsigned short			m_nCode;
+};
+
+// ---------------------------------------------------------------------------
+//  740 - a default weapon by code, 16 bytes. Not in the 2009 header; this one
+//  is the revo build's own.
+//  Handler 0x10159854; it returns unless the packet's length word is 16.
+//
+//  Offsets: +4 short item code, +6 byte (unused by the call), +7 byte add flag
+//  (0 = no row is added), +8 byte neverUsed, +9 byte (gates a UI refresh),
+//  +0xc int days.
+//
+//  class1 and class2 are hardcoded in the handler - 0x101598cf pushes 'T',
+//  'I', 'W' - so this message can only grant class 'W' + "IT", i.e. a weapon.
+//  It calls the same AddInvenItem, so a default weapon lands in the same list
+//  the Inventory grid draws from.
+// ---------------------------------------------------------------------------
+struct SN_DefaultItem
+:	public					CPacket
+{
+	enum					{ s_nCode = 700 + 40 };
+
+	unsigned short			m_nCode;
+	unsigned char			m_byByte6;
+	unsigned char			m_byAdd;
+	unsigned char			m_byNeverUsed;
+	unsigned char			m_byRefresh;
+	unsigned char			m_byPad0A[ 2 ];
+	int						m_nDays;
+};
+
+// ---------------------------------------------------------------------------
 //  The lengths the client expects, checked at compile time so a later edit
 //  cannot quietly move a field. Each number is the client's own: 6 for an
 //  empty packet, 8 for the count, 36 for a row (32-byte payload), 32 for the
@@ -261,6 +410,11 @@ static_assert( sizeof( SN_EnterShop ) == 6,		"702 must stay 6 bytes" );
 static_assert( sizeof( SN_ExitShop ) == 32,		"704 must stay 32 bytes" );
 static_assert( sizeof( CQ_Buy ) == 28,			"707 must stay 28 bytes" );
 static_assert( sizeof( SA_Buy ) == 24,			"708 must stay 24 bytes" );
+static_assert( sizeof( SN_Inven ) == 12,			"705 must stay 12 bytes" );
+static_assert( sizeof( SN_Item ) == 14,			"706 must stay 14 bytes" );
+static_assert( sizeof( SN_AddItem ) == 28,		"711 must stay 28 bytes" );
+static_assert( sizeof( SN_RemoveItem ) == 10,		"712 must stay 10 bytes" );
+static_assert( sizeof( SN_DefaultItem ) == 16,		"740 must stay 16 bytes" );
 #endif
 
 } /* Item */				} /* Service */				} /* Packet */
