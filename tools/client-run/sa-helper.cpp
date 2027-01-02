@@ -532,6 +532,25 @@ static void RaiseClientWindow(HWND hwnd) {
     SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
 }
 
+// Topmost is not enough on its own. This client ignores mouse input while it is
+// not the active window, and SetForegroundWindow is refused for a process that
+// is not already in the foreground - the same refusal that made the raise
+// necessary. AttachThreadInput lifts it, which is what SendKey has always done
+// for the keyboard; the mouse path never did, so with two clients A's real
+// clicks reached A's own window and were dropped (run 53288542036).
+static void ActivateClientWindow(HWND hwnd) {
+    if (!hwnd) return;
+    RaiseClientWindow(hwnd);
+    ShowWindow(hwnd, SW_RESTORE);
+    DWORD fgThread = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
+    DWORD me = GetCurrentThreadId();
+    bool attached = false;
+    if (fgThread && fgThread != me) attached = (AttachThreadInput(me, fgThread, TRUE) != 0);
+    SetForegroundWindow(hwnd);
+    SetFocus(hwnd);
+    if (attached) AttachThreadInput(me, fgThread, FALSE);
+}
+
 static void ClickCentre(HWND hwnd, const ClickStep& s) {
     RECT rc;
     GetClientRect(hwnd, &rc);
@@ -562,10 +581,7 @@ static void ClickCentre(HWND hwnd, const ClickStep& s) {
         // (400,160) and (400,400) were delivered to A's room screen, which is
         // why A's client opened its own player panel and B's client sent
         // nothing. SetWindowPos with HWND_TOPMOST has no such restriction.
-        RaiseClientWindow(hwnd);
-        ShowWindow(hwnd, SW_RESTORE);
-        SetForegroundWindow(hwnd);
-        SetFocus(hwnd);
+        ActivateClientWindow(hwnd);
         Sleep(150);
         POINT pt;
         pt.x = x; pt.y = y;
@@ -585,10 +601,7 @@ static void ClickCentre(HWND hwnd, const ClickStep& s) {
             // CLTGUIListView::OnRButtonDown, and run 53167168197 posted the button
             // at the row and the menu never appeared. So a right step goes in as
             // real input: raise the window, put the cursor on the row, click.
-            RaiseClientWindow(hwnd);
-            ShowWindow(hwnd, SW_RESTORE);
-            SetForegroundWindow(hwnd);
-            SetFocus(hwnd);
+            ActivateClientWindow(hwnd);
             Sleep(150);
             POINT rpt;
             rpt.x = x;
