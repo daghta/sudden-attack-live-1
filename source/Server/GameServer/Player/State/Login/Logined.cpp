@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 
 #include "./Logined.h"
+#include "./QuestStore.h"
 #include "./Closing.h"
 #include "./Ready.h"
 #include "../Fin.h"
@@ -130,6 +131,12 @@ Logined::OnResponse( Memento * i_pMemento, IQUERY * i_pQuery )
 	// for are sent after the state change, never before it. The answer is
 	// handled in NoneResponser::OnAchievement, which also sends 661..664.
 	this->requestAchievement( i_pMemento );
+
+	// The mission board, from the database. Asked here rather than when the
+	// panel opens: the answer has to be in before the player can reach the
+	// panel, and a board that was never read is never written back over what
+	// the database holds (QuestStore::Save checks the same flag).
+	QuestStore::Request( i_pMemento->GetPlayer() );
 
 }
 

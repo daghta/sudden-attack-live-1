@@ -44,6 +44,15 @@ struct Result
 		REQ_CLAN_MARK,
 		REQ_CLAN_NAME,
 
+		// The missions, see sql/20_quest_persist.sql and
+		// Player/State/Login/QuestStore.h. The read is registered to the
+		// player; the write to nobody, because it can come from a kill or a
+		// match end rather than from a packet, and it answers into the log.
+		// A reward is paid by the write, in the same transaction, so there is
+		// no separate money query.
+		REQ_QUEST_READ,
+		REQ_QUEST_WRITE,
+
 	}; /* ENUM */			}; /* E_CODE */
 };
 

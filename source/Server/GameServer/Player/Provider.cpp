@@ -21,6 +21,7 @@
 #include "./State/Play/BombRoom.h"
 #include "./State/Play/BombReady.h"
 #include "./State/Play/RespawnRoom.h"
+#include "./State/Login/QuestStore.h"
 
 #include "../../Share/Packet/Builder.h"
 #include "../../Share/Packet/Login.h"
@@ -155,6 +156,14 @@ Provider::OnResponse( IQUERY * i_pQuery )
 
 	case Query::Result::E_CODE::REQ_ACH_WRITE :
 		::GameServer::NoneResponser::OnAchievement::OnWrite( i_pQuery );
+		return;
+
+	// The mission board read at login. Registered to the player, so it is
+	// answered here for the same reason the achievements are - see
+	// QuestStore.h. The write has no player registered and is answered in
+	// NoneResponser::Provider.
+	case Query::Result::E_CODE::REQ_QUEST_READ :
+		::GameServer::Player::State::Login::QuestStore::OnLoaded( i_pQuery );
 		return;
 
 	default :

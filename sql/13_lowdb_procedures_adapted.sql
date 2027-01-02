@@ -1038,9 +1038,12 @@ GO
        @i_reason_sort are accepted and not stored. In the 2007 database they
        went to GM_RESULT_LOG, which the recovered SP_GM_RESULT_C inserts into;
        this schema has no GM_RESULT_LOG.
-     - level_no and level_name are returned as stored, not recalculated. The
-       recovered database computes levels in SP_SC_GM_RESULT_LEVEL_U, which is
-       not part of this set. A player's level therefore does not move here. */
+     - level_no and level_name: the recovered database computes levels in
+       SP_SC_GM_RESULT_LEVEL_U, which is not part of this set. The update below
+       is that step written from GM_LEVEL, the twenty-row ladder the server
+       itself builds its grade table from, so a player's stored level follows
+       his exp instead of staying at the value the row was created with.
+   The clan counters are written here too; see the note inside the body. */
 IF OBJECT_ID(N'dbo.SP_GS_GM_RESULT_U', N'P') IS NOT NULL DROP PROCEDURE dbo.SP_GS_GM_RESULT_U
 GO
 CREATE            PROC SP_GS_GM_RESULT_U
@@ -1180,6 +1183,46 @@ BEGIN
 		SET @o_sp_rtn = -2
 		RETURN
 	END
+
+	/* The level the new exp buys. GM_LEVEL is the same twenty-row ladder the
+	   server builds its grade table from at startup (NoneResponser/OnLevel.cpp,
+	   IGRADE()->Add per row), so what is stored here is the number the room list
+	   draws next to the nickname. It has to be written here, in the same
+	   transaction as the exp: SP_GM_RESULT_C creates the row with no level at
+	   all, so before this every player's stored level was 0, and the login read
+	   (SP_GS_GM_RESULT_R -> Logined.cpp setUserResult) put a player who had
+	   ranked up back at the bottom of the ladder on his next login. */
+	UPDATE	r
+	   SET	level_no	= l.seq_no,
+			level_name	= l.level_name
+	  FROM	dbo.GM_RESULT r
+	  JOIN	dbo.GM_LEVEL  l
+		ON	r.user_exp BETWEEN l.from_exp AND l.to_exp
+	 WHERE	r.user_no = @i_user_no
+
+	/* The clan page draws the clan's wins and losses (540) and every member's
+	   own (541), and nothing has ever written those four columns:
+	   SA_CLAN.win/lose and SA_CLAN_MEMBER.win/lose are read by
+	   SP_GS_CLAN_INFO_R and SP_GS_CLAN_MEMBER_R and set by no statement in the
+	   repo, so the page shows 0/0 for every player and every clan however many
+	   matches they play. A member's result moves them here, in the same
+	   transaction as his own row, so the two can never disagree.
+	   Both tables are created by sql/18_clan.sql, which is not part of the
+	   schema list every run applies, hence the guards. */
+	IF OBJECT_ID(N'dbo.SA_CLAN_MEMBER', N'U') IS NOT NULL
+		UPDATE	dbo.SA_CLAN_MEMBER
+		   SET	win		= win  + @i_win_cnt,
+				lose	= lose + @i_lose_cnt
+		 WHERE	user_no = @i_user_no
+
+	IF OBJECT_ID(N'dbo.SA_CLAN', N'U') IS NOT NULL
+		UPDATE	c
+		   SET	win		= c.win  + @i_win_cnt,
+				lose	= c.lose + @i_lose_cnt
+		  FROM	dbo.SA_CLAN c
+		  JOIN	dbo.SA_CLAN_MEMBER m ON m.clan_no = c.clan_no
+		 WHERE	m.user_no = @i_user_no
+
 	COMMIT TRAN
 
 	--the 15 outputs, in the order the call site binds them, read the way
@@ -1218,5 +1261,26 @@ BEGIN
 
 	SET @o_sp_rtn = 0
 	RETURN
+END
+GO
+
+/* ---------------------------------------------------------------------------
+   One-time, and safe to run again: give every row that already exists the level
+   its exp buys. Without this a player who ranked up before the update above
+   existed keeps the 0 his row was created with until he finishes another match.
+   GM_LEVEL is seeded by sql/10_level_seed.sql, which runs before this file.
+   --------------------------------------------------------------------------- */
+IF OBJECT_ID(N'dbo.GM_LEVEL', N'U') IS NOT NULL
+BEGIN
+	UPDATE	r
+	   SET	level_no	= l.seq_no,
+			level_name	= l.level_name
+	  FROM	dbo.GM_RESULT r
+	  JOIN	dbo.GM_LEVEL  l
+		ON	r.user_exp BETWEEN l.from_exp AND l.to_exp
+	 WHERE	r.level_no IS NULL
+		OR r.level_no <> l.seq_no
+
+	PRINT 'GM_RESULT levels set from GM_LEVEL: ' + CONVERT(VARCHAR(10), @@ROWCOUNT)
 END
 GO
