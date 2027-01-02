@@ -305,15 +305,22 @@ Provider::OnData( Application::CPeer* i_pPeer, INT i_nServicerIndex, char* i_pPa
 	// existing " <== n" line in Client/Session.cpp logs what the server
 	// SENDS; this is the other direction, and it is the only way to tell
 	// whether a client that looks silent on screen actually asked for
-	// anything. The servicer index identifies the connection, so two
+	// anything. The peer pointer identifies the connection, so two
 	// clients in one run can be told apart.
 	//
 	{
 		STRING strIn;
-		strIn.Printf( " ==> %d len=%d conn=%d\r\n",
+		//
+		// The servicer index is the service, not the connection: it prints 1
+		// for every client, so two clients in one run could not be told apart
+		// (run 53273701502). The peer pointer is the connection, and it stays
+		// the same for every packet of one client for the life of the run.
+		//
+		strIn.Printf( " ==> %d len=%d conn=%d peer=%08lx\r\n",
 			static_cast< int >( pPacket->GetCommand() ),
 			static_cast< int >( pPacket->GetLength() ),
-			static_cast< int >( i_nServicerIndex ) );
+			static_cast< int >( i_nServicerIndex ),
+			static_cast< unsigned long >( reinterpret_cast< unsigned long >( i_pPeer ) ) );
 		ICONSOLE()->Output( strIn );
 	}
 #endif
