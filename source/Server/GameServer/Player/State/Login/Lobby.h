@@ -69,6 +69,8 @@ private:
 	void					onEnterShop( Memento * i_pMemento );
 	void					onExitShop( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onBuyItem( Memento * i_pMemento, PACKET * i_pPacket );
+	bool					requestItemBuy( Memento * i_pMemento, int i_nItemIndex, int i_nPeriod, __int64 i_llPrice );
+	void					onBuyAnswer( Memento * i_pMemento, int i_nResult, __int64 i_llMoney );
 
 	// mission side, Quest.cpp
 	void					onQuestClose( Memento * i_pMemento );

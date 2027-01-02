@@ -53,6 +53,12 @@ Memento::Capture( IPlayer * i_pPlayer, const IPADDR & i_strIP )
 	m_bSpectator			= FALSE;
 	m_bNewCharacter			= FALSE;
 	m_stStock.m_byGrade		= 0;
+	m_stBuy.bPending		= FALSE;
+	m_stBuy.cClass1			= 0;
+	m_stBuy.stClass2[ 0 ]	= 0;
+	m_stBuy.stClass2[ 1 ]	= 0;
+	m_stBuy.nIndex			= 0;
+	m_stBuy.nPeriod			= 0;
 
 	STRING strLog;
 	strLog.Printf( "Dev\t%s\t%s\t%s\tU(%d)\tIP(%s)\r\n",
@@ -517,3 +523,13 @@ Memento::GetNetLoss()
 }
 
 } /* Player */				} /* GameServer */
+void
+Memento::SetBuy( char i_cClass1, const char * i_szClass2, int i_nIndex, int i_nPeriod )
+{
+	m_stBuy.bPending		= TRUE;
+	m_stBuy.cClass1			= i_cClass1;
+	m_stBuy.stClass2[ 0 ]	= ( i_szClass2 != NULL ) ? i_szClass2[ 0 ] : 0;
+	m_stBuy.stClass2[ 1 ]	= ( i_szClass2 != NULL ) ? i_szClass2[ 1 ] : 0;
+	m_stBuy.nIndex			= i_nIndex;
+	m_stBuy.nPeriod			= i_nPeriod;
+}

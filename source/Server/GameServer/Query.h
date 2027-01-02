@@ -31,11 +31,6 @@ struct Result
 		REQ_ACH_READ,
 		REQ_ACH_WRITE,
 
-		// The items a player owns, read once after the shop catalogue has
-		// been sent so the client can draw its Inventory grid from the
-		// database. See sql/19_item_owned.sql and NoneResponser/OnItem.
-		REQ_ITEM_OWNED_READ,
-
 		// The clan store's persistence, see flows/04-clan.md and
 		// sql/18_clan.sql. One code per stored procedure; the answers are
 		// read in NoneResponser/OnClan.
@@ -48,6 +43,13 @@ struct Result
 		REQ_CLAN_SEARCH,
 		REQ_CLAN_MARK,
 		REQ_CLAN_NAME,
+
+		// The shop purchase. SP_GS_ITEM_BUY (sql/19_item_owned.sql) checks the
+		// money in GM_RESULT, deducts it and records the owned row in one
+		// transaction, so a crash cannot charge a player for nothing. The
+		// answer is read in Player/Provider.cpp's OnResponse, and the client's
+		// SA_Buy goes out from Lobby::onBuyAnswer.
+		REQ_ITEM_BUY,
 
 		// The missions, see sql/20_quest_persist.sql and
 		// Player/State/Login/QuestStore.h. The read is registered to the

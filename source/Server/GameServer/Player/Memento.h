@@ -150,6 +150,28 @@ private:
 
 	BOOL					m_bIntursion;
 
+public:
+	//
+	// The catalogue row the player has asked to buy. SP_GS_ITEM_BUY decides
+	// the sale asynchronously, so the row has to survive from the request to
+	// the answer: 711 SN_AddItem names the item by the row's own class and
+	// code, never by the bytes of the request.
+	//
+	struct S_BUY {
+		BOOL					bPending;
+		char					cClass1;
+		char					stClass2[ 2 ];
+		int						nIndex;
+		int						nPeriod;
+	};
+
+	void					SetBuy( char i_cClass1, const char * i_szClass2, int i_nIndex, int i_nPeriod );
+	const S_BUY &			GetBuy() const			{ return m_stBuy; }
+	void					ClearBuy()				{ m_stBuy.bPending = FALSE; }
+
+private:
+	S_BUY					m_stBuy;
+
 };
 
 } /* Player */				} /* GameServer */

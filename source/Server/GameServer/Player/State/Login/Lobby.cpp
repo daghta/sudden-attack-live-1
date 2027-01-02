@@ -1670,9 +1670,31 @@ Lobby::onBuyItem( Memento * i_pMemento, PACKET * i_pPacket )
 		}
 		else
 		{
-			pResult->m_llMoney			-= llPrice;
-			eResult						= I::SA_Buy::SUCCESS;
-			szWhy						= "sold";
+			//
+			// The sale is decided by the database, not here. SP_GS_ITEM_BUY
+			// checks the money in GM_RESULT, deducts it and records the owned
+			// row in one transaction; this server keeps no wallet of its own
+			// to fall out of step with it. The client's answer goes out from
+			// onBuyAnswer when the procedure returns, so nothing is sent on
+			// this path - unless the request could not be registered at all,
+			// in which case no answer would ever come and the client would sit
+			// on "Purchasing ..." until it was killed.
+			//
+			i_pMemento->SetBuy( cClass1, pFound->szClass2, pFound->nItemIndex, pFound->nPeriod );
+
+			if( this->requestItemBuy( i_pMemento, pFound->nItemIndex, pReq->m_nPeriod, llPrice ) == true )
+			{
+				STRING				strSent;
+				strSent.Printf( "Shop\tbuySent user=%s idx=%d period=%d price=%I64d\r\n",
+								i_pMemento->GetUserNo().GetCSTR(),
+								pFound->nItemIndex, pReq->m_nPeriod, llPrice );
+				::Dispatcher::ICONSOLE()->Write( strSent );
+				return;
+			}
+
+			i_pMemento->ClearBuy();
+			eResult						= I::SA_Buy::FAIL_DB1;
+			szWhy						= "the buy query could not be sent";
 		}
 	}
 
@@ -1684,6 +1706,107 @@ Lobby::onBuyItem( Memento * i_pMemento, PACKET * i_pPacket )
 	pAck->m_llMoney			= pResult->m_llMoney;
 	pAck->m_llCash			= 0;
 	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+
+	STRING					strLog;
+	strLog.Printf( "Shop\tbuy user=%s class=%c|%c%c idx=%d period=%d price=%I64d result=%d money=%I64d why=%s\r\n",
+				   i_pMemento->GetUserNo().GetCSTR(),
+				   cClass1, cClass2A, cClass2B,
+				   nIndex, pReq->m_nPeriod, llPrice,
+				   static_cast< int >( eResult ), pResult->m_llMoney, szWhy );
+	::Dispatcher::ICONSOLE()->Write( strLog );
+}
+
+bool
+Lobby::requestItemBuy( Memento * i_pMemento, int i_nItemIndex, int i_nPeriod, __int64 i_llPrice )
+{
+	try
+	{
+		IQUERY *			pQuery = IQUERY::IFACTORY()->Create( Query::Result::E_CODE::REQ_ITEM_BUY );
+		if( pQuery == NULL )
+		{
+			return false;
+		}
+
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "SP_GS_ITEM_BUY" ) );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_user_no" ), STRING( i_pMemento->GetUserNo().GetCSTR() ), TRUE, 20 );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_item_index" ), i_nItemIndex, TRUE );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_period_days" ), i_nPeriod, TRUE );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@i_price" ), i_llPrice, TRUE );
+
+		int					nResult = 3;
+		__int64				llMoney = 0;
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_result" ), nResult, FALSE );
+		IQUERY::IBUILDER()->Build( pQuery, STRING( "@o_money" ), llMoney, FALSE );
+
+		//
+		// Regist with the player, not without: Regist(pQuery) queues the work
+		// with a NULL peer, so the answer goes to the global observer, which
+		// knows nothing about this purchase, and the player never hears back.
+		// Run 53205343341 is exactly that: the procedure ran and no answer ever
+		// reached Provider::OnResponse.
+		//
+		IQUERY::IREQUESTER()->Regist( pQuery, i_pMemento->GetPlayer() );
+		return true;
+	}
+	catch( _com_error & e )
+	{
+		::_bstr_t			clsDetail( e.Description() );
+		STRING				strErr;
+		strErr.Printf( "Shop\tbuyQueryErr user=%s detail=%s\r\n",
+					   i_pMemento->GetUserNo().GetCSTR(), static_cast< const char * >( clsDetail ) );
+		::Dispatcher::ICONSOLE()->Write( strErr );
+	}
+	catch( ... )
+	{
+		STRING				strUnknown;
+		strUnknown.Printf( "Shop\tbuyQueryErr user=%s unknown exception\r\n",
+						   i_pMemento->GetUserNo().GetCSTR() );
+		::Dispatcher::ICONSOLE()->Write( strUnknown );
+	}
+	return false;
+}
+
+void
+Lobby::onBuyAnswer( Memento * i_pMemento, int i_nResult, __int64 i_llMoney )
+{
+	namespace				I = ::Packet::Service::Item;
+
+	//
+	// SP_GS_ITEM_BUY has already decided the sale: 0 sold, 1 no such account,
+	// 2 not enough money, 3 refused by its own validation, -1 threw. Only 0 is
+	// a success, and anything this mapping does not recognise is a failure - a
+	// purchase must never be reported as sold on a result nobody has read.
+	//
+	const bool				bSold = ( i_nResult == 0 );
+	unsigned char			byResult = static_cast< unsigned char >( I::SA_Buy::FAIL_DB1 );
+	switch( i_nResult )
+	{
+	case 0 :	byResult = static_cast< unsigned char >( I::SA_Buy::SUCCESS );			break;
+	case 1 :	byResult = static_cast< unsigned char >( I::SA_Buy::FAIL_NOT_EXIST );	break;
+	case 2 :	byResult = static_cast< unsigned char >( I::SA_Buy::FAIL_DEFICIT );		break;
+	case 3 :	byResult = static_cast< unsigned char >( I::SA_Buy::FAIL_NOT_EXIST );	break;
+	default :	byResult = static_cast< unsigned char >( I::SA_Buy::FAIL_DB1 );			break;
+	}
+
+	// The procedure's balance is the truth; take it, so the client and the
+	// server agree the moment the answer is built.
+	::LogicObject::Player::Result * pResult = i_pMemento->GetPlayer()->GetResult()->GetTotalResult();
+	if( pResult != NULL )
+	{
+		pResult->m_llMoney	= i_llMoney;
+	}
+
+	I::SA_Buy *				pAck = ::Packet::Builder::Build< I::SA_Buy >();
+	pAck->m_byResult		= byResult;
+	pAck->m_byPad4[ 0 ]		= 0;
+	pAck->m_byPad4[ 1 ]		= 0;
+	pAck->m_byPad4[ 2 ]		= 0;
+	pAck->m_llMoney			= i_llMoney;
+	pAck->m_llCash			= 0;
+	ICASTER()->Cast( i_pMemento->GetPlayer(), pAck );
+
+	const Memento::S_BUY &	stBuy = i_pMemento->GetBuy();
+	int						nAdd = 0;
 
 	// -------------------------------------------------------------------
 	//  711 SN_AddItem - the row that was just sold, so the client puts the
@@ -1697,16 +1820,16 @@ Lobby::onBuyItem( Memento * i_pMemento, PACKET * i_pPacket )
 	//  period the row was sold with, in the client's encoding: year - 2000,
 	//  month, day, hour.
 	// -------------------------------------------------------------------
-	if( eResult == I::SA_Buy::SUCCESS && pFound != NULL )
+	if( bSold == true && stBuy.bPending == TRUE )
 	{
 		I::SN_AddItem *		pAdd = ::Packet::Builder::Build< I::SN_AddItem >();
 
-		pAdd->m_cClass1			= ShopList::Upper( pFound->cClass1 );
-		pAdd->m_stClass2[ 0 ]	= pFound->szClass2[ 0 ];
-		pAdd->m_stClass2[ 1 ]	= pFound->szClass2[ 1 ];
+		pAdd->m_cClass1			= stBuy.cClass1;
+		pAdd->m_stClass2[ 0 ]	= stBuy.stClass2[ 0 ];
+		pAdd->m_stClass2[ 1 ]	= stBuy.stClass2[ 1 ];
 		pAdd->m_byPad7			= 0;
-		pAdd->m_nCode			= static_cast< unsigned short >( pFound->nItemIndex );
-		pAdd->m_nDays			= pFound->nPeriod;
+		pAdd->m_nCode			= static_cast< unsigned short >( stBuy.nIndex );
+		pAdd->m_nDays			= stBuy.nPeriod;
 		pAdd->m_byNeverUsed		= 0;
 		pAdd->m_byPad15[ 0 ]	= 0;
 		pAdd->m_byPad15[ 1 ]	= 0;
@@ -1719,7 +1842,7 @@ Lobby::onBuyItem( Memento * i_pMemento, PACKET * i_pPacket )
 		if( pTm != NULL )
 		{
 			::tm			tmExpire = * pTm;
-			tmExpire.tm_mday += pFound->nPeriod;
+			tmExpire.tm_mday += stBuy.nPeriod;
 
 			::time_t		tExpire = ::mktime( & tmExpire );
 			::tm *			pExp = ::localtime( & tExpire );
@@ -1736,15 +1859,17 @@ Lobby::onBuyItem( Memento * i_pMemento, PACKET * i_pPacket )
 		}
 
 		ICASTER()->Cast( i_pMemento->GetPlayer(), pAdd );
+		nAdd					= 1;
 	}
 
+	i_pMemento->ClearBuy();
+
 	STRING					strLog;
-	strLog.Printf( "Shop\tbuy user=%s class=%c|%c%c idx=%d period=%d price=%I64d result=%d money=%I64d why=%s add=%d\r\n",
+	strLog.Printf( "Shop\tbuyAnswer user=%s sp=%d result=%d money=%I64d add=%d idx=%d period=%d class=%c|%c%c\r\n",
 				   i_pMemento->GetUserNo().GetCSTR(),
-				   cClass1, cClass2A, cClass2B,
-				   nIndex, pReq->m_nPeriod, llPrice,
-				   static_cast< int >( eResult ), pResult->m_llMoney, szWhy,
-				   ( eResult == I::SA_Buy::SUCCESS && pFound != NULL ) ? 1 : 0 );
+				   i_nResult, static_cast< int >( byResult ), i_llMoney,
+				   nAdd, stBuy.nIndex, stBuy.nPeriod,
+				   stBuy.cClass1, stBuy.stClass2[ 0 ], stBuy.stClass2[ 1 ] );
 	::Dispatcher::ICONSOLE()->Write( strLog );
 }
 

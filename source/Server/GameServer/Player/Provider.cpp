@@ -166,6 +166,32 @@ Provider::OnResponse( IQUERY * i_pQuery )
 		::GameServer::Player::State::Login::QuestStore::OnLoaded( i_pQuery );
 		return;
 
+	// The shop purchase. SP_GS_ITEM_BUY decides the sale and returns the
+	// balance it wrote, so the client's answer is built here, where the
+	// procedure's own result is in hand, and not on the request path.
+	case Query::Result::E_CODE::REQ_ITEM_BUY :
+	{
+		int					nResult = 3;
+		__int64				llMoney = 0;
+		try
+		{
+			nResult			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_result" ) );
+			llMoney			= IQUERY::IRESPONSER()->ReadInt( i_pQuery, STRING( "@o_money" ) );
+		}
+		catch( _com_error & e )
+		{
+			::_bstr_t		clsDetail( e.Description() );
+			STRING			strErr;
+			strErr.Printf( "Shop\tbuyRespErr user=%s detail=%s\r\n",
+						   m_pMemento->GetUserNo().GetCSTR(), static_cast< const char * >( clsDetail ) );
+			::Dispatcher::ICONSOLE()->Write( strErr );
+			nResult			= -1;
+		}
+
+		State::Login::LOBBY()->onBuyAnswer( m_pMemento, nResult, llMoney );
+		return;
+	}
+
 	default :
 		break;
 	}

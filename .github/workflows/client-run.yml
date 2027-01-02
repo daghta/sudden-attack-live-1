@@ -59,6 +59,10 @@ on:
         description: 'post or real for the SECOND client only. Empty = same as click_mode. A real click raises the window and moves the cursor, so it works for a client that never has focus; posted clicks are dropped by the background client.'
         required: false
         default: ''
+      relog:
+        description: 'true = after the phase captures, stop the client and sign the same account in again on a fresh launch ticket, writing screen-relog.bmp and screen-relog-inventory.bmp. This is how a purchase is shown to survive a restart: the second login reads the owned rows from the database, not from memory.'
+        required: false
+        default: 'false'
       shop_test:
         description: 'OPTIONAL single shop row to send as a labelled TEST, e.g. "c|CH|410|30|N|Y|1500|1". The repo Shop.ini is not changed; the row is appended for this run only and printed in the log.'
         required: false
@@ -100,6 +104,7 @@ jobs:
       CLICK_DIV: ${{ github.event.inputs.click_div }}
       CLICK_OVERRIDE: ${{ github.event.inputs.clicks }}
       CLICK_OVERRIDE_B: ${{ github.event.inputs.clicks_b }}
+      RELOG: ${{ github.event.inputs.relog }}
 
     steps:
       - name: S1 Checkout
@@ -1149,11 +1154,91 @@ jobs:
             Write-Host "==== server dbg.txt, last 40 lines ($phase) ===="
             if (Test-Path "$run\dbg.txt") { Get-Content "$run\dbg.txt" -Tail 40 | Write-Host }
 
+            # ---- the relog, opt-in -------------------------------------------
+            # A purchase that survives a restart is the only kind that counts:
+            # the second session reads the owned rows from SA_ITEM_OWNED, so a
+            # row on the grid after this has come from the database and not
+            # from anything the first process kept in memory.
+            if ($env:RELOG -eq 'true') {
+              Write-Host "==== relog: stopping the client and signing in again ===="
+              $cp0 = Get-Process -Name 'SuddenAttackFinal' -ErrorAction SilentlyContinue
+              if ($cp0) { Stop-Process -Id $cp0.Id -Force -ErrorAction SilentlyContinue; Write-Host "client stopped for the relog" }
+              Start-Sleep -Seconds 6
+
+              # A fresh launch ticket for the same account. The first client
+              # consumed the one it was given, and without another the second
+              # start reaches the relay and the server never logs a LOGIN
+              # (run 53208498830).
+              try {
+                $relogLaunch = Invoke-RestMethod -Uri 'http://127.0.0.1:8443/api/launch' -Method Post `
+                                  -Body @{ account = 'pilot@sa.test'; password = 'Sa-Ticket-2026' } `
+                                  -ContentType 'application/x-www-form-urlencoded' -TimeoutSec 30
+                Write-Host ("relog ticket: ok={0} user_no={1} expires_in={2} ticket={3}..." -f $relogLaunch.ok, $relogLaunch.user_no, $relogLaunch.expires_in, $relogLaunch.ticket.Substring(0,6))
+                if (-not $relogLaunch.ok) { Write-Host "relog ticket REFUSED: $($relogLaunch.code) $($relogLaunch.message_en)" }
+              } catch {
+                Write-Host "relog ticket request failed: $($_.Exception.Message)"
+              }
+
+              $relogIni = @(
+                "game_exe = $game\SuddenAttackFinal.exe",
+                "game_dir = $game",
+                "game_host = $($env:SERVER_IP)",
+                "game_port = $($env:SERVER_PORT)",
+                "user_no = $(if ($env:SITE_USER_NO_1) { $env:SITE_USER_NO_1 } else { '1041' })",
+                'user_token = 0123456789abcdef0123',
+                'window_x = 0',
+                'window_y = 0',
+                "click_mode = $(if ($env:CLICK_MODE) { $env:CLICK_MODE } else { 'post' })",
+                "click_div = $(if ($env:CLICK_DIV) { $env:CLICK_DIV } else { '1.28' })",
+                'local_port = 0',
+                "mode = $phase",
+                'run_seconds = 90',
+                'screenshot_every_seconds = 15',
+                "log_path = $run\sa-helper-relog.log",
+                'screenshot_after_cmd = 203',
+                'screenshot_delay_ms = 5000',
+                "screenshot_path = $run\screen-relog.bmp",
+                '# The second session is photographed twice: once as the lobby comes',
+                '# up, and once with the shop open, because the owned weapon has to be',
+                '# visible on a screen drawn by this session from the database it just',
+                '# read - not from the dead process.',
+                'click_1 = 1|rect:460,437,110,25|201|1500|dismiss the notice if one is up',
+                'click_2 = 1|rect:168,48,70,24|0|8000|shop inventory',
+                'click_3 = capture|0|3000|relog-inventory'
+              )
+              Set-Content -Path "$run\sa-helper-relog.ini" -Value $relogIni -Encoding ascii
+              $hr = Start-Process -FilePath $helper -WorkingDirectory $run -ArgumentList "$run\sa-helper-relog.ini" `
+                      -PassThru -NoNewWindow -RedirectStandardOutput "$run\helper-relog-out.txt" -RedirectStandardError "$run\helper-relog-err.txt"
+              Write-Host "relog helper pid=$($hr.Id)"
+              Start-Sleep -Seconds 75
+              if (-not $hr.HasExited) { Stop-Process -Id $hr.Id -Force -ErrorAction SilentlyContinue }
+
+              Write-Host "==== helper log (relog) ===="
+              if (Test-Path "$run\sa-helper-relog.log") { Get-Content "$run\sa-helper-relog.log" | Write-Host }
+              Write-Host "==== server Event.txt, lines since the relog started ===="
+              if (Test-Path "$run\Event.txt") {
+                $relogNew = Get-Content "$run\Event.txt" | Select-Object -Skip $before
+                $relogNew | Write-Host
+                $relogNew | Out-File -FilePath "$run\event-relog-new.txt" -Encoding utf8
+              }
+              Write-Host "==== the client's error.log after the relog ===="
+              if (Test-Path "$game\error.log") { Copy-Item "$game\error.log" "$run\client-error-relog.log" -Force; Get-Content "$game\error.log" | Write-Host }
+              "RELOG_RAN=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+
             "CLIENT_ALIVE_$($phase.ToUpper())=$aliveAt" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
             $cp = Get-Process -Name 'SuddenAttackFinal' -ErrorAction SilentlyContinue
             if ($cp) { Stop-Process -Id $cp.Id -Force -ErrorAction SilentlyContinue; Write-Host "client stopped" }
             Start-Sleep -Seconds 3
           }
+
+          # ---- what the database says the account owns ------------------------
+          # A purchase is a purchase only if a row exists. This reads the table
+          # the shop writes, after the client has been stopped, so none of it
+          # can be an in-process cache.
+          Write-Host "---- SA_ITEM_OWNED after the buy ----"
+          & $env:SQLCMD -S "tcp:$($env:SERVER_IP),1433" -U sa -P $env:SA_PASSWORD -d LOW_DB -b -r1 -Q "SET NOCOUNT OFF; SELECT user_no, item_index, period_days, CONVERT(varchar(19), buy_time, 120) AS buy_time, CONVERT(varchar(19), expire_time, 120) AS expire_time FROM dbo.SA_ITEM_OWNED ORDER BY user_no, item_index; SELECT user_no, user_money FROM GM_RESULT ORDER BY user_no;"
+          Write-Host "---- end SA_ITEM_OWNED ----"
 
           # ---- the ticket after the client ran --------------------------------
           Write-Host "---- SA_LAUNCH_TICKET, after the client ran ----"
