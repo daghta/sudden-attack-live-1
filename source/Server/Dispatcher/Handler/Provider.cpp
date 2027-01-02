@@ -299,6 +299,25 @@ Provider::OnData( Application::CPeer* i_pPeer, INT i_nServicerIndex, char* i_pPa
 	Peer * pPeer			= static_cast<Peer *>( i_pPeer );
 	PACKET * pPacket		= reinterpret_cast<PACKET *>( i_pPacket );
 
+#ifdef _DEBUG
+	//
+	// Every packet the server RECEIVES, with its opcode and length. The
+	// existing " <== n" line in Client/Session.cpp logs what the server
+	// SENDS; this is the other direction, and it is the only way to tell
+	// whether a client that looks silent on screen actually asked for
+	// anything. The servicer index identifies the connection, so two
+	// clients in one run can be told apart.
+	//
+	{
+		STRING strIn;
+		strIn.Printf( " ==> %d len=%d conn=%d\r\n",
+			static_cast< int >( pPacket->GetCommand() ),
+			static_cast< int >( pPacket->GetLength() ),
+			static_cast< int >( i_nServicerIndex ) );
+		ICONSOLE()->Output( strIn );
+	}
+#endif
+
 	if( pPacket->GetLength() != i_nPacketLength )
 	{
 //		DEBUG_BREAK;
