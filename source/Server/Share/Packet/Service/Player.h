@@ -493,6 +493,73 @@ struct SN_Info
 	}
 };
 
+	//
+	// 556 - the packet the client's player popup reads. It is NOT 517: the client's
+	// dispatcher (0x10155510, jump table 0x1015a784) has 517's case at 0x10159053,
+	// which sets up the achievement panel, and 556's case at 0x1015905e, which calls
+	// the popup drawer 0x10059430 directly. Everything below is what that case and
+	// that drawer read.
+	//
+	// 0x1015905e: call 0x10153b80, which must return 3; the popup panel object at
+	// [0x10306d00] must exist with [+0x38] == 1; then it pushes
+	//   [edi+0x6c], [edi+0x58], [edi+0x3c], [edi+0x38], [edi+0x68], [edi+0x64],
+	//   [edi+0x60], [edi+0x54], [edi+0x50]
+	// and, as the first argument, lea eax,[edi+0xe9] - the name - then calls the
+	// drawer. In drawer order the arguments are: name, kills, deaths, wins, losses,
+	// draws, then 0x38, 0x3c, 0x58 and 0x6c.
+	//
+	// What the drawer does with them (0x10059430):
+	//   - 0x38 and 0x3c are one __int64: they are pushed as the value to _i64toa
+	//     (IAT 0x10259418) and drawn after a label on the clan line.
+	//   - '%d<label> %d<label> %d<label> (%d%%) %d / %d K/D' (0x10264450) prints wins, losses,
+	//     draws, wins*100/(wins+losses+draws), kills and deaths.
+	//   - 0x58 is printed on its own with a label ('%d ...', 0x10264478).
+	//   - 0x6c is an index into the client's own list at [0x1030934c]+0x1194; that
+	//     entry's +0x2c4 string is drawn as the panel's title line. It is a
+	//     client-side lookup key, not text, and the server has no such index.
+	//   - the name at 0xe9 is drawn with strlen, so it must be terminated inside
+	//     the packet.
+	//
+	// SIZE: the 556 case checks no length, unlike 517 whose handler demands exactly
+	// 0x130. The hard constraints are the highest offset read (0x6c + 4 = 0x70) and
+	// a terminated name at 0xe9, so 0xea bytes is the floor. This is sized 0x130 to
+	// match 517: same family, and that size already passes the client's reader.
+	//
+struct SN_PlayerPopup
+:	public					CPacket
+{
+	enum					{ s_nCode = s_nPlayerCode + 56 };
+
+	unsigned char			m_byReserved04[ 0x34 ];		// 0x04..0x37  not read by this case
+	__int64					m_llValue38;				// 0x38..0x3f  drawn through _i64toa
+	unsigned char			m_byReserved40[ 0x10 ];		// 0x40..0x4f
+	int						m_nKill;					// 0x50  kills
+	int						m_nDeath;					// 0x54  deaths
+	int						m_nCount58;					// 0x58  printed alone with a label
+	unsigned char			m_byReserved5C[ 4 ];		// 0x5c..0x5f
+	int						m_nWin;						// 0x60  wins
+	int						m_nLose;					// 0x64  losses
+	int						m_nDraw;					// 0x68  draws
+	int						m_nLookup6C;				// 0x6c  index into a client-side list
+	unsigned char			m_byReserved70[ 0x79 ];		// 0x70..0xe8
+	char					m_szName[ 0x47 ];			// 0xe9..0x12f  the popup's name
+
+	void					SetName( const char * i_strName )
+	{
+		int i;
+		for( i = 0; i < 0x47; i ++ )
+		{
+			m_szName[ i ]	= i_strName[ i ];
+			if( m_szName[ i ] == '\0' )
+			{
+				break;
+			}
+		}
+		m_szName[ 0x46 ]	= '\0';
+	}
+};
+
+
 struct SN_Result
 :	public					CPacket
 {
