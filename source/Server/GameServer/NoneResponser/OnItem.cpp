@@ -11,8 +11,8 @@
 #include "../Player/Memento.h"
 #include "../Player/State/Login/ShopList.h"
 
-#include "../../../Share/Packet/Builder.h"
-#include "../../../Share/Packet/Service/Item.h"
+#include "../../Share/Packet/Builder.h"
+#include "../../Share/Packet/Service/Item.h"
 
 #include "../../Dispatcher/IConsole.h"
 #include "../../Dispatcher/ITime.h"
