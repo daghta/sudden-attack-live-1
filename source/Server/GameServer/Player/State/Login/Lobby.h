@@ -45,6 +45,10 @@ public:
 	// reachable from every state that has a default branch. Returns TRUE when
 	// the command was a shop command.
 	CBOOL					OnItemPacket( Memento * i_pMemento, PACKET * i_pPacket );
+	// The shop answer. SP_GS_ITEM_BUY is asynchronous, so the client's 708 is
+	// built where the procedure's result is in hand - Player/Provider.cpp's
+	// OnResponse - and that file calls this.
+	void					onBuyAnswer( Memento * i_pMemento, int i_nResult, __int64 i_llMoney );
 
 private:
 	typedef					::LogicObject::Player::Type::E_TEAM
@@ -70,7 +74,6 @@ private:
 	void					onExitShop( Memento * i_pMemento, PACKET * i_pPacket );
 	void					onBuyItem( Memento * i_pMemento, PACKET * i_pPacket );
 	bool					requestItemBuy( Memento * i_pMemento, int i_nItemIndex, int i_nPeriod, __int64 i_llPrice );
-	void					onBuyAnswer( Memento * i_pMemento, int i_nResult, __int64 i_llMoney );
 
 	// mission side, Quest.cpp
 	void					onQuestClose( Memento * i_pMemento );
